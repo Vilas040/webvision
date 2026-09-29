@@ -93,3 +93,220 @@ export function createBlinkDetector({
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Mouth Aspect Ratio (MAR) and yawn detection
+// ---------------------------------------------------------------------------
+
+// Inner-lip landmarks used for MAR: a single vertical pair (top/bottom of the
+// inner lip opening) over the horizontal mouth width (corner to corner).
+export const MOUTH_INDICES = { top: 13, bottom: 14, left: 78, right: 308 };
+
+// MAR rises well above this when the mouth opens wide (yawning); tune to taste.
+export const MAR_THRESHOLD = 0.6;
+
+// MAR must stay above the threshold continuously for at least this long before
+// it's counted as a yawn (as opposed to talking/momentary mouth opening).
+export const YAWN_MIN_DURATION_MS = 1500;
+
+// MAR = vertical mouth opening / horizontal mouth width. Same shape as EAR, but
+// with a single vertical pair since a yawn's mouth opening is well captured by
+// the inner-lip top/bottom distance alone.
+export function calculateMouthAspectRatio(landmarks, videoWidth, videoHeight) {
+  const top = toPixelPoint(landmarks[MOUTH_INDICES.top], videoWidth, videoHeight);
+  const bottom = toPixelPoint(landmarks[MOUTH_INDICES.bottom], videoWidth, videoHeight);
+  const left = toPixelPoint(landmarks[MOUTH_INDICES.left], videoWidth, videoHeight);
+  const right = toPixelPoint(landmarks[MOUTH_INDICES.right], videoWidth, videoHeight);
+
+  const vertical = distance(top, bottom);
+  const horizontal = distance(left, right);
+
+  return vertical / horizontal;
+}
+
+// Stateful yawn tracker. Call `update(mar, timestampMs)` once per frame. Unlike
+// blink detection (frame-count based), yawns are defined by a wall-clock
+// duration, so this tracks timestamps directly rather than counting frames -
+// that keeps the 1.5s threshold correct regardless of frame rate.
+export function createYawnDetector({
+  threshold = MAR_THRESHOLD,
+  minDurationMs = YAWN_MIN_DURATION_MS,
+} = {}) {
+  let aboveSince = null; // timestamp when MAR most recently crossed above threshold
+  let countedThisEpisode = false; // guards against counting the same yawn twice
+  let yawnCount = 0;
+  const yawnTimestamps = [];
+
+  return {
+    // Returns true if this call just completed (newly counted) a yawn.
+    update(mar, timestampMs) {
+      if (mar <= threshold) {
+        aboveSince = null;
+        countedThisEpisode = false;
+        return false;
+      }
+
+      if (aboveSince === null) {
+        aboveSince = timestampMs;
+      }
+
+      const sustainedMs = timestampMs - aboveSince;
+      if (sustainedMs >= minDurationMs && !countedThisEpisode) {
+        countedThisEpisode = true;
+        yawnCount += 1;
+        yawnTimestamps.push(timestampMs);
+        return true;
+      }
+      return false;
+    },
+
+    getYawnCount() {
+      return yawnCount;
+    },
+
+    // Number of yawns in the trailing `windowMs` window (e.g. 5 minutes for
+    // the fatigue score). Also prunes older timestamps as a side effect.
+    getYawnsInWindow(nowMs, windowMs) {
+      while (yawnTimestamps.length > 0 && nowMs - yawnTimestamps[0] > windowMs) {
+        yawnTimestamps.shift();
+      }
+      return yawnTimestamps.length;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Head pose (pitch/yaw/roll) and nod detection
+// ---------------------------------------------------------------------------
+
+// How long (from the first frame) to sample pitch to establish the "upright"
+// baseline. Assumes the user holds a roughly neutral head position at startup.
+export const NOD_BASELINE_DURATION_MS = 3000;
+
+// A nod is counted when pitch falls this many degrees below the baseline.
+export const NOD_PITCH_DROP_DEG = 15;
+
+// The pitch drop must be sustained for at least this long to count as a
+// deliberate nod rather than a brief glance down.
+export const NOD_MIN_DURATION_MS = 1000;
+
+// MediaPipe's facial transformation matrix is a 4x4 rigid transform (rotation +
+// translation) stored column-major in `matrix.data` (a flat array), i.e.
+// element (row, col) lives at `data[col * rows + row]`.
+function matrixAt(matrix, row, col) {
+  return matrix.data[col * matrix.rows + row];
+}
+
+// Decomposes the rotation part of the facial transformation matrix into
+// pitch/yaw/roll (degrees), assuming the composition R = Ry(yaw) * Rx(pitch) *
+// Rz(roll) - a standard convention for head pose (Y = up/yaw, X = right/pitch,
+// Z = forward/roll). Working through that matrix product gives closed-form
+// extraction formulas:
+//   pitch = asin(-R[1][2])
+//   yaw   = atan2(R[0][2], R[2][2])
+//   roll  = atan2(R[1][0], R[1][1])
+//
+// IMPORTANT: whether "pitch decreases" or "pitch increases" corresponds to
+// tilting the head down depends on the exact axis convention of MediaPipe's
+// canonical face model, which isn't guaranteed by the formula alone. Verify
+// this against the temporary console.log in App.jsx: if pitch goes UP when
+// tilting the head down (chin toward chest), negate the pitch value where
+// it's read out of this function's result in App.jsx (e.g.
+// `const pitch = -headPose.pitch;`) rather than changing this function.
+export function computeHeadPose(matrix) {
+  const r02 = matrixAt(matrix, 0, 2);
+  const r12 = matrixAt(matrix, 1, 2);
+  const r22 = matrixAt(matrix, 2, 2);
+  const r10 = matrixAt(matrix, 1, 0);
+  const r11 = matrixAt(matrix, 1, 1);
+
+  const radToDeg = 180 / Math.PI;
+  const pitch = Math.asin(-r12) * radToDeg;
+  const yaw = Math.atan2(r02, r22) * radToDeg;
+  const roll = Math.atan2(r10, r11) * radToDeg;
+
+  return { pitch, yaw, roll };
+}
+
+// Stateful head-nod tracker. Call `update(pitch, timestampMs)` once per frame
+// with pitch in degrees (from `computeHeadPose`). Spends the first
+// `baselineDurationMs` collecting samples to establish a "neutral" baseline
+// pitch, then counts a nod whenever pitch sustains a drop below that baseline
+// for at least `minDurationMs` (same once-per-episode pattern as the yawn
+// detector).
+// `initialBaseline`, if provided, skips the automatic calibration window
+// entirely and uses that value as the baseline from the first frame - lets a
+// manual calibration flow (e.g. a "Start Calibration" button) override the
+// automatic 3s-of-startup baseline.
+export function createHeadNodDetector({
+  baselineDurationMs = NOD_BASELINE_DURATION_MS,
+  dropThresholdDeg = NOD_PITCH_DROP_DEG,
+  minDurationMs = NOD_MIN_DURATION_MS,
+  initialBaseline = null,
+} = {}) {
+  let calibrationStart = null;
+  let calibrationSamples = [];
+  let baseline = initialBaseline;
+
+  let droppedSince = null; // timestamp when pitch most recently dropped below baseline - threshold
+  let countedThisEpisode = false;
+  let nodCount = 0;
+  const nodTimestamps = [];
+
+  return {
+    // Returns true if this call just completed (newly counted) a nod.
+    update(pitch, timestampMs) {
+      if (baseline === null) {
+        if (calibrationStart === null) {
+          calibrationStart = timestampMs;
+        }
+        calibrationSamples.push(pitch);
+
+        if (timestampMs - calibrationStart >= baselineDurationMs) {
+          baseline = calibrationSamples.reduce((sum, p) => sum + p, 0) / calibrationSamples.length;
+          calibrationSamples = [];
+        }
+        return false;
+      }
+
+      const drop = baseline - pitch;
+      if (drop <= dropThresholdDeg) {
+        droppedSince = null;
+        countedThisEpisode = false;
+        return false;
+      }
+
+      if (droppedSince === null) {
+        droppedSince = timestampMs;
+      }
+
+      const sustainedMs = timestampMs - droppedSince;
+      if (sustainedMs >= minDurationMs && !countedThisEpisode) {
+        countedThisEpisode = true;
+        nodCount += 1;
+        nodTimestamps.push(timestampMs);
+        return true;
+      }
+      return false;
+    },
+
+    // Null until the baseline calibration window has elapsed (or immediately
+    // non-null if `initialBaseline` was provided).
+    getBaseline() {
+      return baseline;
+    },
+
+    getNodCount() {
+      return nodCount;
+    },
+
+    // Number of nods in the trailing `windowMs` window (e.g. 5 minutes for
+    // the fatigue score). Also prunes older timestamps as a side effect.
+    getNodsInWindow(nowMs, windowMs) {
+      while (nodTimestamps.length > 0 && nowMs - nodTimestamps[0] > windowMs) {
+        nodTimestamps.shift();
+      }
+      return nodTimestamps.length;
+    },
+  };
+}
