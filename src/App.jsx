@@ -21,6 +21,37 @@ import {
   FATIGUE_EVENT_WINDOW_MS,
   CALIBRATION_EAR_THRESHOLD_RATIO,
 } from "./utils/fatigueScore.js";
+import {
+  createAlertCooldownTracker,
+  createBreakSuggestionRotator,
+  createMasterAudioChain,
+  setMasterVolume,
+  playMildAlert,
+  playHighAlert,
+  playMicrosleepAlert,
+  playTestSound,
+} from "./utils/alerts.js";
+
+// localStorage keys for the settings saved between visits.
+const SOUND_ENABLED_STORAGE_KEY = "webvision.soundEnabled";
+const NOTIFICATIONS_ENABLED_STORAGE_KEY = "webvision.notificationsEnabled";
+const ALERT_VOLUME_STORAGE_KEY = "webvision.alertVolume";
+// Volume slider's starting position (70%) before the user has touched it.
+const DEFAULT_ALERT_VOLUME = 0.7;
+
+// Reads a "true"/"false" string setting back out of localStorage, falling
+// back to `defaultValue` the first time (before the user has touched it).
+function readStoredBoolean(key, defaultValue) {
+  const raw = localStorage.getItem(key);
+  return raw === null ? defaultValue : raw === "true";
+}
+
+// Reads a numeric setting (the volume slider) back out of localStorage.
+function readStoredNumber(key, defaultValue) {
+  const raw = localStorage.getItem(key);
+  const parsed = raw === null ? NaN : parseFloat(raw);
+  return Number.isNaN(parsed) ? defaultValue : parsed;
+}
 
 // Where MediaPipe's face landmark model file lives.
 // This is Google's own public model, so we can just point at it directly
@@ -60,6 +91,24 @@ export default function App() {
   const [calibrationStatus, setCalibrationStatus] = useState("idle");
   const [calibrationSecondsLeft, setCalibrationSecondsLeft] = useState(0);
 
+  // --- Milestone 7 alert state ---
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState(() =>
+    typeof Notification !== "undefined" ? Notification.permission : "unsupported"
+  );
+  const [soundEnabled, setSoundEnabled] = useState(() =>
+    readStoredBoolean(SOUND_ENABLED_STORAGE_KEY, true)
+  );
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() =>
+    readStoredBoolean(NOTIFICATIONS_ENABLED_STORAGE_KEY, true)
+  );
+  // Alert volume slider, 0 (silent) to 1 (MASTER_VOLUME_MAX, alerts.js's ceiling).
+  const [alertVolume, setAlertVolume] = useState(() =>
+    readStoredNumber(ALERT_VOLUME_STORAGE_KEY, DEFAULT_ALERT_VOLUME)
+  );
+  const [currentBreakTip, setCurrentBreakTip] = useState("");
+  const [snoozeSecondsLeft, setSnoozeSecondsLeft] = useState(0);
+
   // --- Detector/tracker instances, created once and mutated in place ---
   // These live in refs (not useState) because:
   //   1. detectFrame() runs inside a requestAnimationFrame loop started by an
@@ -87,6 +136,25 @@ export default function App() {
   // computed (the setMicrosleepActive state setter is async, so it can't be
   // read back later in the same detectFrame() call).
   const microsleepActiveRef = useRef(false);
+
+  // --- Milestone 7 alert refs ---
+  // The real AudioContext, created lazily on the user's first click (browsers
+  // block audio that isn't started from a user gesture). Shared by every
+  // alert sound - we only ever create one.
+  const audioContextRef = useRef(null);
+  // The master gain node every note plays through (see createMasterAudioChain
+  // in utils/alerts.js). Its level is set from the volume slider.
+  const masterGainRef = useRef(null);
+  // Decides whether a Mild/High fatigue alert is allowed to fire right now,
+  // enforcing ALERT_COOLDOWN_SECONDS and the snooze window.
+  const alertCooldownTrackerRef = useRef(createAlertCooldownTracker());
+  // Hands back one break suggestion at a time, rotating every few seconds.
+  const breakRotatorRef = useRef(createBreakSuggestionRotator());
+  // Mirrors of the sound/notifications toggles, read inside detectFrame()
+  // (which closes over the render it was created in, same reason
+  // calibrationStatusRef exists above) so a toggle takes effect immediately.
+  const soundEnabledRef = useRef(soundEnabled);
+  const notificationsEnabledRef = useRef(notificationsEnabled);
 
   // --- Effect 1: turn the webcam on (unchanged from before) ---
   useEffect(() => {
@@ -117,6 +185,32 @@ export default function App() {
       cancelled = true;
       if (stream) stream.getTracks().forEach((t) => t.stop());
     };
+  }, []);
+
+  // Keep the alert refs in sync whenever the user flips a settings toggle.
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+  useEffect(() => {
+    notificationsEnabledRef.current = notificationsEnabled;
+  }, [notificationsEnabled]);
+
+  // Ticks the break-suggestion rotation and the snooze countdown on their
+  // own timer, independent of the face-detection loop above - otherwise
+  // both would silently freeze whenever no face is being detected (e.g. the
+  // user briefly looks away while snoozed), even though the snooze itself
+  // is tracked by wall-clock time under the hood and keeps expiring on
+  // schedule regardless.
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      const now = performance.now();
+      breakRotatorRef.current.tick(now);
+      setCurrentBreakTip(breakRotatorRef.current.getCurrent());
+      setSnoozeSecondsLeft(
+        Math.ceil(alertCooldownTrackerRef.current.getSnoozeRemainingMs(now) / 1000)
+      );
+    }, 500);
+    return () => clearInterval(intervalId);
   }, []);
 
   // --- Effect 2: load the face landmark model and start detecting ---
@@ -292,8 +386,50 @@ export default function App() {
 
         setPerclos(currentPerclos);
         setFatigueScore(smoothedScore);
-        setFatigueState(getFatigueState(smoothedScore, microsleepActiveRef.current));
+        // Kept as a local variable (not just React state) so the alert
+        // check right below always sees this frame's value immediately -
+        // setFatigueState() is async and wouldn't be readable yet.
+        const currentFatigueState = getFatigueState(smoothedScore, microsleepActiveRef.current);
+        setFatigueState(currentFatigueState);
         setFaceDetected(true);
+
+        // --- Alerts: beep/notify if allowed (only while a face is actually
+        // being read, so a frozen/stale fatigue state can't trigger one) ---
+        if (currentFatigueState === "Mild fatigue" || currentFatigueState === "High fatigue") {
+          // A live microsleep is urgent enough to skip the cooldown (but not
+          // the snooze - see createAlertCooldownTracker's comment on why).
+          const bypassCooldown = microsleepActiveRef.current;
+          const alertAllowed = alertCooldownTrackerRef.current.shouldFire(currentFatigueState, now, {
+            bypassCooldown,
+          });
+
+          if (alertAllowed) {
+            if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
+              if (currentFatigueState === "High fatigue" && microsleepActiveRef.current) {
+                playMicrosleepAlert(audioContextRef.current, masterGainRef.current);
+              } else if (currentFatigueState === "High fatigue") {
+                playHighAlert(audioContextRef.current, masterGainRef.current);
+              } else {
+                playMildAlert(audioContextRef.current, masterGainRef.current);
+              }
+            }
+
+            const canNotify =
+              typeof Notification !== "undefined" && Notification.permission === "granted";
+            if (
+              currentFatigueState === "High fatigue" &&
+              notificationsEnabledRef.current &&
+              document.hidden &&
+              canNotify
+            ) {
+              new Notification("WebVision", {
+                body: microsleepActiveRef.current
+                  ? "Microsleep detected"
+                  : "High fatigue detected",
+              });
+            }
+          }
+        }
       } else {
         // No face this frame: don't update the fatigue score, just flag it.
         setFaceDetected(false);
@@ -313,10 +449,73 @@ export default function App() {
     };
   }, []);
 
+  // Creates the shared AudioContext (+ its master gain/filter chain) on
+  // first use, and resumes it if the browser suspended it. Must be called
+  // directly from a click handler - browsers refuse to start audio that
+  // wasn't triggered by a user gesture.
+  function unlockAudio() {
+    if (!audioContextRef.current) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioContextRef.current = new AudioContextClass();
+      const { masterGain } = createMasterAudioChain(audioContextRef.current);
+      masterGainRef.current = masterGain;
+      setMasterVolume(masterGainRef.current, alertVolume);
+    }
+    if (audioContextRef.current.state === "suspended") {
+      audioContextRef.current.resume();
+    }
+    setAudioUnlocked(true);
+  }
+
   function handleStartCalibration() {
+    unlockAudio();
     calibrationSessionRef.current = createCalibrationSession();
     calibrationStatusRef.current = "running";
     setCalibrationStatus("running");
+  }
+
+  function handleEnableNotifications() {
+    if (typeof Notification === "undefined") return;
+    Notification.requestPermission().then(setNotificationPermission);
+  }
+
+  function handleSnooze() {
+    alertCooldownTrackerRef.current.snooze(performance.now());
+  }
+
+  // Plays a short preview so the user can judge the volume slider. Also
+  // unlocks audio, so this button works even before "Enable alerts" is
+  // clicked - a button click is a user gesture too.
+  function handleTestSound() {
+    unlockAudio();
+    playTestSound(audioContextRef.current, masterGainRef.current);
+  }
+
+  function handleVolumeChange(event) {
+    const next = Number(event.target.value);
+    setAlertVolume(next);
+    localStorage.setItem(ALERT_VOLUME_STORAGE_KEY, String(next));
+    // Update the live master gain immediately, if audio has been unlocked,
+    // so dragging the slider is heard in real time.
+    if (masterGainRef.current) {
+      setMasterVolume(masterGainRef.current, next);
+    }
+  }
+
+  function handleToggleSound() {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      localStorage.setItem(SOUND_ENABLED_STORAGE_KEY, String(next));
+      return next;
+    });
+  }
+
+  function handleToggleNotifications() {
+    setNotificationsEnabled((prev) => {
+      const next = !prev;
+      localStorage.setItem(NOTIFICATIONS_ENABLED_STORAGE_KEY, String(next));
+      return next;
+    });
   }
 
   const scorePercent = Math.round(fatigueScore);
@@ -367,6 +566,113 @@ export default function App() {
         </button>
       </div>
 
+      {/* Alert controls: unlock sound, ask for notification permission, snooze. */}
+      <div
+        style={{
+          margin: "0 0 16px",
+          display: "flex",
+          justifyContent: "center",
+          gap: 10,
+          flexWrap: "wrap",
+        }}
+      >
+        <button
+          onClick={unlockAudio}
+          disabled={audioUnlocked}
+          style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}
+        >
+          {audioUnlocked ? "Alerts enabled" : "Enable alerts"}
+        </button>
+        <button
+          onClick={handleEnableNotifications}
+          disabled={notificationPermission !== "default"}
+          style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}
+        >
+          {notificationPermission === "granted"
+            ? "Notifications on"
+            : notificationPermission === "denied"
+            ? "Notifications blocked"
+            : notificationPermission === "unsupported"
+            ? "Notifications unsupported"
+            : "Enable notifications"}
+        </button>
+        <button
+          onClick={handleSnooze}
+          disabled={snoozeSecondsLeft > 0}
+          style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}
+        >
+          {snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}
+        </button>
+        <button onClick={handleTestSound} style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}>
+          Test sound
+        </button>
+      </div>
+
+      {/* Settings: sound / notification toggles + volume, saved to localStorage. */}
+      <div
+        style={{
+          margin: "0 0 20px",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          gap: 20,
+          fontSize: 13,
+          flexWrap: "wrap",
+        }}
+      >
+        <label style={{ cursor: "pointer" }}>
+          <input type="checkbox" checked={soundEnabled} onChange={handleToggleSound} /> Sound
+          alerts
+        </label>
+        <label style={{ cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={notificationsEnabled}
+            onChange={handleToggleNotifications}
+          />{" "}
+          Browser notifications
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          Alert volume
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={alertVolume}
+            onChange={handleVolumeChange}
+            style={{ cursor: "pointer" }}
+          />
+          {Math.round(alertVolume * 100)}%
+        </label>
+      </div>
+
+      {/* Alert banner: hidden on Alert, yellow on Mild fatigue, red on High
+          fatigue/microsleep. Shows a rotating break suggestion. */}
+      {fatigueState !== "Alert" && (
+        <div
+          style={{
+            maxWidth: 480,
+            margin: "0 auto 16px",
+            padding: "12px 16px",
+            borderRadius: 8,
+            textAlign: "left",
+            background: fatigueState === "High fatigue" ? "#fdecea" : "#fff8e1",
+            border: `1px solid ${fatigueState === "High fatigue" ? "#c62828" : "#f9a825"}`,
+            color: fatigueState === "High fatigue" ? "#c62828" : "#8d6d00",
+          }}
+        >
+          <p style={{ margin: 0, fontWeight: "bold" }}>
+            {fatigueState === "High fatigue"
+              ? microsleepActive
+                ? "Microsleep detected"
+                : "High fatigue detected"
+              : "Mild fatigue detected"}
+          </p>
+          <p style={{ margin: "4px 0 0" }}>Take a break: {currentBreakTip}</p>
+        </div>
+      )}
+
       {/* Fatigue score + PERCLOS. Frozen (not updating) whenever no face is
           detected, per the "pause the score" requirement. */}
       <div style={{ maxWidth: 480, margin: "0 auto 20px" }}>
@@ -408,7 +714,7 @@ export default function App() {
               PERCLOS: {perclos.toFixed(1)}%
               {microsleepActive && (
                 <span style={{ color: "#c62828", fontWeight: "bold", marginLeft: 12 }}>
-                  Microsleep!
+                  Microsleep detected
                 </span>
               )}
             </p>
