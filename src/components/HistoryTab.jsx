@@ -1,0 +1,197 @@
+import { useEffect, useState } from "react";
+import {
+  getAllSessions,
+  deleteSession,
+  deleteAllSessions,
+} from "../utils/storage.js";
+import { buildSessionCsv } from "../utils/session.js";
+import { formatDuration } from "../utils/format.js";
+import SummaryCards from "./SummaryCards.jsx";
+import FatigueLineChart from "./FatigueLineChart.jsx";
+import StateTimeChart from "./StateTimeChart.jsx";
+
+// A session still being recorded has `endTime: null`. Rather than compare
+// against the live clock (which components shouldn't call directly during
+// render), fall back to its last recorded sample - the History tab only
+// refreshes every 30s (on autosave) anyway, so that's already how fresh
+// this view's idea of "now" is.
+function getSessionDurationSeconds(session) {
+  const lastSampleTime =
+    session.samples.length > 0 ? session.samples[session.samples.length - 1].t : session.startTime;
+  const end = session.endTime ?? lastSampleTime;
+  return (end - session.startTime) / 1000;
+}
+
+// Builds a small text file in the browser and clicks a temporary link to
+// download it - the standard way to save a file with no server involved.
+function downloadTextFile(filename, text) {
+  const blob = new Blob([text], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+// The History tab: lists every saved session, and shows one session's full
+// charts/summary when clicked. `refreshKey` is bumped by App.jsx whenever
+// the current session is saved (autosave or Stop session), so this list
+// stays up to date without polling.
+export default function HistoryTab({ refreshKey }) {
+  const [sessions, setSessions] = useState(null); // null = still loading
+  const [loadError, setLoadError] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [actionError, setActionError] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      const result = await getAllSessions();
+      if (cancelled) return;
+      if (result.ok) {
+        setSessions(result.sessions);
+        setLoadError(null);
+      } else {
+        setLoadError(result.error);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
+
+  async function handleDelete(id) {
+    const result = await deleteSession(id);
+    if (!result.ok) {
+      setActionError(result.error);
+      return;
+    }
+    setSessions((prev) => (prev ?? []).filter((s) => s.id !== id));
+    if (selectedId === id) setSelectedId(null);
+  }
+
+  async function handleDeleteAll() {
+    if (!window.confirm("Delete all session history? This cannot be undone.")) return;
+    const result = await deleteAllSessions();
+    if (!result.ok) {
+      setActionError(result.error);
+      return;
+    }
+    setSessions([]);
+    setSelectedId(null);
+  }
+
+  function handleExportCsv(session) {
+    const csv = buildSessionCsv(session);
+    const dateStamp = new Date(session.startTime).toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    downloadTextFile(`webvision-session-${dateStamp}.csv`, csv);
+  }
+
+  if (loadError) {
+    return <p className="storage-error">{loadError}</p>;
+  }
+
+  if (sessions === null) {
+    return <p>Loading session history...</p>;
+  }
+
+  const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
+
+  return (
+    <div>
+      {actionError && <p className="storage-error">{actionError}</p>}
+
+      {selectedSession ? (
+        <SessionDetail
+          session={selectedSession}
+          onBack={() => setSelectedId(null)}
+          onDelete={() => handleDelete(selectedSession.id)}
+          onExport={() => handleExportCsv(selectedSession)}
+        />
+      ) : (
+        <SessionList
+          sessions={sessions}
+          onSelect={setSelectedId}
+          onDeleteAll={handleDeleteAll}
+        />
+      )}
+    </div>
+  );
+}
+
+function SessionList({ sessions, onSelect, onDeleteAll }) {
+  if (sessions.length === 0) {
+    return <p>No sessions yet - start monitoring on the Live tab to build up history.</p>;
+  }
+
+  return (
+    <div>
+      <div className="history-toolbar">
+        <button type="button" className="btn btn-danger" onClick={onDeleteAll}>
+          Delete all data
+        </button>
+      </div>
+      <ul className="session-list">
+        {sessions.map((session) => {
+          const durationSeconds = getSessionDurationSeconds(session);
+          return (
+            <li key={session.id}>
+              <button type="button" className="session-list-item" onClick={() => onSelect(session.id)}>
+                <span className="session-date">{new Date(session.startTime).toLocaleString()}</span>
+                <span className="session-stat">{formatDuration(durationSeconds)}</span>
+                <span className="session-stat">avg {Math.round(session.summary.avgScore)}</span>
+                <span className="session-stat">peak {Math.round(session.summary.peakScore)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function SessionDetail({ session, onBack, onDelete, onExport }) {
+  const durationSeconds = getSessionDurationSeconds(session);
+
+  return (
+    <div>
+      <div className="history-toolbar">
+        <button type="button" className="btn" onClick={onBack}>
+          Back to list
+        </button>
+        <button type="button" className="btn" onClick={onExport}>
+          Export CSV
+        </button>
+        <button type="button" className="btn btn-danger" onClick={onDelete}>
+          Delete this session
+        </button>
+      </div>
+
+      <SummaryCards
+        durationSeconds={durationSeconds}
+        avgScore={session.summary.avgScore}
+        peakScore={session.summary.peakScore}
+        // `?? 0` covers sessions saved before the Blinks card existed - old
+        // records simply don't have this field yet.
+        totalBlinks={session.summary.totalBlinks ?? 0}
+        totalYawns={session.summary.totalYawns}
+        totalNods={session.summary.totalNods}
+        totalMicrosleeps={session.summary.totalMicrosleeps}
+        totalAlerts={session.summary.totalAlerts}
+      />
+
+      <div className="charts-row">
+        <FatigueLineChart samples={session.samples} startTime={session.startTime} />
+        <StateTimeChart
+          secondsAlert={session.summary.secondsAlert}
+          secondsMild={session.summary.secondsMild}
+          secondsHigh={session.summary.secondsHigh}
+        />
+      </div>
+    </div>
+  );
+}

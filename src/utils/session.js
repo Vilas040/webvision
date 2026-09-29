@@ -1,0 +1,235 @@
+// Session recording: turns the live detection loop's numbers into a
+// storable "session" record (samples over time, notable events, and a
+// summary). Pure logic only - no DOM/IndexedDB here, same style as
+// fatigueScore.js's trackers - so it's easy to read and unit test on its
+// own. storage.js is what actually saves the objects this file produces.
+
+// ---------------------------------------------------------------------------
+// Named constants - tune timing/limits here, nowhere else.
+// ---------------------------------------------------------------------------
+
+// How often one data point is recorded, for both the live chart and the
+// saved session - NOT every single video frame, which would be far too much
+// data and would also make the chart re-render 30x/second for no reason.
+export const SAMPLE_INTERVAL_MS = 5_000;
+
+// How often the in-progress session is written to IndexedDB. Page-close
+// events (tab close, browser crash) aren't reliable, so this periodic
+// autosave is the real safety net.
+export const AUTOSAVE_INTERVAL_MS = 30_000;
+
+// The Live tab's rolling chart only shows the trailing N minutes, so it
+// stays readable during a long session.
+export const LIVE_CHART_WINDOW_MS = 5 * 60 * 1000;
+
+// The most that a single frame-to-frame gap is allowed to count towards
+// "seconds spent in this fatigue state". Without this cap, a backgrounded
+// browser tab (which pauses requestAnimationFrame) could resume after
+// minutes away and have that entire gap wrongly added to one state.
+export const MAX_FRAME_DELTA_MS = 2_000;
+
+// A session shorter than this (or with zero samples) is almost certainly
+// someone opening the page for a moment, a page reload, or a dev-mode
+// double-mount - not a real monitoring session worth cluttering History
+// with. Sessions this short (or shorter) are silently discarded instead of
+// saved.
+export const MIN_SESSION_DURATION_MS = 10_000;
+
+// The three fatigue-state strings getFatigueState() (fatigueScore.js) can
+// return - used as the keys for the "seconds spent in each state" tally.
+const FATIGUE_STATES = ["Alert", "Mild fatigue", "High fatigue"];
+
+// ---------------------------------------------------------------------------
+// Session recorder
+// ---------------------------------------------------------------------------
+
+// Stateful factory (same pattern as createPerclosTracker/createMicrosleepTracker
+// in fatigueScore.js) that accumulates one session's worth of data.
+//
+// Typical use from App.jsx's detection loop:
+//   sessionRecorder.start(Date.now())                 // once, when monitoring begins
+//   sessionRecorder.recordFrame({ ... })               // every frame a face is detected
+//   sessionRecorder.recordEvent("yawn", Date.now())    // whenever a notable event happens
+//   sessionRecorder.getSnapshot(id)                    // to read the current state (for autosave)
+//   sessionRecorder.stop(Date.now())                   // once, when the user stops the session
+export function createSessionRecorder() {
+  let startTime = null;
+  let endTime = null;
+  let samples = [];
+  let events = [];
+
+  // Running accumulators used to build the summary cheaply, instead of
+  // re-scanning the whole `samples`/`events` arrays every time.
+  let peakScore = 0;
+  let scoreSum = 0;
+  let scoreCount = 0;
+  let lastFrameAtMs = null; // for computing the frame-to-frame delta below
+  let lastSampleAtMs = null; // for the "has 5s passed?" check below
+  let msSpentInState = { Alert: 0, "Mild fatigue": 0, "High fatigue": 0 };
+
+  return {
+    // Resets everything and starts a new session at `nowMs` (pass Date.now()
+    // - sessions need a real calendar time to display, unlike the
+    // performance.now() clock the detection math elsewhere uses).
+    start(nowMs) {
+      startTime = nowMs;
+      endTime = null;
+      samples = [];
+      events = [];
+      peakScore = 0;
+      scoreSum = 0;
+      scoreCount = 0;
+      lastFrameAtMs = null;
+      lastSampleAtMs = null;
+      msSpentInState = { Alert: 0, "Mild fatigue": 0, "High fatigue": 0 };
+    },
+
+    // Call once per detected frame. Cheap (a handful of number operations,
+    // no allocation) except once every SAMPLE_INTERVAL_MS, when it appends
+    // one small object to `samples` - returns that new sample so the caller
+    // can also feed it straight into the live chart, or `null` if this
+    // frame didn't land on a sample tick.
+    //
+    // `faceDetected` should always be true today (App.jsx only ever calls
+    // this from inside its "a face was found this frame" branch), but it's
+    // a required argument anyway so that can never silently change: if it's
+    // ever false, this call becomes a full no-op for every statistic (peak,
+    // average, seconds-per-state, and the samples array itself) - a "no
+    // face" frame must never look like a genuine score of 0. Only the
+    // frame-delta timer still updates, so the very next real frame's delta
+    // stays accurate instead of looking like a huge gap.
+    recordFrame({ nowMs, score, perclos, ear, bpm, fatigueState, faceDetected }) {
+      if (!faceDetected) {
+        lastFrameAtMs = nowMs;
+        return null;
+      }
+
+      peakScore = Math.max(peakScore, score);
+      scoreSum += score;
+      scoreCount += 1;
+
+      if (lastFrameAtMs !== null) {
+        const delta = Math.min(nowMs - lastFrameAtMs, MAX_FRAME_DELTA_MS);
+        if (delta > 0 && msSpentInState[fatigueState] !== undefined) {
+          msSpentInState[fatigueState] += delta;
+        }
+      }
+      lastFrameAtMs = nowMs;
+
+      const dueForSample = lastSampleAtMs === null || nowMs - lastSampleAtMs >= SAMPLE_INTERVAL_MS;
+      if (!dueForSample) return null;
+
+      lastSampleAtMs = nowMs;
+      const sample = { t: nowMs, score, perclos, ear, bpm, faceDetected };
+      samples.push(sample);
+      return sample;
+    },
+
+    // Records a notable, timestamped moment. `type` is one of
+    // "yawn" | "nod" | "microsleep" | "alert".
+    recordEvent(type, nowMs) {
+      events.push({ t: nowMs, type });
+    },
+
+    // Just the samples from the trailing LIVE_CHART_WINDOW_MS, for the Live
+    // tab's rolling chart.
+    getLiveWindow(nowMs) {
+      return samples.filter((s) => nowMs - s.t <= LIVE_CHART_WINDOW_MS);
+    },
+
+    // The full storable record for this session so far. Safe to call while
+    // still active (endTime will be null) or after stop() (endTime is set).
+    getSnapshot(id) {
+      const avgScore = scoreCount > 0 ? scoreSum / scoreCount : 0;
+      const countEventsOfType = (type) => events.filter((e) => e.type === type).length;
+
+      return {
+        id,
+        startTime,
+        endTime,
+        samples: [...samples],
+        events: [...events],
+        summary: {
+          avgScore,
+          peakScore,
+          totalBlinks: countEventsOfType("blink"),
+          totalYawns: countEventsOfType("yawn"),
+          totalNods: countEventsOfType("nod"),
+          totalMicrosleeps: countEventsOfType("microsleep"),
+          totalAlerts: countEventsOfType("alert"),
+          secondsAlert: msSpentInState.Alert / 1000,
+          secondsMild: msSpentInState["Mild fatigue"] / 1000,
+          secondsHigh: msSpentInState["High fatigue"] / 1000,
+        },
+      };
+    },
+
+    // Marks the session finished at `nowMs`. Call getSnapshot(id) afterwards
+    // to get the final record to save.
+    stop(nowMs) {
+      endTime = nowMs;
+    },
+  };
+}
+
+// Decides whether a session is worth writing to IndexedDB. Called before
+// every save (autosave tick, Stop session, and the best-effort
+// visibility/beforeunload save) so a session that never really got going -
+// too short, or never had a single sample - doesn't clutter History.
+// `nowMs` is only used while the session is still active (endTime is
+// null); a finished session already has a real endTime to measure against.
+export function isSessionWorthSaving(session, nowMs) {
+  if (session.samples.length === 0) return false;
+  const endTime = session.endTime ?? nowMs;
+  return endTime - session.startTime >= MIN_SESSION_DURATION_MS;
+}
+
+// ---------------------------------------------------------------------------
+// CSV export (pure string-building - the actual file download happens in
+// HistoryTab.jsx, since that's a DOM/browser concern, not a data one)
+// ---------------------------------------------------------------------------
+
+// Turns one saved session record into a CSV string: sample rows, then event
+// rows, then a summary - three small tables in one file, separated by a
+// blank line, which every spreadsheet app handles fine.
+export function buildSessionCsv(session) {
+  const lines = [];
+
+  lines.push("Session start", new Date(session.startTime).toISOString());
+  lines.push("Session end", session.endTime ? new Date(session.endTime).toISOString() : "In progress");
+  lines.push("");
+
+  lines.push("Samples");
+  lines.push("time,score,perclos,ear,blinksPerMinute");
+  for (const s of session.samples) {
+    lines.push(`${new Date(s.t).toISOString()},${s.score},${s.perclos},${s.ear},${s.bpm}`);
+  }
+  lines.push("");
+
+  lines.push("Events");
+  lines.push("time,type");
+  for (const e of session.events) {
+    lines.push(`${new Date(e.t).toISOString()},${e.type}`);
+  }
+  lines.push("");
+
+  lines.push("Summary");
+  lines.push("metric,value");
+  const { summary } = session;
+  lines.push(`Average score,${summary.avgScore}`);
+  lines.push(`Peak score,${summary.peakScore}`);
+  lines.push(`Total blinks,${summary.totalBlinks}`);
+  lines.push(`Total yawns,${summary.totalYawns}`);
+  lines.push(`Total nods,${summary.totalNods}`);
+  lines.push(`Total microsleeps,${summary.totalMicrosleeps}`);
+  lines.push(`Total alerts,${summary.totalAlerts}`);
+  lines.push(`Seconds in Alert,${summary.secondsAlert}`);
+  lines.push(`Seconds in Mild fatigue,${summary.secondsMild}`);
+  lines.push(`Seconds in High fatigue,${summary.secondsHigh}`);
+
+  return lines.join("\n");
+}
+
+// Every fatigue state name recognized above - exported so tests/other code
+// can iterate over them without duplicating the list.
+export { FATIGUE_STATES };

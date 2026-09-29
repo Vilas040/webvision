@@ -1,0 +1,37 @@
+import { formatDuration } from "../utils/format.js";
+
+// A responsive row of small stat cards, reused on both the Live tab
+// (current session so far) and the History tab (one past session).
+// Purely presentational - just formats and displays the numbers it's given.
+export default function SummaryCards({
+  durationSeconds,
+  avgScore,
+  peakScore,
+  totalBlinks,
+  totalYawns,
+  totalNods,
+  totalMicrosleeps,
+  totalAlerts,
+}) {
+  const cards = [
+    { label: "Duration", value: formatDuration(durationSeconds) },
+    { label: "Average score", value: Math.round(avgScore) },
+    { label: "Peak score", value: Math.round(peakScore) },
+    { label: "Blinks", value: totalBlinks },
+    { label: "Yawns", value: totalYawns },
+    { label: "Nods", value: totalNods },
+    { label: "Microsleeps", value: totalMicrosleeps },
+    { label: "Alerts shown", value: totalAlerts },
+  ];
+
+  return (
+    <div className="cards-grid">
+      {cards.map((card) => (
+        <div className="card" key={card.label}>
+          <p className="card-value">{card.value}</p>
+          <p className="card-label">{card.label}</p>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,163 @@
+/* Milestone 8 dashboard styles: tabs, summary cards, charts, and the
+   session history list. Also holds every phone-width responsive rule
+   (at the bottom) so all the breakpoints live in one place. */
+
+/* --- Tabs -------------------------------------------------------------- */
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-button {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
+  border: none;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+}
+
+.tab-button-active {
+  color: var(--text-h);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+/* Both tab panels stay mounted at all times (the Live panel holds the
+   video/camera - it must never unmount just because History is showing),
+   so switching tabs only toggles this class rather than the JSX itself. */
+.tab-panel-hidden {
+  display: none;
+}
+
+/* --- Summary cards ------------------------------------------------------ */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+  max-width: 720px;
+  margin: 0 auto 20px;
+}
+
+.card {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+}
+
+.card-value {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.card-label {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* --- Charts -------------------------------------------------------------- */
+.charts-row {
+  display: flex;
+  gap: 20px;
+  max-width: 900px;
+  margin: 0 auto 20px;
+  align-items: stretch;
+}
+
+.charts-row > * {
+  flex: 1 1 0;
+  min-width: 0; /* lets a flex child shrink below its content's natural width */
+}
+
+/* Chart.js's `responsive: true` fills whatever box it's given - this box is
+   what actually controls the chart's on-screen size, so resizing the chart
+   for different screens is just resizing this element via CSS. */
+.chart-container {
+  position: relative;
+  height: 260px;
+  width: 100%;
+}
+
+.chart-container-small {
+  height: 220px;
+}
+
+.chart-empty-message {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* --- History tab --------------------------------------------------------- */
+.history-toolbar {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.session-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-list-item {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+}
+
+.session-list-item:hover {
+  border-color: var(--accent-border);
+}
+
+.session-date {
+  font-weight: 600;
+}
+
+.session-stat {
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* --- Phone-width layout -------------------------------------------------- */
+@media (max-width: 600px) {
+  .cards-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .charts-row {
+    flex-direction: column;
+  }
+
+  .session-list-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import "./App.css";
+// Registers the Chart.js building blocks the chart components need - must
+// happen before any chart renders, so this import is purely for its
+// side effect (it has no exports we use directly).
+import "./utils/chartSetup.js";
 import {
   calculateAverageEAR,
   createBlinkDetector,
@@ -31,6 +36,33 @@ import {
   playMicrosleepAlert,
   playTestSound,
 } from "./utils/alerts.js";
+import {
+  createSessionRecorder,
+  isSessionWorthSaving,
+  AUTOSAVE_INTERVAL_MS,
+} from "./utils/session.js";
+import { saveSession, generateSessionId } from "./utils/storage.js";
+import { STATE_COLORS } from "./utils/theme.js";
+import FatigueLineChart from "./components/FatigueLineChart.jsx";
+import StateTimeChart from "./components/StateTimeChart.jsx";
+import SummaryCards from "./components/SummaryCards.jsx";
+import HistoryTab from "./components/HistoryTab.jsx";
+import "./styles/dashboard.css";
+
+// The session summary's shape before any samples have been recorded yet -
+// used as the initial state and after starting a fresh session.
+const EMPTY_SUMMARY = {
+  avgScore: 0,
+  peakScore: 0,
+  totalBlinks: 0,
+  totalYawns: 0,
+  totalNods: 0,
+  totalMicrosleeps: 0,
+  totalAlerts: 0,
+  secondsAlert: 0,
+  secondsMild: 0,
+  secondsHigh: 0,
+};
 
 // localStorage keys for the settings saved between visits.
 const SOUND_ENABLED_STORAGE_KEY = "webvision.soundEnabled";
@@ -58,14 +90,6 @@ function readStoredNumber(key, defaultValue) {
 // instead of downloading and shipping it ourselves.
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-
-// Colors for the fatigue score bar, keyed to the three states from
-// getFatigueState() in utils/fatigueScore.js.
-const STATE_COLORS = {
-  Alert: "#2e7d32",
-  "Mild fatigue": "#f9a825",
-  "High fatigue": "#c62828",
-};
 
 export default function App() {
   const videoRef = useRef(null);
@@ -108,6 +132,43 @@ export default function App() {
   );
   const [currentBreakTip, setCurrentBreakTip] = useState("");
   const [snoozeSecondsLeft, setSnoozeSecondsLeft] = useState(0);
+
+  // --- Milestone 8 dashboard/session state ---
+  const [activeTab, setActiveTab] = useState("live"); // "live" | "history"
+  // Only updated ~every SAMPLE_INTERVAL_MS (see recordFrame's return value
+  // below), so the Live chart/cards re-render on that slow cadence instead
+  // of on every detection frame.
+  const [liveChartSamples, setLiveChartSamples] = useState([]);
+  const [currentSummary, setCurrentSummary] = useState(EMPTY_SUMMARY);
+  // Bumped whenever the current session is saved, so HistoryTab knows to
+  // refetch from IndexedDB.
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [storageError, setStorageError] = useState(null);
+  // A brief note shown near the Stop/Start session button when a save was
+  // skipped because the session was too short/empty (see isSessionWorthSaving
+  // in utils/session.js) - just so testing this doesn't look like silent
+  // data loss. Cleared automatically after a few seconds.
+  const [sessionDiscardedNotice, setSessionDiscardedNotice] = useState("");
+  // The current session's start time, kept as plain state (not read from
+  // sessionRecorderRef.current.getSnapshot(...), which does array work we
+  // don't want running on every render - this component re-renders on
+  // every detection frame via setEar/setMar/etc. above).
+  // The very first session's start time is computed once, right here -
+  // this is React's sanctioned spot for one-time impure initialization
+  // (the same as `useState(() => Date.now())` in React's own docs), unlike
+  // calling Date.now() directly in the render body or inside an effect.
+  const [sessionStartTime, setSessionStartTime] = useState(() => Date.now());
+  // Set only once the session is stopped, so the "Duration" card freezes
+  // instead of continuing to count up after Stop session is clicked.
+  const [sessionEndTime, setSessionEndTime] = useState(null);
+  // A session is active from the very first render onwards.
+  const [sessionActive, setSessionActive] = useState(true);
+  // Ticks once a second while a session is active, purely so the "Duration"
+  // card can update live without calling Date.now() directly during render
+  // (which React's purity rules disallow) - this is the recommended
+  // pattern instead: subscribe in an effect, call setState from the
+  // subscription's callback.
+  const [liveNowMs, setLiveNowMs] = useState(() => Date.now());
 
   // --- Detector/tracker instances, created once and mutated in place ---
   // These live in refs (not useState) because:
@@ -156,6 +217,40 @@ export default function App() {
   const soundEnabledRef = useRef(soundEnabled);
   const notificationsEnabledRef = useRef(notificationsEnabled);
 
+  // --- Milestone 8 dashboard/session refs ---
+  // Accumulates this session's samples/events/summary. Lives in a ref (not
+  // state) for the same reason the detector refs above do: detectFrame()
+  // runs inside a requestAnimationFrame loop set up once, so it needs a
+  // stable object it can call methods on every frame without re-renders.
+  const sessionRecorderRef = useRef(createSessionRecorder());
+  const currentSessionIdRef = useRef(null);
+  // Mirrors `sessionActive` so the visibility/beforeunload listeners further
+  // down (set up once, on mount) always see the current value.
+  const sessionActiveRef = useRef(false);
+
+  // Saves a session snapshot to IndexedDB, but only if it's actually worth
+  // keeping (see isSessionWorthSaving in utils/session.js - too short, or
+  // never had a single sample, gets silently skipped instead of cluttering
+  // History). Shared by the autosave timer and Stop session, so both agree
+  // on what counts as "too short to bother with". Declared up here (before
+  // the effects that call it) rather than down near the other handlers, so
+  // there's no forward-reference to a function that closes over state.
+  function persistSessionIfWorthKeeping(snapshot, nowMs) {
+    if (!isSessionWorthSaving(snapshot, nowMs)) {
+      setSessionDiscardedNotice("Session too short to save (less than 10s of data).");
+      setTimeout(() => setSessionDiscardedNotice(""), 4_000);
+      return;
+    }
+    saveSession(snapshot).then((result) => {
+      if (result.ok) {
+        setStorageError(null);
+        setHistoryRefreshKey((n) => n + 1);
+      } else {
+        setStorageError(result.error);
+      }
+    });
+  }
+
   // --- Effect 1: turn the webcam on (unchanged from before) ---
   useEffect(() => {
     let stream = null;
@@ -194,6 +289,76 @@ export default function App() {
   useEffect(() => {
     notificationsEnabledRef.current = notificationsEnabled;
   }, [notificationsEnabled]);
+  useEffect(() => {
+    sessionActiveRef.current = sessionActive;
+  }, [sessionActive]);
+
+  // Starts the very first session, once (monitoring "starting" and a
+  // session "starting" are the same moment, per Milestone 8). Refs must
+  // only ever be touched in an effect/handler, never during render, so
+  // this is an effect - but it makes no setState calls, since
+  // sessionStartTime/sessionEndTime/sessionActive already got their
+  // correct starting values from useState above. The `if` guard just
+  // stops React 19 StrictMode's dev-only double-invoke from starting two
+  // sessions back to back.
+  useEffect(() => {
+    if (currentSessionIdRef.current === null) {
+      currentSessionIdRef.current = generateSessionId();
+      sessionRecorderRef.current.start(sessionStartTime);
+    }
+  }, [sessionStartTime]);
+
+  // Ticks liveNowMs once a second while a session is active, so the
+  // "Duration" card can count up without any component ever calling
+  // Date.now() directly during render.
+  useEffect(() => {
+    if (!sessionActive) return undefined;
+    const intervalId = setInterval(() => setLiveNowMs(Date.now()), 1_000);
+    return () => clearInterval(intervalId);
+  }, [sessionActive]);
+
+  // Autosaves the in-progress session every AUTOSAVE_INTERVAL_MS - page-close
+  // events aren't reliable, so this periodic save is the real safety net.
+  // Only runs while a session is actually active (restarts cleanly whenever
+  // sessionActive flips, which is rare enough that this is simpler than
+  // reading a ref inside a single always-running interval).
+  useEffect(() => {
+    if (!sessionActive) return undefined;
+
+    const intervalId = setInterval(() => {
+      const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+      persistSessionIfWorthKeeping(snapshot, Date.now());
+    }, AUTOSAVE_INTERVAL_MS);
+
+    return () => clearInterval(intervalId);
+  }, [sessionActive]);
+
+  // Best-effort save for when the user actually leaves - not fully reliable
+  // (the browser can terminate the page before an async IndexedDB write
+  // finishes), which is exactly why the autosave above exists as the real
+  // safety net. Costs nothing to also try here.
+  useEffect(() => {
+    function saveNow() {
+      if (!sessionActiveRef.current) return;
+      const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+      // No notice/refresh-key bump here (unlike persistSessionIfWorthKeeping)
+      // - the page is hidden or closing, so there's no one around to see a
+      // notice, and updating unrelated state during beforeunload is pointless.
+      if (isSessionWorthSaving(snapshot, Date.now())) {
+        saveSession(snapshot);
+      }
+    }
+    function handleVisibilityChange() {
+      if (document.hidden) saveNow();
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("beforeunload", saveNow);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("beforeunload", saveNow);
+    };
+  }, []);
 
   // Ticks the break-suggestion rotation and the snooze countdown on their
   // own timer, independent of the face-detection loop above - otherwise
@@ -308,9 +473,10 @@ export default function App() {
             lastPitchLogTime = now;
             console.log(`[pitch check] pitch=${currentPitch.toFixed(1)}deg`);
           }
-          headNodDetectorRef.current.update(currentPitch, now);
+          const didNod = headNodDetectorRef.current.update(currentPitch, now);
           setPitch(currentPitch);
           setNodCount(headNodDetectorRef.current.getNodCount());
+          if (didNod) sessionRecorderRef.current.recordEvent("nod", Date.now());
         }
 
         // --- Calibration: feed samples while running, apply results once done ---
@@ -359,15 +525,34 @@ export default function App() {
 
         // Yawn detection always runs (it's what defines isYawning above, and
         // yawns should still be counted/feed the fatigue score either way).
-        yawnDetectorRef.current.update(avgMAR, now);
+        const didYawn = yawnDetectorRef.current.update(avgMAR, now);
         setYawnCount(yawnDetectorRef.current.getYawnCount());
+        if (didYawn) sessionRecorderRef.current.recordEvent("yawn", Date.now());
+
+        // True only on the exact frame a microsleep begins (set inside the
+        // block below) - this is what's allowed to bypass the alert
+        // cooldown, never "a microsleep happens to still be going on".
+        let microsleepJustStarted = false;
 
         if (!isPaused) {
-          blinkDetectorRef.current.update(avgEAR, now);
+          const didBlink = blinkDetectorRef.current.update(avgEAR, now);
+          if (didBlink) sessionRecorderRef.current.recordEvent("blink", Date.now());
+
           const isClosed = avgEAR < earThresholdRef.current;
           perclosTrackerRef.current.update(isClosed, now);
+          // Read the previous frame's flag before overwriting it, so a
+          // microsleep event is logged once per episode (the moment it
+          // starts), not on every frame it continues. microsleepJustStarted
+          // is also used below to let the very first alert of a microsleep
+          // skip the cooldown - see the comment there for why that used to
+          // be wrong.
+          const wasMicrosleepActive = microsleepActiveRef.current;
           microsleepActiveRef.current = microsleepTrackerRef.current.update(isClosed, now);
           setMicrosleepActive(microsleepActiveRef.current);
+          if (!wasMicrosleepActive && microsleepActiveRef.current) {
+            microsleepJustStarted = true;
+            sessionRecorderRef.current.recordEvent("microsleep", Date.now());
+          }
         }
         setBlinkCount(blinkDetectorRef.current.getBlinkCount());
         setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
@@ -396,14 +581,23 @@ export default function App() {
         // --- Alerts: beep/notify if allowed (only while a face is actually
         // being read, so a frozen/stale fatigue state can't trigger one) ---
         if (currentFatigueState === "Mild fatigue" || currentFatigueState === "High fatigue") {
-          // A live microsleep is urgent enough to skip the cooldown (but not
-          // the snooze - see createAlertCooldownTracker's comment on why).
-          const bypassCooldown = microsleepActiveRef.current;
+          // A microsleep STARTING is urgent enough to skip the cooldown
+          // (but not the snooze - see createAlertCooldownTracker's comment
+          // on why). This used to read microsleepActiveRef.current instead
+          // of microsleepJustStarted, which stays true for every frame of
+          // an entire microsleep (2-4+ seconds at ~30fps) - that made the
+          // cooldown check get skipped on every one of those frames, so a
+          // single microsleep logged/played dozens of "alerts" instead of
+          // one. microsleepJustStarted is only true on the one frame the
+          // microsleep begins, so the bypass now only ever applies once.
+          const bypassCooldown = microsleepJustStarted;
           const alertAllowed = alertCooldownTrackerRef.current.shouldFire(currentFatigueState, now, {
             bypassCooldown,
           });
 
           if (alertAllowed) {
+            sessionRecorderRef.current.recordEvent("alert", Date.now());
+
             if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
               if (currentFatigueState === "High fatigue" && microsleepActiveRef.current) {
                 playMicrosleepAlert(audioContextRef.current, masterGainRef.current);
@@ -429,6 +623,31 @@ export default function App() {
               });
             }
           }
+        }
+
+        // --- Session recording: cheap every frame; only touches chart
+        // state roughly every SAMPLE_INTERVAL_MS (see recordFrame's comment
+        // in session.js) so the 30fps loop above is never slowed down by a
+        // chart re-render. Date.now() is used here (not `now`/performance.now())
+        // because sessions need real calendar timestamps for display.
+        const newSample = sessionRecorderRef.current.recordFrame({
+          nowMs: Date.now(),
+          score: smoothedScore,
+          perclos: currentPerclos,
+          ear: avgEAR,
+          bpm: blinkDetectorRef.current.getBlinksPerMinute(now),
+          fatigueState: currentFatigueState,
+          // Always true here - this whole branch only runs when a face was
+          // found this frame (see the `else` below). Passed explicitly so
+          // recordFrame can never silently treat a future "no face" call
+          // path as a real 0 score (see its comment in session.js).
+          faceDetected: true,
+        });
+        if (newSample) {
+          setLiveChartSamples(sessionRecorderRef.current.getLiveWindow(Date.now()));
+          setCurrentSummary(
+            sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary
+          );
         }
       } else {
         // No face this frame: don't update the fatigue score, just flag it.
@@ -518,218 +737,210 @@ export default function App() {
     });
   }
 
+  // Ends the current session and saves its final record. Camera/detection
+  // keep running unchanged - this only closes out the saved history entry.
+  function handleStopSession() {
+    const nowMs = Date.now();
+    sessionRecorderRef.current.stop(nowMs);
+    const finalSnapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+    persistSessionIfWorthKeeping(finalSnapshot, nowMs);
+    setSessionActive(false);
+    setSessionEndTime(nowMs);
+  }
+
+  // Begins a brand new session recording (fresh samples/events/summary).
+  function handleStartNewSession() {
+    const nowMs = Date.now();
+    currentSessionIdRef.current = generateSessionId();
+    sessionRecorderRef.current.start(nowMs);
+    setSessionStartTime(nowMs);
+    setSessionEndTime(null);
+    setLiveNowMs(nowMs);
+    setLiveChartSamples([]);
+    setCurrentSummary(EMPTY_SUMMARY);
+    setSessionActive(true);
+  }
+
   const scorePercent = Math.round(fatigueScore);
   const barColor = STATE_COLORS[fatigueState] ?? STATE_COLORS.Alert;
+  const sessionElapsedSeconds = ((sessionEndTime ?? liveNowMs) - sessionStartTime) / 1000;
 
   return (
-    <div style={{ textAlign: "center", padding: 20 }}>
+    <div className="app">
       <h1>WebVision</h1>
 
-      {/* This wrapper lets us stack the canvas exactly on top of the video */}
-      <div style={{ position: "relative", display: "inline-block" }}>
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          style={{ width: 640, maxWidth: "100%", borderRadius: 8, transform: "scaleX(-1)" }}
-        />
-        {/* The canvas is drawn on top of the video, mirrored the same way,
-            so the green dots line up with the face in the video. */}
-        <canvas
-          ref={canvasRef}
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            width: "100%",
-            height: "100%",
-            transform: "scaleX(-1)",
-            pointerEvents: "none",
-          }}
-        />
-      </div>
-
-      <p>{status}</p>
-
-      <div style={{ margin: "16px 0" }}>
+      <div className="tabs">
         <button
-          onClick={handleStartCalibration}
-          disabled={calibrationStatus === "running"}
-          style={{ padding: "8px 16px", fontSize: 14, cursor: "pointer" }}
+          type="button"
+          className={activeTab === "live" ? "tab-button tab-button-active" : "tab-button"}
+          onClick={() => setActiveTab("live")}
         >
-          {calibrationStatus === "running"
-            ? `Calibrating... ${calibrationSecondsLeft}s`
-            : calibrationStatus === "done"
-            ? "Recalibrate"
-            : "Start Calibration"}
+          Live
+        </button>
+        <button
+          type="button"
+          className={activeTab === "history" ? "tab-button tab-button-active" : "tab-button"}
+          onClick={() => setActiveTab("history")}
+        >
+          History
         </button>
       </div>
 
-      {/* Alert controls: unlock sound, ask for notification permission, snooze. */}
-      <div
-        style={{
-          margin: "0 0 16px",
-          display: "flex",
-          justifyContent: "center",
-          gap: 10,
-          flexWrap: "wrap",
-        }}
-      >
-        <button
-          onClick={unlockAudio}
-          disabled={audioUnlocked}
-          style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}
-        >
-          {audioUnlocked ? "Alerts enabled" : "Enable alerts"}
-        </button>
-        <button
-          onClick={handleEnableNotifications}
-          disabled={notificationPermission !== "default"}
-          style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}
-        >
-          {notificationPermission === "granted"
-            ? "Notifications on"
-            : notificationPermission === "denied"
-            ? "Notifications blocked"
-            : notificationPermission === "unsupported"
-            ? "Notifications unsupported"
-            : "Enable notifications"}
-        </button>
-        <button
-          onClick={handleSnooze}
-          disabled={snoozeSecondsLeft > 0}
-          style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}
-        >
-          {snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}
-        </button>
-        <button onClick={handleTestSound} style={{ padding: "6px 12px", fontSize: 13, cursor: "pointer" }}>
-          Test sound
-        </button>
-      </div>
+      {storageError && <p className="storage-error">{storageError}</p>}
 
-      {/* Settings: sound / notification toggles + volume, saved to localStorage. */}
-      <div
-        style={{
-          margin: "0 0 20px",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          gap: 20,
-          fontSize: 13,
-          flexWrap: "wrap",
-        }}
-      >
-        <label style={{ cursor: "pointer" }}>
-          <input type="checkbox" checked={soundEnabled} onChange={handleToggleSound} /> Sound
-          alerts
-        </label>
-        <label style={{ cursor: "pointer" }}>
-          <input
-            type="checkbox"
-            checked={notificationsEnabled}
-            onChange={handleToggleNotifications}
-          />{" "}
-          Browser notifications
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          Alert volume
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={alertVolume}
-            onChange={handleVolumeChange}
-            style={{ cursor: "pointer" }}
-          />
-          {Math.round(alertVolume * 100)}%
-        </label>
-      </div>
-
-      {/* Alert banner: hidden on Alert, yellow on Mild fatigue, red on High
-          fatigue/microsleep. Shows a rotating break suggestion. */}
-      {fatigueState !== "Alert" && (
-        <div
-          style={{
-            maxWidth: 480,
-            margin: "0 auto 16px",
-            padding: "12px 16px",
-            borderRadius: 8,
-            textAlign: "left",
-            background: fatigueState === "High fatigue" ? "#fdecea" : "#fff8e1",
-            border: `1px solid ${fatigueState === "High fatigue" ? "#c62828" : "#f9a825"}`,
-            color: fatigueState === "High fatigue" ? "#c62828" : "#8d6d00",
-          }}
-        >
-          <p style={{ margin: 0, fontWeight: "bold" }}>
-            {fatigueState === "High fatigue"
-              ? microsleepActive
-                ? "Microsleep detected"
-                : "High fatigue detected"
-              : "Mild fatigue detected"}
-          </p>
-          <p style={{ margin: "4px 0 0" }}>Take a break: {currentBreakTip}</p>
+      {/* The Live panel holds the <video>/<canvas> and every Milestone 1-7
+          control - it stays mounted even while History is showing, so the
+          camera and detection loop are never interrupted by switching tabs. */}
+      <div className={activeTab === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+        {/* This wrapper lets us stack the canvas exactly on top of the video */}
+        <div className="video-wrapper">
+          <video ref={videoRef} autoPlay playsInline muted className="video-el" />
+          {/* The canvas is drawn on top of the video, mirrored the same way,
+              so the green dots line up with the face in the video. */}
+          <canvas ref={canvasRef} className="canvas-overlay" />
         </div>
-      )}
 
-      {/* Fatigue score + PERCLOS. Frozen (not updating) whenever no face is
-          detected, per the "pause the score" requirement. */}
-      <div style={{ maxWidth: 480, margin: "0 auto 20px" }}>
-        {!faceDetected ? (
-          <p style={{ fontWeight: "bold", color: "#c62828" }}>No face detected</p>
-        ) : (
-          <>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 14,
-                marginBottom: 4,
-              }}
-            >
-              <span>
-                Fatigue: <strong style={{ color: barColor }}>{fatigueState}</strong>
-              </span>
-              <span>{scorePercent} / 100</span>
-            </div>
-            <div
-              style={{
-                height: 16,
-                background: "#e0e0e0",
-                borderRadius: 8,
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  height: "100%",
-                  width: `${scorePercent}%`,
-                  background: barColor,
-                  transition: "width 0.3s ease, background 0.3s ease",
-                }}
-              />
-            </div>
-            <p style={{ fontSize: 13, marginTop: 6 }}>
-              PERCLOS: {perclos.toFixed(1)}%
-              {microsleepActive && (
-                <span style={{ color: "#c62828", fontWeight: "bold", marginLeft: 12 }}>
-                  Microsleep detected
-                </span>
-              )}
+        <p className="status-text">{status}</p>
+
+        <div className="calibration-row">
+          <button type="button" className="btn" onClick={handleStartCalibration} disabled={calibrationStatus === "running"}>
+            {calibrationStatus === "running"
+              ? `Calibrating... ${calibrationSecondsLeft}s`
+              : calibrationStatus === "done"
+              ? "Recalibrate"
+              : "Start Calibration"}
+          </button>
+          <button type="button" className="btn" onClick={sessionActive ? handleStopSession : handleStartNewSession}>
+            {sessionActive ? "Stop session" : "Start new session"}
+          </button>
+        </div>
+
+        {sessionDiscardedNotice && <p className="session-discarded-notice">{sessionDiscardedNotice}</p>}
+
+        {/* Alert controls: unlock sound, ask for notification permission, snooze. */}
+        <div className="controls-row">
+          <button type="button" className="btn" onClick={unlockAudio} disabled={audioUnlocked}>
+            {audioUnlocked ? "Alerts enabled" : "Enable alerts"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleEnableNotifications}
+            disabled={notificationPermission !== "default"}
+          >
+            {notificationPermission === "granted"
+              ? "Notifications on"
+              : notificationPermission === "denied"
+              ? "Notifications blocked"
+              : notificationPermission === "unsupported"
+              ? "Notifications unsupported"
+              : "Enable notifications"}
+          </button>
+          <button type="button" className="btn" onClick={handleSnooze} disabled={snoozeSecondsLeft > 0}>
+            {snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}
+          </button>
+          <button type="button" className="btn" onClick={handleTestSound}>
+            Test sound
+          </button>
+        </div>
+
+        {/* Settings: sound / notification toggles + volume, saved to localStorage. */}
+        <div className="settings-row">
+          <label className="settings-item">
+            <input type="checkbox" checked={soundEnabled} onChange={handleToggleSound} /> Sound alerts
+          </label>
+          <label className="settings-item">
+            <input type="checkbox" checked={notificationsEnabled} onChange={handleToggleNotifications} /> Browser
+            notifications
+          </label>
+          <label className="settings-item">
+            Alert volume
+            <input
+              type="range"
+              className="volume-slider"
+              min={0}
+              max={1}
+              step={0.01}
+              value={alertVolume}
+              onChange={handleVolumeChange}
+            />
+            {Math.round(alertVolume * 100)}%
+          </label>
+        </div>
+
+        {/* Alert banner: hidden on Alert, yellow on Mild fatigue, red on High
+            fatigue/microsleep. Shows a rotating break suggestion. */}
+        {fatigueState !== "Alert" && (
+          <div className={fatigueState === "High fatigue" ? "alert-banner alert-banner-high" : "alert-banner alert-banner-mild"}>
+            <p className="alert-banner-title">
+              {fatigueState === "High fatigue"
+                ? microsleepActive
+                  ? "Microsleep detected"
+                  : "High fatigue detected"
+                : "Mild fatigue detected"}
             </p>
-          </>
+            <p className="alert-banner-tip">Take a break: {currentBreakTip}</p>
+          </div>
         )}
+
+        {/* Fatigue score + PERCLOS. Frozen (not updating) whenever no face is
+            detected, per the "pause the score" requirement. */}
+        <div className="fatigue-panel">
+          {!faceDetected ? (
+            <p className="no-face-message">No face detected</p>
+          ) : (
+            <>
+              <div className="fatigue-row">
+                <span>
+                  Fatigue: <strong style={{ color: barColor }}>{fatigueState}</strong>
+                </span>
+                <span>{scorePercent} / 100</span>
+              </div>
+              <div className="fatigue-bar-track">
+                <div className="fatigue-bar-fill" style={{ width: `${scorePercent}%`, background: barColor }} />
+              </div>
+              <p className="perclos-text">
+                PERCLOS: {perclos.toFixed(1)}%
+                {microsleepActive && <span className="microsleep-tag">Microsleep detected</span>}
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="stats-row">
+          <p>EAR: {ear.toFixed(3)}</p>
+          <p>Blinks: {blinkCount}</p>
+          <p>Blinks/min: {blinksPerMinute}</p>
+          <p>MAR: {mar.toFixed(3)}</p>
+          <p>Yawns: {yawnCount}</p>
+          <p>Pitch: {pitch.toFixed(1)}&deg;</p>
+          <p>Nods: {nodCount}</p>
+        </div>
+
+        {/* Dashboard: rolling 5-minute chart + this session's summary so far. */}
+        <h2>Current session</h2>
+        <SummaryCards
+          durationSeconds={sessionElapsedSeconds}
+          avgScore={currentSummary.avgScore}
+          peakScore={currentSummary.peakScore}
+          totalBlinks={currentSummary.totalBlinks}
+          totalYawns={currentSummary.totalYawns}
+          totalNods={currentSummary.totalNods}
+          totalMicrosleeps={currentSummary.totalMicrosleeps}
+          totalAlerts={currentSummary.totalAlerts}
+        />
+        <div className="charts-row">
+          <FatigueLineChart samples={liveChartSamples} startTime={sessionStartTime} />
+          <StateTimeChart
+            secondsAlert={currentSummary.secondsAlert}
+            secondsMild={currentSummary.secondsMild}
+            secondsHigh={currentSummary.secondsHigh}
+          />
+        </div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "center", gap: 24, flexWrap: "wrap" }}>
-        <p>EAR: {ear.toFixed(3)}</p>
-        <p>Blinks: {blinkCount}</p>
-        <p>Blinks/min: {blinksPerMinute}</p>
-        <p>MAR: {mar.toFixed(3)}</p>
-        <p>Yawns: {yawnCount}</p>
-        <p>Pitch: {pitch.toFixed(1)}&deg;</p>
-        <p>Nods: {nodCount}</p>
+      <div className={activeTab === "history" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+        <HistoryTab refreshKey={historyRefreshKey} />
       </div>
     </div>
   );
