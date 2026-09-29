@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { calculateAverageEAR, createBlinkDetector } from "./utils/fatigue.js";
 
 // Where MediaPipe's face landmark model file lives.
 // This is Google's own public model, so we can just point at it directly
@@ -11,6 +12,9 @@ export default function App() {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const [status, setStatus] = useState("Starting camera...");
+  const [ear, setEar] = useState(0);
+  const [blinkCount, setBlinkCount] = useState(0);
+  const [blinksPerMinute, setBlinksPerMinute] = useState(0);
 
   // --- Effect 1: turn the webcam on (unchanged from before) ---
   useEffect(() => {
@@ -48,6 +52,9 @@ export default function App() {
     let faceLandmarker = null;
     let animationFrameId = null;
     let cancelled = false;
+    // Lives for the whole effect (i.e. the whole detection session), so blink state
+    // persists frame to frame the same way faceLandmarker does.
+    const blinkDetector = createBlinkDetector();
 
     async function setupFaceLandmarker() {
       // FilesetResolver downloads the WASM files that MediaPipe needs
@@ -112,6 +119,15 @@ export default function App() {
           ctx.arc(x, y, 1.5, 0, 2 * Math.PI);
           ctx.fill();
         }
+
+        // Feed this frame's landmarks into the EAR/blink logic (src/utils/fatigue.js)
+        // and reflect the results in the UI.
+        const now = performance.now();
+        const avgEAR = calculateAverageEAR(landmarks, canvas.width, canvas.height);
+        blinkDetector.update(avgEAR, now);
+        setEar(avgEAR);
+        setBlinkCount(blinkDetector.getBlinkCount());
+        setBlinksPerMinute(blinkDetector.getBlinksPerMinute(now));
       }
 
       // Schedule the next frame, keeping the loop going.
@@ -158,6 +174,12 @@ export default function App() {
       </div>
 
       <p>{status}</p>
+
+      <div style={{ display: "flex", justifyContent: "center", gap: 24 }}>
+        <p>EAR: {ear.toFixed(3)}</p>
+        <p>Blinks: {blinkCount}</p>
+        <p>Blinks/min: {blinksPerMinute}</p>
+      </div>
     </div>
   );
 }
