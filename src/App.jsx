@@ -42,7 +42,6 @@ import {
   AUTOSAVE_INTERVAL_MS,
 } from "./utils/session.js";
 import { saveSession, generateSessionId } from "./utils/storage.js";
-import { STATE_COLORS } from "./utils/theme.js";
 import {
   isSmallScreen,
   getCameraConstraints,
@@ -963,7 +962,16 @@ export default function App() {
   }
 
   const scorePercent = Math.round(fatigueScore);
-  const barColor = STATE_COLORS[fatigueState] ?? STATE_COLORS.Alert;
+  // Which color the fatigue text/bar should be, expressed as a CSS class
+  // (see .fatigue-state-* in App.css) instead of an inline style - the
+  // colors themselves live in App.css and must be kept in sync with
+  // STATE_COLORS (used by the charts), noted there.
+  const fatigueStateClass =
+    fatigueState === "High fatigue"
+      ? "fatigue-state-high"
+      : fatigueState === "Mild fatigue"
+      ? "fatigue-state-mild"
+      : "fatigue-state-alert";
   const sessionElapsedSeconds = ((sessionEndTime ?? liveNowMs) - sessionStartTime) / 1000;
 
   return (
@@ -1114,12 +1122,20 @@ export default function App() {
             <>
               <div className="fatigue-row">
                 <span>
-                  Fatigue: <strong style={{ color: barColor }}>{fatigueState}</strong>
+                  Fatigue: <strong className={fatigueStateClass}>{fatigueState}</strong>
                 </span>
                 <span>{scorePercent} / 100</span>
               </div>
               <div className="fatigue-bar-track">
-                <div className="fatigue-bar-fill" style={{ width: `${scorePercent}%`, background: barColor }} />
+                {/* --fill-percent is a CSS custom property, not a literal
+                    style property - the actual width/color rules live in
+                    App.css (.fatigue-bar-fill, .fatigue-state-*), this just
+                    hands over the one per-frame number CSS can't know on
+                    its own. */}
+                <div
+                  className={`fatigue-bar-fill ${fatigueStateClass}`}
+                  style={{ "--fill-percent": `${scorePercent}%` }}
+                />
               </div>
               <p className="perclos-text">
                 PERCLOS: {perclos.toFixed(1)}%

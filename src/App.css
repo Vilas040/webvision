@@ -190,7 +190,34 @@
 
 .fatigue-bar-fill {
   height: 100%;
+  /* Set from the --fill-percent custom property App.jsx assigns each frame
+     (see the fatigue-bar-fill div) - keeps the actual CSS property/value
+     pair here instead of inline, while still allowing a per-frame number. */
+  width: var(--fill-percent, 0%);
   transition: width 0.3s ease, background 0.3s ease;
+}
+
+/* --- Fatigue state colors ---------------------------------------------- */
+/* Must be kept in sync with STATE_COLORS in src/utils/theme.js (used by the
+   charts) - CSS can't read a JS object, so these are duplicated by hand. */
+.fatigue-state-alert {
+  color: #2e7d32;
+}
+.fatigue-state-mild {
+  color: #f9a825;
+}
+.fatigue-state-high {
+  color: #c62828;
+}
+
+.fatigue-bar-fill.fatigue-state-alert {
+  background: #2e7d32;
+}
+.fatigue-bar-fill.fatigue-state-mild {
+  background: #f9a825;
+}
+.fatigue-bar-fill.fatigue-state-high {
+  background: #c62828;
 }
 
 .perclos-text {
