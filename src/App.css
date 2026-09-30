@@ -250,6 +250,37 @@
   text-align: left;
 }
 
+/* --- Performance debug panel ------------------------------------------ */
+/* Dashed border marks it as a "debug tool" look, distinct from the solid-
+   border cards used for real user-facing info. */
+.performance-panel {
+  max-width: 480px;
+  margin: 0 auto 20px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  background: var(--code-bg);
+  text-align: left;
+  font-size: 13px;
+}
+
+.performance-panel-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+/* flex-wrap lets the stat lines wrap onto multiple rows on narrow phone
+   screens instead of overflowing sideways. */
+.performance-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.performance-grid p {
+  margin: 0;
+}
+
 /* --- Small-phone layout ------------------------------------------------ */
 /* Tighter spacing on the smallest phones (360-430px wide) so the button
    rows and stat readouts don't feel cramped/overflow-prone. Everything

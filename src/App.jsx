@@ -44,6 +44,7 @@ import {
 import { saveSession, generateSessionId } from "./utils/storage.js";
 import {
   isSmallScreen,
+  isTouchDevice,
   getCameraConstraints,
   getCameraErrorMessage,
   requestWakeLock,
@@ -52,6 +53,7 @@ import FatigueLineChart from "./components/FatigueLineChart.jsx";
 import StateTimeChart from "./components/StateTimeChart.jsx";
 import SummaryCards from "./components/SummaryCards.jsx";
 import HistoryTab from "./components/HistoryTab.jsx";
+import PerformancePanel from "./components/PerformancePanel.jsx";
 import "./styles/dashboard.css";
 
 // The session summary's shape before any samples have been recorded yet -
@@ -194,6 +196,29 @@ export default function App() {
   // silently freezing with no explanation.
   const [monitoringPaused, setMonitoringPaused] = useState(false);
 
+  // --- Performance debug panel state ---
+  // Hidden by default. Starts visible if the page was opened with
+  // ?debug=1 in the URL (handy for testing on a phone, where there's no
+  // easy way to click a tiny checkbox before the camera prompt appears) -
+  // otherwise it's just the checkbox in the settings row further down.
+  const [showPerformancePanel, setShowPerformancePanel] = useState(
+    () => new URLSearchParams(window.location.search).get("debug") === "1"
+  );
+  // Whether this device has a touch screen - computed once, it never
+  // changes while the page is open.
+  const [isTouch] = useState(() => isTouchDevice());
+  // The numbers actually shown in the panel, refreshed once a second (see
+  // the reporting effect below) - NOT updated every detection frame, so
+  // displaying them doesn't cost an extra re-render 15-60 times a second.
+  const [perfStats, setPerfStats] = useState({
+    fps: 0,
+    avgLatencyMs: 0,
+    minLatencyMs: 0,
+    maxLatencyMs: 0,
+    videoWidth: 0,
+    videoHeight: 0,
+  });
+
   // --- Milestone 8 dashboard/session state ---
   const [activeTab, setActiveTab] = useState("live"); // "live" | "history"
   // Only updated ~every SAMPLE_INTERVAL_MS (see recordFrame's return value
@@ -278,6 +303,25 @@ export default function App() {
   // The rAF timestamp detectFrame last actually ran the (expensive) face
   // detection at - used to throttle to MOBILE_TARGET_FPS on phones.
   const lastDetectTimeRef = useRef(0);
+
+  // --- Performance debug panel refs ---
+  // Mirrors showPerformancePanel state, read inside detectFrame (same
+  // reason soundEnabledRef/notificationsEnabledRef exist below) so
+  // measuring only starts/stops the instant the checkbox is toggled.
+  const showPerformancePanelRef = useRef(showPerformancePanel);
+  // How many detection frames were processed, and their total latency
+  // (added together, in ms), since the last once-a-second report - reset
+  // to 0 every second by the reporting effect below. Plain refs (not
+  // state) so counting a frame is just a cheap ref write, not a re-render.
+  const perfFrameCountRef = useRef(0);
+  const perfLatencySumRef = useRef(0);
+  // The fastest and slowest single detection call seen so far this
+  // session - unlike the two refs above, these are NEVER reset back to 0
+  // (that would defeat the point of tracking a session-wide min/max).
+  // minLatency starts at Infinity so the very first real measurement is
+  // guaranteed to be smaller and become the new minimum.
+  const perfMinLatencyRef = useRef(Infinity);
+  const perfMaxLatencyRef = useRef(0);
 
   // --- Milestone 7 alert refs ---
   // The real AudioContext, created lazily on the user's first click (browsers
@@ -462,6 +506,44 @@ export default function App() {
   useEffect(() => {
     sessionActiveRef.current = sessionActive;
   }, [sessionActive]);
+  useEffect(() => {
+    showPerformancePanelRef.current = showPerformancePanel;
+  }, [showPerformancePanel]);
+
+  // Reports the Performance panel's numbers once a second - only while the
+  // panel is actually visible, so a hidden panel costs nothing beyond the
+  // one boolean check in detectFrame (see showPerformancePanelRef there).
+  useEffect(() => {
+    if (!showPerformancePanel) return undefined;
+
+    // Start this second's counting fresh, so the very first report after
+    // turning the panel on reflects real data from just now - not some
+    // leftover count from whenever the ref was last written.
+    perfFrameCountRef.current = 0;
+    perfLatencySumRef.current = 0;
+
+    const intervalId = setInterval(() => {
+      const frames = perfFrameCountRef.current;
+      const avgLatencyMs = frames > 0 ? perfLatencySumRef.current / frames : 0;
+      setPerfStats({
+        fps: frames,
+        avgLatencyMs,
+        // minLatency is still Infinity if no frame has been measured yet
+        // (e.g. the camera hasn't started) - show 0 instead of "Infinity".
+        minLatencyMs:
+          perfMinLatencyRef.current === Infinity ? 0 : perfMinLatencyRef.current,
+        maxLatencyMs: perfMaxLatencyRef.current,
+        videoWidth: videoRef.current?.videoWidth ?? 0,
+        videoHeight: videoRef.current?.videoHeight ?? 0,
+      });
+      // Reset only the per-second counters for the next window - min/max
+      // stay as-is, since they track the whole session.
+      perfFrameCountRef.current = 0;
+      perfLatencySumRef.current = 0;
+    }, 1_000);
+
+    return () => clearInterval(intervalId);
+  }, [showPerformancePanel]);
 
   // Starts the very first session, once (monitoring "starting" and a
   // session "starting" are the same moment, per Milestone 8). Refs must
@@ -620,7 +702,24 @@ export default function App() {
 
       // Run the model on the current video frame. `performance.now()` gives
       // it a timestamp so it knows this frame comes after the last one.
-      const result = faceLandmarker.detectForVideo(video, performance.now());
+      // The timestamp is captured in a variable first (instead of calling
+      // performance.now() directly inside detectForVideo like before) so
+      // it can also be reused just below to time how long detection took -
+      // same value, no behavior change for the model itself.
+      const detectStartMs = performance.now();
+      const result = faceLandmarker.detectForVideo(video, detectStartMs);
+
+      // --- Performance measurement (Performance debug panel) ---
+      // Only does any work when the panel is actually turned on, so the
+      // detection loop pays nothing extra (beyond this one boolean check)
+      // in the default, hidden case.
+      if (showPerformancePanelRef.current) {
+        const latencyMs = performance.now() - detectStartMs;
+        perfFrameCountRef.current += 1;
+        perfLatencySumRef.current += latencyMs;
+        if (latencyMs < perfMinLatencyRef.current) perfMinLatencyRef.current = latencyMs;
+        if (latencyMs > perfMaxLatencyRef.current) perfMaxLatencyRef.current = latencyMs;
+      }
 
       // Draw the landmarks on top of the video.
       const ctx = canvas.getContext("2d");
@@ -937,6 +1036,13 @@ export default function App() {
     });
   }
 
+  // Shows/hides the Performance debug panel. Not saved to localStorage
+  // (unlike the toggles above) - it's a one-off debug view, so it's fine
+  // for it to reset back to hidden on the next page load.
+  function handleToggleShowPerformancePanel() {
+    setShowPerformancePanel((prev) => !prev);
+  }
+
   // Ends the current session and saves its final record. Camera/detection
   // keep running unchanged - this only closes out the saved history entry.
   function handleStopSession() {
@@ -1084,6 +1190,14 @@ export default function App() {
             notifications
           </label>
           <label className="settings-item">
+            <input
+              type="checkbox"
+              checked={showPerformancePanel}
+              onChange={handleToggleShowPerformancePanel}
+            />{" "}
+            Show performance
+          </label>
+          <label className="settings-item">
             Alert volume
             <input
               type="range"
@@ -1154,6 +1268,20 @@ export default function App() {
           <p>Pitch: {pitch.toFixed(1)}&deg;</p>
           <p>Nods: {nodCount}</p>
         </div>
+
+        {/* Performance debug panel - hidden unless the checkbox above (or
+            ?debug=1 in the URL) turns it on. */}
+        {showPerformancePanel && (
+          <PerformancePanel
+            fps={perfStats.fps}
+            avgLatencyMs={perfStats.avgLatencyMs}
+            minLatencyMs={perfStats.minLatencyMs}
+            maxLatencyMs={perfStats.maxLatencyMs}
+            videoWidth={perfStats.videoWidth}
+            videoHeight={perfStats.videoHeight}
+            isTouch={isTouch}
+          />
+        )}
 
         {/* Dashboard: rolling 5-minute chart + this session's summary so far. */}
         <h2>Current session</h2>

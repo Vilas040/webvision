@@ -11,6 +11,14 @@ export function isSmallScreen() {
   return window.matchMedia("(max-width: 600px)").matches;
 }
 
+// True if this device has a touch screen. Used only by the optional
+// Performance debug panel to show "is this a touch device?" - checked once
+// on load (not something that changes while the page is open), so there's
+// no need to re-check this on resize the way isSmallScreen() does.
+export function isTouchDevice() {
+  return "ontouchstart" in window || navigator.maxTouchPoints > 0;
+}
+
 // The video constraints to pass to getUserMedia(). We ask for the FRONT
 // camera ("user" facing, i.e. selfie camera) and a resolution that's
 // "ideal" rather than exact - the browser will pick the closest thing the
