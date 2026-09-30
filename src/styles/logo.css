@@ -1,0 +1,50 @@
+/* WebVision's logo (see ../components/Logo.jsx) - the eye mark's slow
+   rotating scan-ring animation, and the wordmark's sizing at the two
+   places the logo is used (nav headers vs. the landing hero). */
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-h);
+}
+
+.logo-wordmark {
+  font-weight: 800;
+  font-size: var(--text-lg);
+  letter-spacing: -0.3px;
+}
+
+/* The hero-sized logo gets a bigger wordmark to match its bigger mark -
+   otherwise a 72px eye next to 22px text looks lopsided. */
+.logo-hero {
+  gap: var(--space-3);
+}
+.logo-hero .logo-wordmark {
+  font-size: var(--text-2xl);
+}
+
+/* The rotating scan-ring - transform-box/transform-origin make the
+   rotation pivot around the ring's own center (the SVG's default
+   transform origin is the whole document's corner, not the shape's
+   center, without this). ~14s is slow enough to read as "subtle", not
+   distracting. */
+.logo-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logo-ring-spin 14s linear infinite;
+}
+
+@keyframes logo-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Freezes the animation (rather than removing it) when a caller passes
+   animated={false} - e.g. the small copy of the logo in the app view's
+   header, kept still so it isn't one more continuous animation running
+   alongside the detection loop. */
+.logo-mark-paused .logo-ring {
+  animation-play-state: paused;
+}

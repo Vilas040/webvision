@@ -1,4 +1,5 @@
 import StatsChips from "./StatsChips.jsx";
+import { CameraIcon, CameraOffIcon, TargetIcon, MoonIcon, RefreshIcon } from "./icons/Icons.jsx";
 
 // The video area and everything tied to "is the camera on right now" -
 // the idle/requesting/loading/live/denied/error states, the stats-chip
@@ -64,7 +65,9 @@ export default function CameraStage({
 
         {cameraState === "idle" && (
           <div className="camera-overlay">
+            <CameraIcon className="camera-idle-icon" />
             <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
+              <CameraIcon />
               Turn on camera
             </button>
             <p className="camera-privacy-note">Your video never leaves this device.</p>
@@ -99,9 +102,17 @@ export default function CameraStage({
               </ol>
             )}
             <button type="button" className="btn btn-primary" onClick={onRetryCamera}>
+              <RefreshIcon />
               Retry
             </button>
           </div>
+        )}
+
+        {/* A thin bright line sweeping top-to-bottom while calibration is
+            actively running - purely decorative, a visual cue that
+            something is being measured right now. */}
+        {cameraState === "live" && calibrationStatus === "running" && (
+          <div className="calibration-scan-line" aria-hidden="true" />
         )}
 
         {cameraState === "live" && (
@@ -126,6 +137,7 @@ export default function CameraStage({
       {cameraState !== "idle" && (
         <div className="camera-stage-toolbar">
           <button type="button" className="btn btn-secondary" onClick={onTurnOffCamera}>
+            <CameraOffIcon />
             Turn off camera
           </button>
         </div>
@@ -187,19 +199,26 @@ export default function CameraStage({
                 onClick={onStartCalibration}
                 disabled={calibrationStatus === "running"}
               >
-                {calibrationStatus === "running" && <span className="btn-spinner" aria-hidden="true" />}
+                {calibrationStatus === "running" ? (
+                  <span className="btn-spinner" aria-hidden="true" />
+                ) : (
+                  <TargetIcon />
+                )}
                 {calibrationStatus === "running" ? `Calibrating... ${calibrationSecondsLeft}s` : "Start Calibration"}
               </button>
             </div>
           ) : (
             <div className="calibration-row">
               <button type="button" className="btn btn-secondary" onClick={onStartCalibration}>
+                <TargetIcon />
                 Recalibrate
               </button>
               <button type="button" className="btn btn-secondary" onClick={onRestartSession}>
+                <RefreshIcon />
                 Restart session
               </button>
               <button type="button" className="btn btn-secondary" onClick={onSnooze} disabled={snoozeSecondsLeft > 0}>
+                <MoonIcon />
                 {snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}
               </button>
             </div>

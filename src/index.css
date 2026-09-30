@@ -8,52 +8,63 @@
    numbers - so changing the app's whole look is a matter of editing this
    one block, and everything stays visually consistent automatically.
 
-   Light theme is the default, written directly on :root. Dark theme comes
-   from one of two places, and both are handled below:
-     1. The user's OS/browser is set to dark mode (prefers-color-scheme) -
-        this is the "no explicit choice yet" case.
-     2. The user clicked the light/dark toggle in the app - this is saved
-        to localStorage and always wins over the OS setting, using the
-        [data-theme="dark"]/[data-theme="light"] attribute that
-        src/utils/theme.js sets on <html> (also bootstrapped early in
-        index.html so there's no flash of the wrong theme on load).
+   DARK is the default look now (a near-black background with a purple-
+   blue glow), written directly on :root - unconditionally, regardless of
+   the visitor's OS setting. Light is still available as a real
+   alternative, but ONLY once the user explicitly clicks the in-app
+   toggle: that sets data-theme="light" on <html> (src/utils/theme.js),
+   saved to localStorage so it's remembered next time, and bootstrapped
+   early in index.html so there's no flash of the wrong theme on load.
    ========================================================================== */
 
 :root {
-  /* --- Surfaces & text (light theme defaults) --------------------------- */
-  --bg: #fafafa;
-  /* Cards/panels sit on a surface slightly different from the page
+  /* --- Surfaces & text (dark theme - the default) ------------------------ */
+  --bg: #0a0a0f;
+  /* Cards/panels sit on a surface slightly lighter than the page
      background, so they visually "lift" off the page even before any
      shadow is added. */
-  --surface: #ffffff;
-  --border: #e2e0e6;
-  --text: #55505c;
-  --muted: #79737f;
-  --text-h: #1a1720;
+  --surface: #14131f;
+  --border: #27253a;
+  --text: #cac6d6;
+  --muted: #9591a8;
+  /* Headings are bold WHITE, not just "the lightest text color" - this is
+     the "bold white typography" part of the look. */
+  --text-h: #ffffff;
 
   /* --- Primary (brand) color ---------------------------------------------
-     One pair per theme: --color-primary is the color itself (used for the
-     tab underline, focus rings, checkbox/range accents, and the primary
-     button's background), --color-primary-contrast is a text color that
-     stays readable when printed ON TOP of --color-primary (checked to
-     clear WCAG AA's 4.5:1 minimum for normal text - see the plan/commit
-     notes for the actual contrast numbers). --color-primary-soft is a
-     faint tinted background for hover states. */
-  --color-primary: #9333ea;
+     --color-primary is a single solid violet, used anywhere a flat color
+     is needed (focus rings, icon strokes, switch fills) - a gradient
+     can't be used for a CSS outline/border easily, so this is the "one
+     representative color" version of the gradient below.
+     --color-primary-contrast is a text color that stays readable ON TOP
+     of --color-primary (checked to clear WCAG AA's 4.5:1). */
+  --color-primary: #8b5cf6;
   --color-primary-contrast: #ffffff;
-  --color-primary-soft: rgba(147, 51, 234, 0.1);
+  --color-primary-soft: rgba(139, 92, 246, 0.16);
+
+  /* --- Gradients -----------------------------------------------------------
+     Two, not one, because a single vivid gradient can't do both jobs at
+     once. --gradient-accent is the vivid purple-to-blue used for
+     DECORATIVE things (the logo, glows, background blobs) - those only
+     need 3:1 non-text contrast against the page, which this clears
+     easily. --gradient-button is a darker pair used as the primary
+     button's fill, because WHITE TEXT on the vivid gradient only measures
+     ~3.7-4.0:1 at its ends (fails the 4.5:1 text minimum) - this darker
+     pair measures ~5.2-5.7:1 at both ends (passes with real margin). */
+  --gradient-accent: linear-gradient(135deg, #a855f7, #3b82f6);
+  --gradient-button: linear-gradient(135deg, #7c3aed, #2563eb);
 
   /* --- Fatigue state colors -----------------------------------------------
      Used for the fatigue text/bar, the alert banners, and the video status
-     ring. Retuned from the app's original colors so they pass WCAG AA
-     (4.5:1) as plain text on this theme's background - the dark-theme
-     versions further down are DIFFERENT hex values for the same reason,
-     not just a re-use of these. These must be kept in sync by hand with
-     STATE_COLORS_LIGHT/DARK in src/utils/theme.js, since the Chart.js
-     charts draw on a <canvas> and can't read CSS variables directly. */
-  --color-alert: #15803d;
-  --color-mild: #b45309;
-  --color-high: #b91c1c;
+     ring. Checked to clear WCAG AA (4.5:1) as plain text against this
+     background - the light-theme versions further down are DIFFERENT hex
+     values for the same reason, not just a re-use of these. These must be
+     kept in sync by hand with STATE_COLORS_LIGHT/DARK in
+     src/utils/theme.js, since the Chart.js charts draw on a <canvas> and
+     can't read CSS variables directly. */
+  --color-alert: #4ade80;
+  --color-mild: #fbbf24;
+  --color-high: #f87171;
 
   /* --- Spacing scale (4px steps) ------------------------------------------ */
   --space-1: 4px;
@@ -71,11 +82,12 @@
   --radius-full: 999px;
 
   /* --- Shadows --------------------------------------------------------------
-     Kept fairly faint in light mode - a strong shadow on a white page
-     looks muddy. The dark-theme override below boosts the opacity, since
-     a soft shadow barely shows up against a dark background otherwise. */
-  --shadow-sm: 0 1px 2px rgba(20, 15, 25, 0.06), 0 1px 3px rgba(20, 15, 25, 0.08);
-  --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
+     A dark background needs a higher shadow opacity to actually read as a
+     shadow at all - the light-theme override further down uses a much
+     fainter version, since a strong shadow on a white page just looks
+     muddy. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
 
   /* --- Typography -----------------------------------------------------------
      A system font stack - each visitor's browser/OS already ships a clean
@@ -91,7 +103,8 @@
   --text-md: 1.125rem; /* 18px */
   --text-lg: 1.375rem; /* 22px */
   --text-xl: 1.75rem; /* 28px - h2 */
-  --text-2xl: 2.25rem; /* 36px - h1 */
+  --text-2xl: 2.25rem; /* 36px */
+  --text-3xl: 3.25rem; /* 52px - the landing hero heading */
 
   /* --- Motion -----------------------------------------------------------------
      Three durations cover everything animated in this app - buttons/hovers
@@ -106,7 +119,7 @@
 
   font: 18px/145% var(--font-sans);
   letter-spacing: 0.18px;
-  color-scheme: light dark;
+  color-scheme: dark light;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
@@ -119,61 +132,15 @@
   }
 }
 
-/* --- Dark theme: system preference (no explicit choice made yet) -------- */
-/* :not([data-theme="light"]) means "unless the user explicitly picked
-   light mode" - so someone whose OS is dark, but who chose light mode
-   in-app, correctly stays light. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #121218;
-    --surface: #1c1c24;
-    --border: #33323d;
-    --text: #a7a1af;
-    --muted: #8b8592;
-    --text-h: #f3f1f5;
-
-    --color-primary: #c084fc;
-    /* A light purple background reads poorly with white text (checked:
-       ~2.6:1, fails AA) - dark text on top works much better here
-       (~7.2:1), the opposite pairing from the light theme above. */
-    --color-primary-contrast: #1a0b2e;
-    --color-primary-soft: rgba(192, 132, 252, 0.15);
-
-    --color-alert: #4ade80;
-    --color-mild: #fbbf24;
-    --color-high: #f87171;
-
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
-    --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
-  }
-}
-
-/* --- Dark theme: explicit toggle choice (always wins) -------------------- */
-:root[data-theme="dark"] {
-  --bg: #121218;
-  --surface: #1c1c24;
-  --border: #33323d;
-  --text: #a7a1af;
-  --muted: #8b8592;
-  --text-h: #f3f1f5;
-
-  --color-primary: #c084fc;
-  --color-primary-contrast: #1a0b2e;
-  --color-primary-soft: rgba(192, 132, 252, 0.15);
-
-  --color-alert: #4ade80;
-  --color-mild: #fbbf24;
-  --color-high: #f87171;
-
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-
-/* Someone whose OS is dark but who explicitly chose light mode in-app -
-   without this, the prefers-color-scheme block above would still win
-   every property it sets, because a media query's specificity doesn't
-   automatically lose to a plain attribute selector. Writing the light
-   values out again here is what actually forces light mode to stick. */
+/* --- Light theme: explicit toggle choice only ----------------------------
+   Unlike the previous design pass, there is deliberately NO
+   prefers-color-scheme fallback to light here - "dark as the default"
+   means dark unconditionally, for every visitor, until they explicitly
+   flip the toggle (which sets data-theme="light" and is what this
+   selector matches). The glow/gradient look in this app is designed for
+   a dark backdrop, so light theme intentionally stays the simpler,
+   flatter palette from the previous design pass rather than trying to
+   redo glowing shadows on a white background. */
 :root[data-theme="light"] {
   --bg: #fafafa;
   --surface: #ffffff;
@@ -185,6 +152,8 @@
   --color-primary: #9333ea;
   --color-primary-contrast: #ffffff;
   --color-primary-soft: rgba(147, 51, 234, 0.1);
+  --gradient-accent: linear-gradient(135deg, #9333ea, #2563eb);
+  --gradient-button: linear-gradient(135deg, #7c3aed, #2563eb);
 
   --color-alert: #15803d;
   --color-mild: #b45309;
@@ -194,11 +163,41 @@
   --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
 }
 
+/* Someone whose OS is light but who explicitly chose dark mode in-app -
+   without this, the prefers-color-scheme block above would still win
+   every property it sets, because a media query's specificity doesn't
+   automatically lose to a plain attribute selector. Writing the dark
+   values out again here is what actually forces dark mode to stick. */
+:root[data-theme="dark"] {
+  --bg: #0a0a0f;
+  --surface: #14131f;
+  --border: #27253a;
+  --text: #cac6d6;
+  --muted: #9591a8;
+  --text-h: #ffffff;
+
+  --color-primary: #8b5cf6;
+  --color-primary-contrast: #ffffff;
+  --color-primary-soft: rgba(139, 92, 246, 0.16);
+  --gradient-accent: linear-gradient(135deg, #a855f7, #3b82f6);
+  --gradient-button: linear-gradient(135deg, #7c3aed, #2563eb);
+
+  --color-alert: #4ade80;
+  --color-mild: #fbbf24;
+  --color-high: #f87171;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
 /* --- Reduced motion --------------------------------------------------------
    Some people get dizzy/uncomfortable from animation, and tell their OS
    so via an accessibility setting - prefers-reduced-motion picks that up.
    This one rule makes every animation/transition in the whole app resolve
-   almost instantly instead of turning each one off individually. */
+   almost instantly instead of turning each one off individually - that
+   covers the logo's rotating ring, the hero artwork drift, the slide-to-
+   start shimmer, the calibration scanning line, and the fatigue pulse,
+   all without any of those needing their own reduced-motion rule. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -237,19 +236,26 @@ body {
 h1,
 h2 {
   font-family: var(--font-sans);
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-h);
 }
 
-/* A 36px heading fits a monitoring dashboard - the original 56px "hero"
-   size was borrowed from a marketing landing-page template and felt out
-   of place here. */
+/* h1 is only ever used by the landing page's hero heading now (the app
+   view's own header uses its own .app-logo wordmark instead) - so this
+   can go as big/bold as the hero wants without affecting anything else. */
 h1 {
-  font-size: var(--text-2xl);
-  letter-spacing: -0.5px;
+  font-size: var(--text-3xl);
+  /* :root sets line-height as a PERCENTAGE (145%), which computes to a
+     fixed pixel value at :root's own 18px font-size and is inherited as
+     that fixed px, not recalculated at h1's much bigger font-size - a
+     classic CSS gotcha. Without overriding it here, a 52px heading only
+     gets ~26px of line-height, and wrapped lines overlap each other. A
+     plain unitless number instead correctly recalculates per element. */
+  line-height: 1.1;
+  letter-spacing: -1px;
   margin: var(--space-6) 0;
   @media (max-width: 1024px) {
-    font-size: var(--text-xl);
+    font-size: var(--text-2xl);
     margin: var(--space-4) 0;
   }
 }

@@ -9,6 +9,7 @@ import { formatDuration } from "../utils/format.js";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
+import { ArrowLeftIcon, DownloadIcon, TrashIcon } from "./icons/Icons.jsx";
 
 // A session still being recorded has `endTime: null`. Rather than compare
 // against the live clock (which components shouldn't call directly during
@@ -132,6 +133,7 @@ function SessionList({ sessions, onSelect, onDeleteAll }) {
     <div>
       <div className="history-toolbar">
         <button type="button" className="btn btn-danger" onClick={onDeleteAll}>
+          <TrashIcon />
           Delete all data
         </button>
       </div>
@@ -163,12 +165,15 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
         {/* Ghost variant: a low-emphasis "go back" action doesn't need the
             same visual weight as Export/Delete next to it. */}
         <button type="button" className="btn btn-ghost" onClick={onBack}>
+          <ArrowLeftIcon />
           Back to list
         </button>
         <button type="button" className="btn btn-secondary" onClick={onExport}>
+          <DownloadIcon />
           Export CSV
         </button>
         <button type="button" className="btn btn-danger" onClick={onDelete}>
+          <TrashIcon />
           Delete this session
         </button>
       </div>

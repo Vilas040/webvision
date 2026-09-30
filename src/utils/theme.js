@@ -7,17 +7,19 @@ import { useEffect, useState } from "react";
 const THEME_STORAGE_KEY = "webvision.theme";
 
 // Reads the user's saved choice, or null if they've never toggled it (in
-// which case the app should just follow the system/OS setting instead).
+// which case the app defaults to dark - see DEFAULT_THEME below).
 export function getStoredTheme() {
   const raw = localStorage.getItem(THEME_STORAGE_KEY);
   return raw === "light" || raw === "dark" ? raw : null;
 }
 
-// What the OS/browser is currently set to - only used as a fallback when
-// getStoredTheme() returns null.
-export function getSystemTheme() {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
+// The look of this app (near-black + a purple/blue glow) is designed
+// dark-first, so that's the default before anyone has made an explicit
+// choice - not "whatever the visitor's OS happens to be set to". Light
+// mode is still there as a real, working alternative (see index.css's
+// [data-theme="light"] block) - it's just no longer the automatic
+// fallback.
+export const DEFAULT_THEME = "dark";
 
 // Saves the user's choice and applies it to the page. Setting the
 // data-theme attribute is what actually changes the colors - see the
@@ -37,7 +39,7 @@ export function applyTheme(theme) {
 // components, which are nested a few layers deep (History tab -> session
 // detail -> chart) and only need the theme for picking canvas colors.
 export function useResolvedTheme() {
-  const [theme, setTheme] = useState(() => getStoredTheme() ?? getSystemTheme());
+  const [theme, setTheme] = useState(() => getStoredTheme() ?? DEFAULT_THEME);
   useEffect(() => {
     function handleThemeChange(event) {
       setTheme(event.detail);

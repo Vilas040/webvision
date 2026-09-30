@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { GearIcon, BellIcon, SpeakerIcon } from "./icons/Icons.jsx";
 import "../styles/settings-drawer.css";
 
 // A gear button that opens a small popover holding every "preference"
@@ -44,7 +45,7 @@ export default function SettingsDrawer({
         aria-label={isOpen ? "Close settings" : "Open settings"}
         aria-expanded={isOpen}
       >
-        &#9881;
+        <GearIcon />
       </button>
 
       {isOpen && (
@@ -74,14 +75,30 @@ export default function SettingsDrawer({
               </button>
             </div>
 
+            {/* A real animated switch (see .switch-* in App.css) instead
+                of a plain checkbox - the visually-hidden <input> is still
+                the actual, real form control; the track/thumb spans are
+                just its decorative on/off display. */}
             <label className="settings-item">
-              <input type="checkbox" checked={soundEnabled} onChange={onToggleSound} /> Sound alerts
+              <input type="checkbox" className="switch-input" checked={soundEnabled} onChange={onToggleSound} />
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-thumb" />
+              </span>
+              Sound alerts
             </label>
 
             <div className="settings-notifications-row">
               <label className="settings-item">
-                <input type="checkbox" checked={notificationsEnabled} onChange={onToggleNotifications} /> Browser
-                notifications
+                <input
+                  type="checkbox"
+                  className="switch-input"
+                  checked={notificationsEnabled}
+                  onChange={onToggleNotifications}
+                />
+                <span className="switch-track" aria-hidden="true">
+                  <span className="switch-thumb" />
+                </span>
+                Browser notifications
               </label>
               <button
                 type="button"
@@ -89,6 +106,7 @@ export default function SettingsDrawer({
                 onClick={onEnableNotifications}
                 disabled={notificationPermission !== "default"}
               >
+                <BellIcon />
                 {notificationPermission === "granted"
                   ? "On"
                   : notificationPermission === "denied"
@@ -124,14 +142,22 @@ export default function SettingsDrawer({
               />
               <span className="settings-volume-value">{Math.round(alertVolume * 100)}%</span>
               <button type="button" className="btn btn-secondary" onClick={onTestSound}>
+                <SpeakerIcon />
                 Test sound
               </button>
             </div>
 
             <label className="settings-item">
-              <input type="checkbox" checked={theme === "dark"} onChange={onToggleTheme} /> Dark theme
+              <input type="checkbox" className="switch-input" checked={theme === "dark"} onChange={onToggleTheme} />
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-thumb" />
+              </span>
+              Dark theme
             </label>
 
+            {/* This one stays a plain checkbox - it's a debug-only toggle,
+                not a user-facing preference like the three switches
+                above. */}
             <label className="settings-item">
               <input
                 type="checkbox"

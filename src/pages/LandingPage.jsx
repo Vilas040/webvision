@@ -1,4 +1,6 @@
 import SlideToStart from "../components/SlideToStart.jsx";
+import Logo from "../components/Logo.jsx";
+import HeroArtwork from "../components/HeroArtwork.jsx";
 import "../styles/landing.css";
 
 // The 3-step "how it works" list - a plain array so the JSX below is just
@@ -26,7 +28,7 @@ export default function LandingPage({ onLaunch }) {
   return (
     <div className="landing">
       <header className="landing-topbar">
-        <span className="landing-logo">WebVision</span>
+        <Logo size="nav" />
         <nav className="landing-nav" aria-label="Page sections">
           <a href="#how-it-works">How it works</a>
           <a href="#privacy">Privacy</a>
@@ -37,14 +39,20 @@ export default function LandingPage({ onLaunch }) {
       </header>
 
       <section className="landing-hero">
-        <h1>Know you're tired before you feel it</h1>
-        <p className="landing-tagline">
-          WebVision watches for the early signs of drowsiness - through your webcam, in real time.
-        </p>
-        <p className="landing-privacy-note">
-          Your video never leaves this device - all detection runs locally in your browser.
-        </p>
-        <SlideToStart onComplete={onLaunch} />
+        {/* Decorative background artwork - sits behind the text content,
+            see .hero-artwork in landing.css for the layering/positioning. */}
+        <HeroArtwork />
+        <div className="landing-hero-content">
+          <Logo size="hero" className="landing-hero-logo" />
+          <h1>Know you're tired before you feel it</h1>
+          <p className="landing-tagline">
+            WebVision watches for the early signs of drowsiness - through your webcam, in real time.
+          </p>
+          <p className="landing-privacy-note">
+            Your video never leaves this device - all detection runs locally in your browser.
+          </p>
+          <SlideToStart onComplete={onLaunch} />
+        </div>
       </section>
 
       <section className="landing-section" id="how-it-works">

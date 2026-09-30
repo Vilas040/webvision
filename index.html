@@ -18,8 +18,9 @@
           document.documentElement.dataset.theme = saved;
         }
         // If nothing is saved yet, we leave the attribute unset on purpose
-        // - index.css's prefers-color-scheme media query already handles
-        // "follow the system setting" for that case.
+        // - that's exactly what makes index.css's bare :root (dark, the
+        // app's default look) apply, regardless of the visitor's own
+        // OS/browser theme setting.
       })();
     </script>
   </head>

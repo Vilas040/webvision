@@ -1,0 +1,142 @@
+// A small set of hand-drawn line icons used on buttons throughout the
+// app, matching the "thin contour-line" look of the logo (see
+// ../Logo.jsx) - plain inline SVG rather than a package like
+// lucide-react, to keep this project free of extra dependencies (the
+// same reasoning behind using a system font instead of a Google Font
+// earlier).
+//
+// Every icon shares the same shape: a 24x24 viewBox, a thin
+// (strokeWidth 1.75) rounded stroke, and `stroke="currentColor"` instead
+// of a fixed color - that's what lets an icon automatically match
+// whatever text color the button/label around it already has, without
+// needing its own color prop. `className` is passed through so callers
+// can size/space an icon with CSS (see .btn svg in App.css).
+
+const commonProps = {
+  viewBox: "0 0 24 24",
+  width: 20,
+  height: 20,
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.75,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": "true",
+};
+
+export function CameraIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1-1.6A1 1 0 0 1 9.95 4h4.1a1 1 0 0 1 .85.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
+      <circle cx="12" cy="12.5" r="3.3" />
+    </svg>
+  );
+}
+
+export function CameraOffIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1-1.6A1 1 0 0 1 9.95 4h4.1a1 1 0 0 1 .85.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
+      <path d="M3 3l18 18" />
+    </svg>
+  );
+}
+
+export function TargetIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+    </svg>
+  );
+}
+
+export function MoonIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M19.5 14.2A8 8 0 1 1 9.8 4.5a6.3 6.3 0 0 0 9.7 9.7z" />
+    </svg>
+  );
+}
+
+export function SunIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M12 2.5v2.2M12 19.3v2.2M4.2 12H2M22 12h-2.2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5" />
+    </svg>
+  );
+}
+
+export function BellIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M6 10a6 6 0 1 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 14 6 10Z" />
+      <path d="M10 18.5a2 2 0 0 0 4 0" />
+    </svg>
+  );
+}
+
+export function SpeakerIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4 9.5h3.2L12 5.8v12.4L7.2 14.5H4z" />
+      <path d="M15.8 8.7a5 5 0 0 1 0 6.6M18.3 6.2a8.6 8.6 0 0 1 0 11.6" />
+    </svg>
+  );
+}
+
+export function DownloadIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M12 3.5v11.2M7.6 10.4l4.4 4.4 4.4-4.4" />
+      <path d="M4.5 17v1.8A1.7 1.7 0 0 0 6.2 20.5h11.6a1.7 1.7 0 0 0 1.7-1.7V17" />
+    </svg>
+  );
+}
+
+export function TrashIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M5 7h14M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7" />
+      <path d="M6.5 7 7.3 19a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7" />
+      <path d="M10.2 10.8v6M13.8 10.8v6" />
+    </svg>
+  );
+}
+
+export function GearIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3.8v1.7M12 18.5v1.7M20.2 12h-1.7M5.5 12H3.8M17.5 6.5l-1.2 1.2M7.7 16.3l-1.2 1.2M17.5 17.5l-1.2-1.2M7.7 7.7 6.5 6.5" />
+    </svg>
+  );
+}
+
+export function ClockIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  );
+}
+
+export function ArrowLeftIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M19 12H5M10.5 5.5 4 12l6.5 6.5" />
+    </svg>
+  );
+}
+
+export function RefreshIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4.5 12a7.5 7.5 0 0 1 12.6-5.5M19.5 12a7.5 7.5 0 0 1-12.6 5.5" />
+      <path d="M17 3.8v3.2h-3.2M7 20.2V17h3.2" />
+    </svg>
+  );
+}

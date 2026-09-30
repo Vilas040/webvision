@@ -28,10 +28,23 @@
   color: var(--text-h);
 }
 
+/* The large camera glyph shown above "Turn on camera" in the idle state -
+   a bigger, dimmer copy of the same icon used inside the button itself,
+   so the idle screen doesn't feel empty. */
+.camera-idle-icon {
+  width: 56px;
+  height: 56px;
+  color: var(--muted);
+}
+
 .camera-turn-on-btn {
   font-size: var(--text-md);
   padding: 0 var(--space-6);
   min-height: 56px;
+}
+.camera-turn-on-btn svg {
+  width: 20px;
+  height: 20px;
 }
 
 .camera-privacy-note {
@@ -39,6 +52,45 @@
   color: var(--muted);
   max-width: 32ch;
   margin: 0;
+}
+
+/* --- Calibration scanning line -------------------------------------------
+   A thin bright line that sweeps top-to-bottom over the video while
+   calibration is running (see CameraStage.jsx's
+   calibrationStatus === "running" check) - a separate overlay element,
+   never applied to .video-el/.canvas-overlay themselves, and animated
+   with transform + opacity only (never box-shadow/blur in a loop). The
+   "line" itself is drawn as a thin band inside a linear-gradient that
+   fills the whole element - since the element spans the full height
+   (inset: 0), a translateY in PERCENT is relative to that full height,
+   which is what lets one transform sweep the band from top to bottom. */
+.calibration-scan-line {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 47%,
+    var(--color-primary) 50%,
+    transparent 53%,
+    transparent 100%
+  );
+  animation: calibration-scan 2.4s ease-in-out infinite;
+}
+@keyframes calibration-scan {
+  0% {
+    transform: translateY(-50%);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(50%);
+    opacity: 0;
+  }
 }
 
 .camera-overlay-spinner {
@@ -146,7 +198,8 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--color-primary);
-  box-shadow: var(--shadow-sm);
+  /* A static glow, same idea as the buttons/video ring - never animated. */
+  box-shadow: var(--shadow-sm), 0 0 20px -8px rgba(139, 92, 246, 0.6);
   text-align: center;
 }
 

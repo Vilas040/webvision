@@ -19,22 +19,19 @@
   margin-bottom: var(--space-4);
 }
 
-/* Looks like a plain wordmark/logo, but is a real <button> (see
-   AppView.jsx) - clicking it returns to the landing page. Reset to look
-   nothing like a default browser button. */
+/* Wraps a <Logo> (see components/Logo.jsx) in a real <button> - clicking
+   it returns to the landing page. Reset to look nothing like a default
+   browser button; the Logo component handles its own sizing/color. */
 .app-logo {
   border: none;
   background: none;
   padding: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-lg);
-  font-weight: 700;
-  color: var(--text-h);
   cursor: pointer;
   min-height: 44px;
+  border-radius: var(--radius-sm);
 }
 .app-logo:hover {
-  color: var(--color-primary);
+  opacity: 0.85;
 }
 .app-logo:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -64,15 +61,18 @@
 /* Once a face IS being tracked, the ring matches the current fatigue
    state - reusing the same .fatigue-state-* classes already used for the
    fatigue text/bar below, so the whole page agrees on what color "High
-   fatigue" is. */
+   fatigue" is. Each is a STATIC glow (a second, larger, blurred shadow
+   layer) - box-shadow only changes here via the `transition` above, when
+   the state itself changes; it's never animated in a continuous loop
+   (per the "don't animate blur/box-shadow continuously" rule). */
 .video-wrapper.fatigue-state-alert {
-  box-shadow: 0 0 0 3px var(--color-alert);
+  box-shadow: 0 0 0 3px var(--color-alert), 0 0 24px -6px var(--color-alert);
 }
 .video-wrapper.fatigue-state-mild {
-  box-shadow: 0 0 0 3px var(--color-mild);
+  box-shadow: 0 0 0 3px var(--color-mild), 0 0 24px -6px var(--color-mild);
 }
 .video-wrapper.fatigue-state-high {
-  box-shadow: 0 0 0 3px var(--color-high), 0 0 20px -4px var(--color-high);
+  box-shadow: 0 0 0 3px var(--color-high), 0 0 28px -4px var(--color-high);
 }
 
 .video-el {
@@ -105,21 +105,36 @@
 }
 
 /* A friendly animated placeholder shown while the camera is still starting
-   up (see App.jsx's `status === "Starting camera..."` check), instead of
-   just a blank box. The gradient sweeps left-to-right on a loop. */
+   up (see CameraStage.jsx's cameraState checks), instead of just a blank
+   box. A plain, static base tone plus a translucent gradient bar swept
+   across it via `transform: translateX` - NOT `background-position`
+   (cheaper to write, but animating it would violate the "transform/
+   opacity only" motion rule). The sweeping bar is a separate element
+   (::after) so the base .video-skeleton itself never animates. */
 .video-skeleton {
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, var(--border) 30%, var(--surface) 50%, var(--border) 70%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  background: var(--surface);
+  overflow: hidden;
 }
-@keyframes shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
+.video-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    var(--border) 45%,
+    var(--border) 55%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: video-skeleton-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes video-skeleton-shimmer {
+  to {
+    transform: translateX(260%);
   }
 }
 
@@ -166,18 +181,20 @@
 }
 
 /* --- Buttons ------------------------------------------------------- */
-/* Every button in the app starts from this shared base class, so "at least
-   44px tall" (comfortable to tap on a phone) and the hover/focus/pressed
-   behavior is written once, not repeated on every button. Add ONE of the
-   variant classes below (.btn-primary/.btn-secondary/.btn-danger/.btn-ghost)
-   to color it. */
+/* Every button in the app starts from this shared base class, so "at
+   least 44px tall" (comfortable to tap on a phone), the pill shape, and
+   the hover/focus/pressed behavior is written once, not repeated on
+   every button. Add ONE of the variant classes below
+   (.btn-primary/.btn-secondary/.btn-danger/.btn-ghost) to color it - an
+   icon (see components/icons/Icons.jsx) can go right inside as a normal
+   child, sized/spaced by the `svg` rule further down. */
 .btn {
   min-height: 44px;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-5);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
-  font-weight: 500;
-  border-radius: var(--radius-sm);
+  font-weight: 600;
+  border-radius: var(--radius-full);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-h);
@@ -189,12 +206,22 @@
   transition: background var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+    transform var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+/* Sizes/spaces an icon inside any button consistently, whichever variant
+   it is - the icon itself already inherits the button's text color via
+   `stroke="currentColor"` (see Icons.jsx), so no color rule is needed
+   here. */
+.btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
 }
 
 .btn:hover:not(:disabled) {
   border-color: var(--color-primary);
-  box-shadow: var(--shadow-sm);
 }
 
 /* Only shows when navigating by keyboard (Tab), not on a mouse/touch
@@ -218,33 +245,44 @@
 }
 
 /* --- Button variants ------------------------------------------------ */
-/* Primary: the main call-to-action on a screen (Start Calibration,
-   Stop/Start session). */
+/* Primary: the main call-to-action on a screen (Turn on camera, Start
+   Calibration, Launch app). Filled with the darker, AA-safe gradient
+   (see --gradient-button in index.css - the more vivid --gradient-accent
+   would fail white-text contrast). */
 .btn-primary {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--gradient-button);
+  border-color: transparent;
   color: var(--color-primary-contrast);
 }
+/* A static glow on hover - brightness lift + a soft shadow using the
+   gradient's color, not an animated one. */
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.1);
+  box-shadow: 0 0 20px -4px rgba(139, 92, 246, 0.7);
 }
 
-/* Secondary: the default neutral look - same as plain .btn, named
-   explicitly so it's clear which buttons were a deliberate choice. */
+/* Secondary: outlined pill, the default neutral look for most actions
+   (Snooze, Enable notifications, Test sound, Export CSV, Back). A plain
+   1px solid border (rather than a literal gradient border, which needs
+   an extra wrapper element/mask trick) keeps this cheap to render while
+   still reading as "part of the same purple-accented system". */
 .btn-secondary {
-  background: var(--surface);
+  background: transparent;
+  border-color: var(--color-primary);
   color: var(--text-h);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-primary-soft);
 }
 
 /* Danger: destructive actions (Delete all data, Delete this session). */
 .btn-danger {
   border-color: var(--color-high);
   color: var(--color-high);
-  background: var(--surface);
+  background: transparent;
 }
 .btn-danger:hover:not(:disabled) {
-  border-color: var(--color-high);
-  box-shadow: var(--shadow-sm);
+  background: color-mix(in srgb, var(--color-high) 12%, transparent);
 }
 
 /* Ghost: minimal/low-emphasis actions (e.g. "Back to list") - no border
@@ -252,11 +290,12 @@
 .btn-ghost {
   background: transparent;
   border-color: transparent;
+  color: var(--text);
 }
 .btn-ghost:hover:not(:disabled) {
   background: var(--color-primary-soft);
   border-color: transparent;
-  box-shadow: none;
+  color: var(--text-h);
 }
 
 /* --- Loading state (e.g. the calibration button while calibrating) ----- */
@@ -307,13 +346,74 @@
 }
 
 /* Themes the native checkbox/range controls to match --color-primary,
-   instead of leaving them the browser's default blue - a small touch that
-   makes them feel like part of the same design system without having to
-   rebuild these controls from scratch. */
+   instead of leaving them the browser's default blue - used by the one
+   remaining plain checkbox (the Performance debug panel's toggle) and
+   the volume slider. Sound/notifications/theme now use the real animated
+   switch below instead of a plain checkbox. */
 input[type="checkbox"],
 .volume-slider {
   accent-color: var(--color-primary);
   cursor: pointer;
+}
+
+/* --- Switch (animated toggle) -------------------------------------------
+   Used for Analytics, Sound alerts, Browser notifications, and Dark
+   theme (see AnalyticsPanel.jsx / SettingsDrawer.jsx) - a real
+   <input type="checkbox">, visually hidden but still focusable/
+   clickable/announced by screen readers (opacity+position, never
+   display:none, which WOULD remove it from the accessibility tree). The
+   track/thumb spans next to it are purely decorative and just follow its
+   :checked state through CSS - so the actual on/off STATE always lives
+   on the one real form control, never duplicated in a class name. */
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+/* Checked state: fills with the gradient and adds a soft, STATIC glow -
+   not animated, just a fixed shadow that appears/disappears with the
+   (transitioned) background change above. */
+.switch-input:checked + .switch-track {
+  background: var(--gradient-button);
+  box-shadow: 0 0 12px -2px rgba(139, 92, 246, 0.8);
+}
+.switch-input:checked + .switch-track .switch-thumb {
+  transform: translateX(20px);
+}
+
+/* Keyboard focus ring on the decorative track, since the real input is
+   visually hidden - :focus-visible on the input still needs to show
+   SOMETHING, and the sibling track is the visible stand-in for it. */
+.switch-input:focus-visible + .switch-track {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 /* --- Alert banner ---------------------------------------------------- */
@@ -448,18 +548,33 @@ input[type="checkbox"],
 }
 .fatigue-bar-fill.fatigue-state-high {
   background: var(--color-high);
-  /* A subtle pulsing glow while fatigue is High - draws the eye without
-     being a jarring flash. Turned off entirely under prefers-reduced-motion
-     (see index.css). */
+  /* position:relative so the ::after glow layer below can be positioned
+     against THIS element, not the whole page. */
+  position: relative;
+}
+/* A subtle pulsing glow while fatigue is High - draws the eye without
+   being a jarring flash. This is a SEPARATE layer with its own fixed
+   box-shadow, animated via opacity + transform (not by animating the
+   box-shadow itself, which is expensive to repaint on every frame of a
+   loop) - cheap to composite, same "breathing glow" look. Turned off
+   entirely under prefers-reduced-motion (see index.css). */
+.fatigue-bar-fill.fatigue-state-high::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 12px 2px var(--color-high);
   animation: fatigue-pulse 1.6s var(--ease-standard) infinite;
 }
 @keyframes fatigue-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 var(--color-high);
+    opacity: 0.35;
+    transform: scale(0.97);
   }
   50% {
-    box-shadow: 0 0 10px 2px var(--color-high);
+    opacity: 1;
+    transform: scale(1.03);
   }
 }
 

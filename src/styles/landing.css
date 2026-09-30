@@ -7,6 +7,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100svh;
+  background: var(--bg);
 }
 
 /* --- Top bar ------------------------------------------------------------ */
@@ -16,12 +17,6 @@
   gap: var(--space-4);
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--border);
-}
-
-.landing-logo {
-  font-weight: 700;
-  font-size: var(--text-lg);
-  color: var(--text-h);
 }
 
 .landing-nav {
@@ -48,19 +43,70 @@
 
 /* --- Hero ----------------------------------------------------------------- */
 .landing-hero {
+  position: relative;
   flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-5);
+  overflow: hidden;
+  /* A soft, STATIC purple-blue glow behind the hero content - a plain
+     radial-gradient background, not an animated blur (see the motion
+     rules note in HeroArtwork.jsx / the app-wide "don't animate blur
+     continuously" rule). */
+  background: radial-gradient(
+    ellipse 900px 600px at 50% 40%,
+    color-mix(in srgb, #7c3aed 22%, transparent),
+    transparent 70%
+  );
+}
+
+/* The decorative contour-line artwork (see HeroArtwork.jsx) - sits behind
+   the actual hero text/controls, filling the section. */
+.hero-artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Drifts very slowly - transform only (translate + a tiny rotate),
+   alternating back and forth rather than looping in one direction, so it
+   never "jumps" at the loop boundary. transform-box: view-box makes the
+   rotation/translation apply in the SVG's own coordinate space. */
+.hero-artwork-drift {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: hero-artwork-drift 24s ease-in-out infinite alternate;
+}
+@keyframes hero-artwork-drift {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate(-14px, 10px) rotate(1.5deg);
+  }
+}
+
+.landing-hero-content {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   text-align: center;
   gap: var(--space-4);
-  padding: var(--space-8) var(--space-5);
+  max-width: 640px;
+}
+
+.landing-hero-logo {
+  margin-bottom: var(--space-2);
 }
 
 .landing-hero h1 {
-  font-size: var(--text-2xl);
-  max-width: 20ch;
+  max-width: 18ch;
   margin: 0;
 }
 
@@ -94,14 +140,17 @@
   overflow: hidden;
   display: flex;
   align-items: center;
-  box-shadow: var(--shadow-sm);
+  /* A static glow (not animated) around the whole pill, on top of the
+     normal drop shadow. */
+  box-shadow: var(--shadow-sm), 0 0 24px -8px rgba(139, 92, 246, 0.6);
 }
 
 .slide-to-start-fill {
   position: absolute;
   inset: 0;
   width: var(--fill-percent, 0%);
-  background: var(--color-primary-soft);
+  background: var(--gradient-accent);
+  opacity: 0.35;
   transition: width var(--duration-fast) var(--ease-standard);
 }
 
@@ -109,10 +158,35 @@
   position: relative;
   width: 100%;
   text-align: center;
-  color: var(--muted);
+  color: var(--text);
   font-size: var(--text-sm);
+  font-weight: 600;
   pointer-events: none;
   user-select: none;
+  overflow: hidden;
+}
+
+/* The shimmer hint: a translucent diagonal gradient bar swept across the
+   label via `transform: translateX` - NOT `background-position`, which
+   would be the more typical way to write a shimmer but would violate the
+   "animate transform/opacity only" rule. */
+.slide-to-start-label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: slide-to-start-shimmer 2.6s ease-in-out infinite;
+}
+@keyframes slide-to-start-shimmer {
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .slide-to-start-handle {
@@ -123,13 +197,16 @@
   height: 48px;
   border-radius: var(--radius-full);
   border: none;
-  background: var(--color-primary);
+  background: var(--gradient-button);
   color: var(--color-primary-contrast);
   font-size: var(--text-lg);
   cursor: grab;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* A static glow around the handle itself - brighter than the track's,
+     since this is the focal point of the control. */
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 18px -2px rgba(168, 85, 247, 0.85);
   transform: translateX(var(--handle-offset, 0px));
   transition: transform var(--duration-base) var(--ease-standard);
   /* Stops the browser's own touch-scroll/pan gesture from competing with
@@ -143,6 +220,23 @@
 .slide-to-start-handle:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 3px;
+}
+
+/* The completion "snap" - a quick scale pulse right as the control
+   finishes (see SlideToStart.jsx's triggerComplete), transform-only. */
+.slide-to-start-handle.completing {
+  animation: slide-to-start-complete 350ms var(--ease-standard) both;
+}
+@keyframes slide-to-start-complete {
+  0% {
+    transform: translateX(var(--handle-offset, 0px)) scale(1);
+  }
+  40% {
+    transform: translateX(var(--handle-offset, 0px)) scale(1.18);
+  }
+  100% {
+    transform: translateX(var(--handle-offset, 0px)) scale(1);
+  }
 }
 
 /* --- How it works / Privacy sections --------------------------------------- */
@@ -182,8 +276,12 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-full);
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
+  /* --gradient-button, not the more vivid --gradient-accent - this has a
+     real digit in white text on top of it, which needs the AA-safe
+     (darker) gradient pair, not the decorative one (see the contrast
+     note on --gradient-accent/--gradient-button in index.css). */
+  background: var(--gradient-button);
+  color: #ffffff;
   font-weight: 700;
   font-size: var(--text-sm);
   margin-bottom: var(--space-3);

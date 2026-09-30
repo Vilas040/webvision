@@ -4,6 +4,12 @@ import { useEffect, useRef, useState } from "react";
 // before letting go counts as "completed" instead of "snap back".
 const COMPLETE_THRESHOLD_RATIO = 0.9;
 
+// How long the little "completing" pulse plays before onComplete()
+// actually fires - matches --duration-slow in index.css, hardcoded here
+// since JS can't read a CSS custom property directly. Long enough to see
+// the pulse, short enough that the control still feels immediate.
+const COMPLETE_ANIMATION_MS = 350;
+
 // A "slide to start" control: drag the round handle to the end of the
 // track to call onComplete(). Works with mouse, touch, and pen all
 // through the same code (the Pointer Events API unifies them), snaps back
@@ -27,10 +33,23 @@ export default function SlideToStart({ onComplete }) {
   // with zero lag; once false, the transition comes back for a smooth
   // snap-back (or to settle in place).
   const [dragging, setDragging] = useState(false);
+  // True for a brief moment right when the control is completed (drag
+  // reaching the end, or a keyboard activation) - drives a quick "snap"
+  // pulse on the handle (see .completing in landing.css) before
+  // onComplete() actually navigates away.
+  const [completing, setCompleting] = useState(false);
   // Where the drag started (the pointer's starting clientX) - only ever
   // read inside this same drag gesture's own event handlers, never during
   // render, so this can safely stay a plain ref.
   const dragStartXRef = useRef(0);
+
+  // Shared by both ways of finishing the control (dragging all the way,
+  // or a keyboard Enter/Space) - plays the little pulse animation first,
+  // then calls onComplete() once it's had time to actually be seen.
+  function triggerComplete() {
+    setCompleting(true);
+    setTimeout(onComplete, COMPLETE_ANIMATION_MS);
+  }
 
   // Measures the track/handle so we know how far the handle can travel.
   // Runs once on mount, and again whenever the track's size changes (e.g.
@@ -71,7 +90,8 @@ export default function SlideToStart({ onComplete }) {
     setDragging(false);
     const reachedEnd = maxOffset > 0 && offsetPx >= maxOffset * COMPLETE_THRESHOLD_RATIO;
     if (reachedEnd) {
-      onComplete();
+      setOffsetPx(maxOffset); // snap fully to the end, not wherever the pointer let go
+      triggerComplete();
     } else {
       // Released too early - snap back to the start. The transition is
       // active again now that dragging is false, so this animates.
@@ -82,11 +102,14 @@ export default function SlideToStart({ onComplete }) {
   // Keyboard fallback: Enter/Space fully activates the control right
   // away, instead of trying to simulate a drag one key-press at a time -
   // this is the standard accessible way to operate a drag-style control
-  // without a pointer.
+  // without a pointer. Also slides the handle all the way over first (the
+  // CSS transition is active since dragging is false), so it looks the
+  // same as a completed drag instead of just jumping straight to the app.
   function handleKeyDown(event) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      onComplete();
+      setOffsetPx(maxOffset);
+      triggerComplete();
     }
   }
 
@@ -104,7 +127,11 @@ export default function SlideToStart({ onComplete }) {
         <button
           type="button"
           ref={handleRef}
-          className={dragging ? "slide-to-start-handle dragging" : "slide-to-start-handle"}
+          className={
+            "slide-to-start-handle" +
+            (dragging ? " dragging" : "") +
+            (completing ? " completing" : "")
+          }
           style={{ "--handle-offset": `${offsetPx}px` }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}

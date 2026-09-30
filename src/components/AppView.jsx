@@ -50,8 +50,10 @@ import {
   isPermissionDeniedError,
   requestWakeLock,
 } from "../utils/device.js";
-import { getStoredTheme, getSystemTheme, applyTheme } from "../utils/theme.js";
+import { getStoredTheme, DEFAULT_THEME, applyTheme } from "../utils/theme.js";
 import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
+import Logo from "./Logo.jsx";
+import { CameraIcon, ClockIcon } from "./icons/Icons.jsx";
 import CameraStage from "./CameraStage.jsx";
 import AnalyticsPanel from "./AnalyticsPanel.jsx";
 import SettingsDrawer from "./SettingsDrawer.jsx";
@@ -150,15 +152,12 @@ export default function AppView({ onExit }) {
   const canvasRef = useRef(null);
 
   // --- Theme (light/dark) state ---
-  // Starts from the user's saved choice, or the OS/browser's current
-  // setting if they've never toggled it. Note this does NOT write
-  // anything to the page or localStorage by itself - see
-  // handleToggleTheme below, which calls applyTheme() only once the user
-  // actually clicks the toggle. Until then, index.css's own
-  // prefers-color-scheme media query keeps following the system setting
-  // live (even if it changes while the tab is open), which we'd lose if
-  // we stamped an explicit theme attribute on mount here.
-  const [theme, setTheme] = useState(() => getStoredTheme() ?? getSystemTheme());
+  // Starts from the user's saved choice, or DEFAULT_THEME ("dark") if
+  // they've never toggled it - this app's look is designed dark-first.
+  // Note this does NOT write anything to the page or localStorage by
+  // itself - see handleToggleTheme below, which calls applyTheme() only
+  // once the user actually clicks the toggle.
+  const [theme, setTheme] = useState(() => getStoredTheme() ?? DEFAULT_THEME);
 
   // --- Camera consent / lifecycle state ---
   // 0 = camera off/idle. Incrementing this (see handleTurnOnCamera and
@@ -1234,10 +1233,13 @@ export default function AppView({ onExit }) {
   return (
     <div className="app">
       <header className="app-header">
-        {/* Looks like a plain wordmark, but is a real button - clicking
-            it returns to the landing page (see App.jsx's onExit). */}
+        {/* Looks like a plain logo, but is a real button - clicking it
+            returns to the landing page (see App.jsx's onExit). animated=
+            {false} keeps the scan-ring still here - see Logo.jsx's own
+            comment on why, the app view doesn't need one more continuous
+            animation running alongside the detection loop. */}
         <button type="button" className="app-logo" onClick={onExit} aria-label="Back to landing page">
-          WebVision
+          <Logo size="nav" animated={false} />
         </button>
         <SettingsDrawer
           soundEnabled={soundEnabled}
@@ -1262,6 +1264,7 @@ export default function AppView({ onExit }) {
           className={activeTab === "live" ? "tab-button tab-button-active" : "tab-button"}
           onClick={() => setActiveTab("live")}
         >
+          <CameraIcon />
           Live
         </button>
         <button
@@ -1269,6 +1272,7 @@ export default function AppView({ onExit }) {
           className={activeTab === "history" ? "tab-button tab-button-active" : "tab-button"}
           onClick={() => setActiveTab("history")}
         >
+          <ClockIcon />
           History
         </button>
         {/* The sliding segmented-control indicator - see .tabs-underline
