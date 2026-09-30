@@ -27,6 +27,9 @@ export default function StateTimeChart({ secondsAlert, secondsMild, secondsHigh 
       animation: false,
       responsive: true,
       maintainAspectRatio: false,
+      // See the matching comment in FatigueLineChart.jsx - caps redraw cost
+      // on high-DPI phone screens.
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
       plugins: {
         legend: { position: "bottom" },
         tooltip: {

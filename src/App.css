@@ -16,6 +16,11 @@
 .video-el {
   width: 640px;
   max-width: 100%;
+  /* No fixed height - the browser uses the video's own natural aspect
+     ratio for this once it knows the camera's real resolution, so shrinking
+     `width` down to fit a phone screen scales `height` down to match
+     automatically instead of stretching/squashing the picture. */
+  height: auto;
   border-radius: 8px;
   transform: scaleX(-1);
 }
@@ -32,6 +37,38 @@
 
 .status-text {
   margin: 12px 0;
+}
+
+/* --- Camera error / monitoring-paused / small notices ---------------- */
+/* Same look as .storage-error further down - a friendly message needs a
+   friendly, noticeable style, and reusing the same red box keeps every
+   "something needs your attention" message visually consistent. */
+.camera-error {
+  max-width: 480px;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fdecea;
+  border: 1px solid #c62828;
+  color: #c62828;
+  text-align: left;
+}
+
+.paused-banner {
+  max-width: 480px;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fff8e1;
+  border: 1px solid #f9a825;
+  color: #8d6d00;
+}
+
+.notice-text {
+  max-width: 480px;
+  margin: -8px auto 16px;
+  font-size: 13px;
+  color: var(--text);
 }
 
 /* --- Buttons ------------------------------------------------------- */
@@ -184,4 +221,44 @@
   border: 1px solid #c62828;
   color: #c62828;
   text-align: left;
+}
+
+/* --- Small-phone layout ------------------------------------------------ */
+/* Tighter spacing on the smallest phones (360-430px wide) so the button
+   rows and stat readouts don't feel cramped/overflow-prone. Everything
+   here is spacing only - no layout structure changes, since flex-wrap
+   already lets these rows wrap onto multiple lines on any screen size. */
+@media (max-width: 430px) {
+  .app {
+    padding: 12px;
+  }
+
+  .stats-row {
+    gap: 12px;
+    font-size: 13px;
+  }
+
+  .calibration-row,
+  .controls-row,
+  .settings-row {
+    gap: 8px;
+  }
+}
+
+/* --- Phone landscape ---------------------------------------------------- */
+/* In landscape on a phone, the viewport is very short - a full-width video
+   would push the buttons/stats below the fold and force vertical scrolling
+   past what's comfortable. Shrinking the video leaves room for everything
+   else, while max-width: 100% (above) still keeps it from ever overflowing
+   the screen's actual width. */
+@media (orientation: landscape) and (max-height: 430px) {
+  .app {
+    padding: 8px;
+  }
+
+  .video-wrapper {
+    max-width: 55vw;
+    margin-left: auto;
+    margin-right: auto;
+  }
 }

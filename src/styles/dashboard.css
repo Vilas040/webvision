@@ -161,3 +161,23 @@
     align-items: flex-start;
   }
 }
+
+/* Slightly tighter still on the smallest phones (360-430px), so the two-
+   column card grid and toolbar buttons have a bit more breathing room. */
+@media (max-width: 430px) {
+  .cards-grid {
+    gap: 8px;
+  }
+
+  .card {
+    padding: 8px;
+  }
+
+  .card-value {
+    font-size: 18px;
+  }
+
+  .history-toolbar {
+    gap: 8px;
+  }
+}

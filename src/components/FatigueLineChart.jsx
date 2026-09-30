@@ -53,6 +53,11 @@ export default function FatigueLineChart({ samples, startTime }) {
       // The chart resizes to fill its container (see .chart-container in
       // dashboard.css) instead of keeping a fixed aspect ratio.
       maintainAspectRatio: false,
+      // Chart.js otherwise renders at the screen's full devicePixelRatio,
+      // which can be 3+ on phones - that's a lot of extra pixels to redraw
+      // every time a new sample comes in for no visible benefit. Capping it
+      // at 2 keeps redraws cheap while still looking sharp.
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
       scales: {
         x: {
           ticks: {

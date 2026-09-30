@@ -1,0 +1,71 @@
+// Small helpers for making the app behave well on phones: choosing a sane
+// camera resolution, turning getUserMedia errors into messages a normal
+// person (not a developer) can understand, and managing the Screen Wake
+// Lock. Kept separate from fatigue/session logic so App.jsx doesn't get
+// cluttered with device-detection details.
+
+// True on phone-sized screens. Matches the "phone" breakpoint already used
+// in styles/dashboard.css (max-width: 600px), so the JS and CSS agree on
+// what counts as "a phone".
+export function isSmallScreen() {
+  return window.matchMedia("(max-width: 600px)").matches;
+}
+
+// The video constraints to pass to getUserMedia(). We ask for the FRONT
+// camera ("user" facing, i.e. selfie camera) and a resolution that's
+// "ideal" rather than exact - the browser will pick the closest thing the
+// camera actually supports instead of failing outright if it can't do the
+// exact number. Phones get a smaller ideal size (less data to process per
+// frame keeps detection fast on weaker hardware).
+export function getCameraConstraints() {
+  const small = isSmallScreen();
+  return {
+    video: {
+      facingMode: "user",
+      width: { ideal: small ? 480 : 640 },
+      height: { ideal: small ? 360 : 480 },
+    },
+    audio: false,
+  };
+}
+
+// Turns a getUserMedia() failure into a friendly, specific message instead
+// of a raw browser error string. Checked in this order:
+//   1. Page not served over HTTPS (browsers block the camera entirely here,
+//      except on localhost) - this must be checked BEFORE calling
+//      getUserMedia, since the caller passes a fake "insecure" error name.
+//   2. The well-known DOMException names getUserMedia can throw.
+//   3. Anything else, as a last resort.
+export function getCameraErrorMessage(err) {
+  if (err && err.name === "insecure") {
+    return "This page needs to be opened over HTTPS (or localhost) for the camera to work.";
+  }
+  switch (err && err.name) {
+    case "NotAllowedError":
+    case "PermissionDeniedError":
+      return "Camera access was denied. Please allow camera permission for this site in your browser settings, then reload the page.";
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+      return "No camera was found on this device.";
+    case "NotReadableError":
+    case "TrackStartError":
+      return "The camera is already in use by another app or browser tab. Close it and try again.";
+    default:
+      return "Could not access camera: " + (err && err.message ? err.message : "unknown error");
+  }
+}
+
+// Asks the browser to keep the screen from turning off/locking while we
+// hold the returned "wake lock" object. Not every browser supports this
+// (it's a newer API), and even where it's supported the browser can refuse
+// the request (e.g. low battery) - either way we just return null instead
+// of throwing, since staying awake is a nice-to-have, not something the
+// app should break over.
+export async function requestWakeLock() {
+  if (!("wakeLock" in navigator)) return null;
+  try {
+    return await navigator.wakeLock.request("screen");
+  } catch {
+    return null;
+  }
+}

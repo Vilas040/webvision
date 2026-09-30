@@ -43,6 +43,12 @@ import {
 } from "./utils/session.js";
 import { saveSession, generateSessionId } from "./utils/storage.js";
 import { STATE_COLORS } from "./utils/theme.js";
+import {
+  isSmallScreen,
+  getCameraConstraints,
+  getCameraErrorMessage,
+  requestWakeLock,
+} from "./utils/device.js";
 import FatigueLineChart from "./components/FatigueLineChart.jsx";
 import StateTimeChart from "./components/StateTimeChart.jsx";
 import SummaryCards from "./components/SummaryCards.jsx";
@@ -91,6 +97,47 @@ function readStoredNumber(key, defaultValue) {
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
+// On phones we deliberately run detection slower than the screen's refresh
+// rate (which requestAnimationFrame would otherwise match, e.g. 60fps) -
+// running the face model that often drains battery and can overheat a phone
+// for no real benefit, since fatigue doesn't change frame-to-frame anyway.
+// ~18fps is comfortably inside the "15 to 20 fps" target.
+const MOBILE_TARGET_FPS = 18;
+const MOBILE_FRAME_INTERVAL_MS = 1000 / MOBILE_TARGET_FPS;
+
+// navigator.vibrate() patterns, in milliseconds, alternating
+// [vibrate, pause, vibrate, pause, ...]. Microsleep gets a busier pattern
+// so it feels more urgent than plain High fatigue by touch alone (useful
+// since a phone that's face-down or in a pocket can't be seen or heard as
+// easily as it can be felt).
+const VIBRATE_PATTERN_HIGH_FATIGUE = [300];
+const VIBRATE_PATTERN_MICROSLEEP = [200, 100, 200, 100, 200];
+
+// Opens the front camera and reports the result back through callbacks,
+// instead of setting any React state itself. Kept as a plain top-level
+// function (not something declared inside the component) so it's obviously
+// just a DOM/browser API wrapper - the two places that need to actually
+// start the camera (mounting, and coming back from the background) each
+// keep their own small "what do I do with the result" callback nearby,
+// which is also just easier to follow than one giant shared handler.
+async function openCamera(videoElement, { onSuccess, onFailure }) {
+  // getUserMedia() throws its own confusing error if the page isn't served
+  // securely, so that's checked here first with a clearer message.
+  // isSecureContext is true for both https:// pages and http://localhost
+  // (handy for local development).
+  if (!window.isSecureContext) {
+    onFailure({ name: "insecure" });
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(getCameraConstraints());
+    if (videoElement) videoElement.srcObject = stream;
+    onSuccess(stream);
+  } catch (err) {
+    onFailure(err);
+  }
+}
+
 export default function App() {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -132,6 +179,21 @@ export default function App() {
   );
   const [currentBreakTip, setCurrentBreakTip] = useState("");
   const [snoozeSecondsLeft, setSnoozeSecondsLeft] = useState(0);
+
+  // --- Mobile-friendliness state ---
+  // A friendly camera error message (permission denied, no camera, etc.),
+  // shown separately from `status` so the two can't get overwritten by
+  // whichever effect happens to run last. Whether the page is secure
+  // (HTTPS, or localhost) never changes while the page is open, so that
+  // one case is checked straight away here instead of inside an effect.
+  const [cameraError, setCameraError] = useState(() =>
+    window.isSecureContext ? null : getCameraErrorMessage({ name: "insecure" })
+  );
+  // True while the tab is hidden or the phone is locked - the detection
+  // loop skips all its work in that state (see detectFrame below), so this
+  // just drives the "Monitoring paused" message instead of the score
+  // silently freezing with no explanation.
+  const [monitoringPaused, setMonitoringPaused] = useState(false);
 
   // --- Milestone 8 dashboard/session state ---
   const [activeTab, setActiveTab] = useState("live"); // "live" | "history"
@@ -198,6 +260,26 @@ export default function App() {
   // read back later in the same detectFrame() call).
   const microsleepActiveRef = useRef(false);
 
+  // --- Mobile-friendliness refs ---
+  // The live camera MediaStream, kept in a ref (not a local effect
+  // variable) so the visibility-resume handler can check whether its video
+  // track has died (some phones kill the camera while backgrounded) and
+  // restart it.
+  const streamRef = useRef(null);
+  // The Screen Wake Lock sentinel, or null if unsupported/not currently
+  // held. The browser auto-releases this whenever the tab is hidden, so it
+  // must be re-requested when the tab becomes visible again (see the
+  // visibility effect below).
+  const wakeLockRef = useRef(null);
+  // Whether the viewport currently counts as "phone-sized", re-checked on
+  // resize/orientation change. Read inside detectFrame (which closes over
+  // the render it was created in, same reason the other detector refs
+  // exist) so rotating the phone takes effect immediately.
+  const isMobileRef = useRef(isSmallScreen());
+  // The rAF timestamp detectFrame last actually ran the (expensive) face
+  // detection at - used to throttle to MOBILE_TARGET_FPS on phones.
+  const lastDetectTimeRef = useRef(0);
+
   // --- Milestone 7 alert refs ---
   // The real AudioContext, created lazily on the user's first click (browsers
   // block audio that isn't started from a user gesture). Shared by every
@@ -251,35 +333,124 @@ export default function App() {
     });
   }
 
-  // --- Effect 1: turn the webcam on (unchanged from before) ---
-  useEffect(() => {
-    let stream = null;
-    let cancelled = false;
-
-    async function startCamera() {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 640, height: 480, facingMode: "user" },
-          audio: false,
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        videoRef.current.srcObject = stream;
-        setStatus("Camera is on");
-      } catch (err) {
-        setStatus("Could not access camera: " + err.message);
-      }
+  // Makes the canvas's pixel dimensions match the video's actual captured
+  // resolution (video.videoWidth/videoHeight - the real pixels coming from
+  // the camera, not its on-screen CSS size). The landmark coordinates from
+  // MediaPipe are 0-1 fractions of this, so the canvas must match it
+  // exactly or the green dots drift away from the face. Called every
+  // detection frame (in case the camera's resolution ever changes) and
+  // again on resize/orientationchange, so a phone rotation is picked up
+  // immediately instead of waiting for the next frame.
+  function syncCanvasSize() {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || !video.videoWidth) return;
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
     }
+  }
 
-    startCamera();
+  // --- Effect 1: turn the webcam on ---
+  useEffect(() => {
+    // What to do with openCamera's result, specifically for this first
+    // "turn the camera on" attempt on mount.
+    function start() {
+      openCamera(videoRef.current, {
+        onSuccess: (stream) => {
+          streamRef.current = stream;
+          setCameraError(null);
+          setStatus("Camera is on");
+        },
+        onFailure: (err) => {
+          setCameraError(getCameraErrorMessage(err));
+          setStatus("Camera error");
+        },
+      });
+    }
+    start();
 
     // cleanup: turn the camera off when the page closes
     return () => {
-      cancelled = true;
-      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
     };
+  }, []);
+
+  // Keeps the canvas aligned with the video, and the mobile-FPS-cap flag
+  // up to date, whenever the window resizes or the phone is rotated.
+  // (detectFrame also calls syncCanvasSize every frame as a fallback, but
+  // that only happens ~18 times a second on phones - this listener makes a
+  // rotation line up immediately instead of up to ~55ms late.)
+  useEffect(() => {
+    function handleViewportChange() {
+      isMobileRef.current = isSmallScreen();
+      syncCanvasSize();
+    }
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("orientationchange", handleViewportChange);
+    return () => {
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("orientationchange", handleViewportChange);
+    };
+  }, []);
+
+  // Requests the Screen Wake Lock once on mount, so the phone's screen
+  // doesn't turn off/lock while WebVision is watching for fatigue (a locked
+  // screen would stop the camera and give false "no face" readings). Released
+  // on unmount - the browser also releases it automatically whenever the tab
+  // is hidden, which is why the visibility effect below re-requests it.
+  useEffect(() => {
+    requestWakeLock().then((lock) => {
+      wakeLockRef.current = lock;
+    });
+    return () => {
+      wakeLockRef.current?.release().catch(() => {});
+      wakeLockRef.current = null;
+    };
+  }, []);
+
+  // Drives the "Monitoring paused" message and handles coming back from the
+  // background: re-acquires the wake lock (the browser silently drops it
+  // while hidden) and restarts the camera if the phone stopped it outright.
+  // Kept separate from the existing autosave visibility effect further
+  // down, which only cares about saving - not about pausing/resuming.
+  useEffect(() => {
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        setMonitoringPaused(true);
+        return;
+      }
+      setMonitoringPaused(false);
+
+      // Some mobile browsers stop the camera track entirely while the app
+      // is backgrounded (rather than just pausing it) - if that happened,
+      // start a fresh stream now that we're back.
+      const track = streamRef.current?.getVideoTracks?.()[0];
+      if (!track || track.readyState === "ended") {
+        openCamera(videoRef.current, {
+          onSuccess: (stream) => {
+            streamRef.current = stream;
+            setCameraError(null);
+            setStatus("Camera is on");
+          },
+          onFailure: (err) => {
+            setCameraError(getCameraErrorMessage(err));
+            setStatus("Camera error");
+          },
+        });
+      }
+
+      if (!wakeLockRef.current) {
+        requestWakeLock().then((lock) => {
+          wakeLockRef.current = lock;
+        });
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, []);
 
   // Keep the alert refs in sync whenever the user flips a settings toggle.
@@ -409,26 +580,44 @@ export default function App() {
         return;
       }
 
-      // Once the model is ready, start the detect-and-draw loop.
-      detectFrame();
+      // Once the model is ready, start the detect-and-draw loop. Scheduled
+      // via requestAnimationFrame (rather than calling detectFrame()
+      // directly) so it receives a real rAF timestamp on its very first
+      // call too - detectFrame's mobile FPS throttle compares against that.
+      animationFrameId = requestAnimationFrame(detectFrame);
     }
 
-    function detectFrame() {
+    function detectFrame(rafTimestamp) {
+      // Always reschedule first, so a `return` further down (hidden tab,
+      // FPS throttle, video not ready) never accidentally stops the loop
+      // for good.
+      animationFrameId = requestAnimationFrame(detectFrame);
+
+      // Skip all detection work while the tab is hidden or the phone is
+      // locked - there's no point running an AI model against a video
+      // element nobody can see, and it would otherwise drain battery in
+      // the background. Nothing gets recorded this frame, so no "zero"
+      // scores sneak into the session (see recordFrame's faceDetected
+      // guard in session.js, which this relies on by simply never calling it).
+      if (document.hidden) return;
+
+      // On phones, deliberately run the (expensive) face model slower than
+      // the screen's refresh rate - see MOBILE_TARGET_FPS above.
+      if (isMobileRef.current) {
+        const elapsed = rafTimestamp - lastDetectTimeRef.current;
+        if (elapsed < MOBILE_FRAME_INTERVAL_MS) return;
+      }
+      lastDetectTimeRef.current = rafTimestamp;
+
       const video = videoRef.current;
       const canvas = canvasRef.current;
 
       // If the video isn't actually playing yet, just try again next frame.
       if (!video || video.readyState < 2) {
-        animationFrameId = requestAnimationFrame(detectFrame);
         return;
       }
 
-      // Make the canvas the same pixel size as the video, so the landmark
-      // coordinates (which are 0-1 fractions of the video size) line up.
-      if (canvas.width !== video.videoWidth) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-      }
+      syncCanvasSize();
 
       // Run the model on the current video frame. `performance.now()` gives
       // it a timestamp so it knows this frame comes after the last one.
@@ -608,6 +797,21 @@ export default function App() {
               }
             }
 
+            // Vibration is its own alert channel, separate from sound/
+            // notifications - it works even when sound is muted or
+            // notifications are unsupported/blocked, which matters most on
+            // a phone that might be face-down or in a pocket. Not every
+            // browser/device supports navigator.vibrate, so this is
+            // checked before calling it (it's simply undefined where
+            // unsupported, e.g. desktop Safari).
+            if (currentFatigueState === "High fatigue" && navigator.vibrate) {
+              navigator.vibrate(
+                microsleepActiveRef.current
+                  ? VIBRATE_PATTERN_MICROSLEEP
+                  : VIBRATE_PATTERN_HIGH_FATIGUE
+              );
+            }
+
             const canNotify =
               typeof Notification !== "undefined" && Notification.permission === "granted";
             if (
@@ -653,9 +857,6 @@ export default function App() {
         // No face this frame: don't update the fatigue score, just flag it.
         setFaceDetected(false);
       }
-
-      // Schedule the next frame, keeping the loop going.
-      animationFrameId = requestAnimationFrame(detectFrame);
     }
 
     setupFaceLandmarker();
@@ -801,6 +1002,17 @@ export default function App() {
         </div>
 
         <p className="status-text">{status}</p>
+        {/* A friendly, specific message for camera problems (permission
+            denied, no camera, camera already in use, insecure page) -
+            shown instead of a raw browser error string. */}
+        {cameraError && <p className="camera-error">{cameraError}</p>}
+        {/* Shown whenever the tab is hidden or the phone screen locks -
+            detection is fully paused then (see detectFrame's document.hidden
+            check), so this explains why the numbers below have stopped
+            moving instead of looking like the app has frozen. */}
+        {monitoringPaused && (
+          <p className="paused-banner">Monitoring paused - it will resume automatically once this tab is visible again.</p>
+        )}
 
         <div className="calibration-row">
           <button type="button" className="btn" onClick={handleStartCalibration} disabled={calibrationStatus === "running"}>
@@ -843,6 +1055,16 @@ export default function App() {
             Test sound
           </button>
         </div>
+
+        {/* Some browsers (notably iOS Safari) don't support the
+            Notification API at all - the "Notifications unsupported"
+            button above already says so, but this spells it out so it's
+            clear sound/vibration still work fine without it. */}
+        {notificationPermission === "unsupported" && (
+          <p className="notice-text">
+            Notifications aren't supported in this browser - sound and vibration alerts will still work.
+          </p>
+        )}
 
         {/* Settings: sound / notification toggles + volume, saved to localStorage. */}
         <div className="settings-row">
