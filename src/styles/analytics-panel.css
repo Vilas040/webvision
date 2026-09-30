@@ -1,0 +1,84 @@
+/* The Analytics panel: a header with a switch, and (only while the switch
+   is on) the summary cards + charts. Reuses .card/.cards-grid/.charts-row
+   from dashboard.css for the cards/charts themselves - this file only has
+   the panel wrapper and the switch control. */
+
+.analytics-panel {
+  max-width: 900px;
+  margin: 0 auto var(--space-6);
+}
+
+.analytics-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.analytics-panel-title {
+  margin: 0;
+}
+
+.analytics-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--text);
+  min-height: 44px;
+}
+
+/* --- The switch itself ---------------------------------------------------- */
+/* A real checkbox, visually hidden but still focusable/clickable/announced
+   by screen readers (opacity+position, not display:none, which WOULD
+   remove it from the accessibility tree). The track/thumb spans next to
+   it are purely decorative and just follow its :checked state. */
+.switch-input {
+  position: absolute;
+  opacity: 0;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.switch-input:checked + .switch-track {
+  background: var(--color-primary);
+}
+.switch-input:checked + .switch-track .switch-thumb {
+  transform: translateX(20px);
+}
+
+/* Keyboard focus ring on the decorative track, since the real input is
+   visually hidden - :focus-visible on the input still needs to show
+   SOMETHING, and the sibling track is the visible stand-in for it. */
+.switch-input:focus-visible + .switch-track {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}

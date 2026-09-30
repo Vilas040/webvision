@@ -10,45 +10,35 @@
   padding: var(--space-5);
 }
 
-/* --- Header: title + theme toggle --------------------------------------- */
+/* --- Header: logo + settings gear -------------------------------------- */
 .app-header {
   display: flex;
   align-items: center;
-  justify-content: center;
-  position: relative;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
-/* A round button pinned to the top-right corner of the header, so it
-   doesn't push the centered title off-center. */
-.theme-toggle {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  min-height: 44px;
-  min-width: 44px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border);
-  background: var(--surface);
+/* Looks like a plain wordmark/logo, but is a real <button> (see
+   AppView.jsx) - clicking it returns to the landing page. Reset to look
+   nothing like a default browser button. */
+.app-logo {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  font-weight: 700;
   color: var(--text-h);
   cursor: pointer;
-  font-size: var(--text-lg);
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+  min-height: 44px;
 }
-.theme-toggle:hover {
-  border-color: var(--color-primary);
+.app-logo:hover {
+  color: var(--color-primary);
 }
-.theme-toggle:focus-visible {
+.app-logo:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
-}
-.theme-toggle:active {
-  transform: translateY(-50%) scale(0.92);
 }
 
 /* --- Video area ---------------------------------------------------------- */
@@ -91,7 +81,14 @@
   /* No fixed height - the browser uses the video's own natural aspect
      ratio for this once it knows the camera's real resolution, so shrinking
      `width` down to fit a phone screen scales `height` down to match
-     automatically instead of stretching/squashing the picture. */
+     automatically instead of stretching/squashing the picture. aspect-ratio
+     only acts as a PLACEHOLDER size before that - the moment the camera
+     actually starts streaming, the browser switches to the video's own
+     real ratio automatically, so this doesn't fight the "no fixed height"
+     goal above. It's what keeps the idle/requesting/loading-model states
+     (see CameraStage.jsx) from collapsing to a tiny sliver before there's
+     any video to size against. */
+  aspect-ratio: 4 / 3;
   height: auto;
   display: block;
   transform: scaleX(-1);

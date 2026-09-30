@@ -1,0 +1,235 @@
+/* The marketing-free landing page: top bar, hero, how-it-works, privacy.
+   Uses the same design tokens as the rest of the app (src/index.css) plus
+   the shared .btn/.card classes - this file only adds what's unique to
+   this page. */
+
+.landing {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+/* --- Top bar ------------------------------------------------------------ */
+.landing-topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.landing-logo {
+  font-weight: 700;
+  font-size: var(--text-lg);
+  color: var(--text-h);
+}
+
+.landing-nav {
+  display: flex;
+  gap: var(--space-4);
+  margin-right: auto;
+  margin-left: var(--space-5);
+}
+
+.landing-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  /* A real link needs a comfortable tap target too, even though it isn't
+     a button - padding (not just font-size) is what gets it to 44px. */
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.landing-nav a:hover,
+.landing-nav a:focus-visible {
+  color: var(--text-h);
+}
+
+/* --- Hero ----------------------------------------------------------------- */
+.landing-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-5);
+}
+
+.landing-hero h1 {
+  font-size: var(--text-2xl);
+  max-width: 20ch;
+  margin: 0;
+}
+
+.landing-tagline {
+  font-size: var(--text-md);
+  color: var(--text);
+  max-width: 42ch;
+}
+
+.landing-privacy-note {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  max-width: 42ch;
+  margin-bottom: var(--space-2);
+}
+
+/* --- Slide to start ------------------------------------------------------- */
+.slide-to-start {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.slide-to-start-track {
+  position: relative;
+  width: min(320px, 100%);
+  height: 56px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.slide-to-start-fill {
+  position: absolute;
+  inset: 0;
+  width: var(--fill-percent, 0%);
+  background: var(--color-primary-soft);
+  transition: width var(--duration-fast) var(--ease-standard);
+}
+
+.slide-to-start-label {
+  position: relative;
+  width: 100%;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  user-select: none;
+}
+
+.slide-to-start-handle {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  border: none;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: var(--text-lg);
+  cursor: grab;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateX(var(--handle-offset, 0px));
+  transition: transform var(--duration-base) var(--ease-standard);
+  /* Stops the browser's own touch-scroll/pan gesture from competing with
+     our horizontal drag on a phone. */
+  touch-action: none;
+}
+.slide-to-start-handle.dragging {
+  transition: none;
+  cursor: grabbing;
+}
+.slide-to-start-handle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+/* --- How it works / Privacy sections --------------------------------------- */
+.landing-section {
+  padding: var(--space-8) var(--space-5);
+  max-width: 900px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.landing-section p {
+  color: var(--text);
+  max-width: 65ch;
+  margin: 0 auto;
+  line-height: 150%;
+}
+
+.landing-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  text-align: left;
+}
+
+.landing-step {
+  position: relative;
+  padding: var(--space-5);
+}
+
+.landing-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-3);
+}
+
+.landing-step h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  color: var(--text-h);
+}
+
+.landing-step p {
+  margin: 0;
+  font-size: var(--text-sm);
+  max-width: none;
+}
+
+/* --- Phone-width layout --------------------------------------------------- */
+@media (max-width: 430px) {
+  .landing-topbar {
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+  .landing-nav {
+    margin-left: var(--space-2);
+    gap: var(--space-2);
+  }
+  .landing-hero {
+    padding: var(--space-6) var(--space-3);
+  }
+  .landing-section {
+    padding: var(--space-6) var(--space-3);
+  }
+}
+
+/* Below ~360px even the top bar's three groups get tight - let the nav
+   links wrap under the logo/button instead of squeezing horizontally. */
+@media (max-width: 380px) {
+  .landing-topbar {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .landing-nav {
+    margin: 0;
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+}

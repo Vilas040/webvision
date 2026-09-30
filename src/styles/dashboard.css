@@ -4,26 +4,38 @@
    at the top of src/index.css - see that file for the actual color/
    spacing/radius numbers. */
 
-/* --- Tabs -------------------------------------------------------------- */
+/* --- Tabs: a segmented control ------------------------------------------ */
+/* A pill-shaped track with a solid sliding "thumb" behind whichever label
+   is active - like a physical two-position switch, rather than an
+   underline. `position: relative` so the sliding thumb (an absolutely-
+   positioned child) lines up against THIS box, not the whole page. */
 .tabs {
-  /* `relative` so the sliding underline (an absolutely-positioned child)
-     lines up against THIS box, not the whole page. */
   position: relative;
   display: flex;
-  margin-bottom: var(--space-5);
-  border-bottom: 1px solid var(--border);
+  max-width: 320px;
+  margin: 0 auto var(--space-5);
+  padding: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
-/* `flex: 1` makes both tabs exactly half the bar's width - this is what
-   lets the sliding underline below just be "0% or 50% across", with no
-   JavaScript needed to measure each button's actual size. */
+/* `flex: 1` makes both tabs exactly half the track's width - this is what
+   lets the sliding thumb below just be "at 0% or translated by its own
+   100%", with no JavaScript needed to measure each button's actual size. */
 .tab-button {
+  position: relative;
+  /* Sits visually ABOVE the sliding thumb (which is also inside .tabs),
+     so its text/color stays readable once the thumb slides underneath it. */
+  z-index: 1;
   flex: 1;
-  min-height: 44px;
-  padding: 0 var(--space-5);
-  font-size: var(--text-md);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
   font-family: var(--font-sans);
+  font-weight: 500;
   border: none;
+  border-radius: var(--radius-full);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -36,32 +48,38 @@
 
 .tab-button:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
+/* --color-primary-contrast is the same "text color that reads clearly on
+   --color-primary" token used for .btn-primary - the active label sits on
+   top of the solid thumb below, so it needs the same pairing. */
 .tab-button-active {
-  color: var(--text-h);
-  font-weight: 600;
+  color: var(--color-primary-contrast);
 }
 
-/* The sliding indicator itself - one shared bar instead of a border drawn
-   separately on each button, so it can visibly slide from one tab to the
-   other instead of just popping between them. `transform: translateX` is
-   used (rather than animating `left`) because it's the property browsers
-   can animate the smoothest. */
+/* The sliding thumb itself - one shared filled pill instead of a border/
+   background drawn separately on each button, so it can visibly slide
+   from one side to the other instead of just popping over. `transform:
+   translateX` is used (rather than animating `left`) because it's the
+   property browsers can animate the smoothest. Sized to exactly match
+   one tab's slot inside the track's 4px padding (see the plan's math:
+   half the track, minus the padding on both sides). */
 .tabs-underline {
   position: absolute;
-  bottom: -1px;
-  left: 0;
-  width: 50%;
-  height: 3px;
+  top: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  height: calc(100% - 8px);
   background: var(--color-primary);
   border-radius: var(--radius-full);
   transition: transform var(--duration-base) var(--ease-standard);
 }
 
-/* Slides the bar under the second (History) tab - App.jsx adds this class
-   whenever activeTab is "history". */
+/* Slides the thumb under the second (History) tab - AppView.jsx adds this
+   class whenever activeTab is "history". 100% here means "by the thumb's
+   own width", which (given the two tabs are equal width) lands it exactly
+   under the other label. */
 .tabs-underline-history {
   transform: translateX(100%);
 }

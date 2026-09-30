@@ -37,6 +37,14 @@ export function getCameraConstraints() {
   };
 }
 
+// True specifically for "the user (or the browser) refused camera
+// permission" errors - separate from getCameraErrorMessage below so the
+// CameraStage component can show the EXTRA "how to re-enable it" steps
+// only for this specific case, not for every kind of camera failure.
+export function isPermissionDeniedError(err) {
+  return err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+}
+
 // Turns a getUserMedia() failure into a friendly, specific message instead
 // of a raw browser error string. Checked in this order:
 //   1. Page not served over HTTPS (browsers block the camera entirely here,
@@ -48,10 +56,10 @@ export function getCameraErrorMessage(err) {
   if (err && err.name === "insecure") {
     return "This page needs to be opened over HTTPS (or localhost) for the camera to work.";
   }
+  if (isPermissionDeniedError(err)) {
+    return "Camera access was denied. Please allow camera permission for this site in your browser settings, then click Retry below.";
+  }
   switch (err && err.name) {
-    case "NotAllowedError":
-    case "PermissionDeniedError":
-      return "Camera access was denied. Please allow camera permission for this site in your browser settings, then reload the page.";
     case "NotFoundError":
     case "DevicesNotFoundError":
       return "No camera was found on this device.";

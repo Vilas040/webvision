@@ -210,6 +210,14 @@
   }
 }
 
+/* Makes the landing page's "How it works"/"Privacy" links glide to their
+   section instead of jumping instantly. prefers-reduced-motion (above)
+   already forces this back to "auto" (instant) for anyone who's asked
+   their OS to reduce motion. */
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
 }

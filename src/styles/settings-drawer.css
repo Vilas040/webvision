@@ -1,0 +1,140 @@
+/* The gear-button settings popover. Reuses .settings-item/.volume-slider/
+   .notice-text/.btn from App.css for the individual controls - this file
+   only has the gear button and the popover shell around them. */
+
+.settings-drawer-wrapper {
+  position: relative;
+}
+
+.settings-gear-btn {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+  font-size: var(--text-lg);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+.settings-gear-btn:hover {
+  border-color: var(--color-primary);
+}
+.settings-gear-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.settings-gear-btn:active {
+  transform: scale(0.92);
+}
+
+/* An invisible full-viewport button behind the popover, so clicking
+   anywhere outside it closes it. */
+.settings-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: transparent;
+  cursor: default;
+  z-index: 20;
+}
+
+.settings-drawer {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 21;
+  width: min(320px, 90vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* A short "grow from the gear button" entrance - transform+opacity
+     only, and skipped entirely under prefers-reduced-motion via the
+     global rule in index.css. */
+  animation: settings-drawer-in var(--duration-base) var(--ease-standard) both;
+}
+
+@keyframes settings-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.settings-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-drawer-title {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.settings-drawer-close {
+  min-height: 32px;
+  min-width: 32px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.settings-drawer-close:hover {
+  color: var(--text-h);
+  background: var(--color-primary-soft);
+}
+.settings-drawer-close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.settings-notifications-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.settings-volume-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.settings-volume-value {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  min-width: 3ch;
+}
+
+/* On the smallest phones, let the popover use almost the full width
+   instead of being squeezed against the right edge. */
+@media (max-width: 430px) {
+  .settings-drawer {
+    width: 92vw;
+    right: -1rem;
+  }
+}

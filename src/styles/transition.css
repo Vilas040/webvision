@@ -1,0 +1,43 @@
+/* The crossfade between the landing page and the app view (src/App.jsx).
+   Only opacity and transform are animated, per the "transform and opacity
+   only" requirement - animating those two is also what keeps this smooth,
+   since browsers can run them without recalculating page layout.
+   prefers-reduced-motion is already handled globally (see the rule near
+   the top of src/index.css), so nothing extra is needed here for that. */
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes page-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(1.02);
+  }
+}
+
+.page-enter {
+  animation: page-in 500ms var(--ease-standard) both;
+}
+
+/* The page that's on its way OUT is taken out of normal document flow
+   (position: fixed, covering the whole viewport) so it visually overlays
+   on top while it fades, instead of the entering page being pushed down
+   underneath it for the ~500ms both pages are briefly mounted together. */
+.page-leave {
+  animation: page-out 500ms var(--ease-standard) both;
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+}
