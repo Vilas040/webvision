@@ -160,10 +160,12 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
   return (
     <div>
       <div className="history-toolbar">
-        <button type="button" className="btn" onClick={onBack}>
+        {/* Ghost variant: a low-emphasis "go back" action doesn't need the
+            same visual weight as Export/Delete next to it. */}
+        <button type="button" className="btn btn-ghost" onClick={onBack}>
           Back to list
         </button>
-        <button type="button" className="btn" onClick={onExport}>
+        <button type="button" className="btn btn-secondary" onClick={onExport}>
           Export CSV
         </button>
         <button type="button" className="btn btn-danger" onClick={onDelete}>

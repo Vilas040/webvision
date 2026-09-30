@@ -49,6 +49,7 @@ import {
   getCameraErrorMessage,
   requestWakeLock,
 } from "./utils/device.js";
+import { getStoredTheme, getSystemTheme, applyTheme } from "./utils/theme.js";
 import FatigueLineChart from "./components/FatigueLineChart.jsx";
 import StateTimeChart from "./components/StateTimeChart.jsx";
 import SummaryCards from "./components/SummaryCards.jsx";
@@ -139,9 +140,60 @@ async function openCamera(videoElement, { onSuccess, onFailure }) {
   }
 }
 
+// A tiny hook for elements that need to animate OUT before disappearing
+// (used below for the fatigue alert banner). A plain `{condition && <div>}`
+// can only animate IN - once `condition` goes false, React removes the
+// element on the very next render, before any CSS transition/animation
+// gets a chance to actually play. This hook keeps the element mounted for
+// `exitDurationMs` longer, giving it time to run a "leaving" CSS animation
+// first, and only then reports that it's safe to stop rendering it.
+function useDelayedUnmount(isOpen, exitDurationMs) {
+  const [shouldRender, setShouldRender] = useState(isOpen);
+  // Remembers what isOpen was on the last render, so the block below can
+  // tell "isOpen just changed" apart from "isOpen is the same as always" -
+  // this has to be state, not a ref, since refs can't be read during
+  // render.
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+
+  // Opening needs no delay - "adjusting state during rendering" (a
+  // pattern React's own docs describe: calling setState directly in the
+  // render body, guarded so it only fires on the render where something
+  // actually changed) shows it immediately, without waiting for an effect
+  // to run first.
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) setShouldRender(true);
+  }
+
+  // Closing DOES need a real delay, so the CSS "leaving" animation has
+  // time to play - that has to live in an effect. setShouldRender(false)
+  // is called from inside the setTimeout callback (not directly in the
+  // effect body), which is what keeps this from triggering React's
+  // "don't call setState synchronously inside an effect" check.
+  useEffect(() => {
+    if (isOpen) return undefined;
+    const timeoutId = setTimeout(() => setShouldRender(false), exitDurationMs);
+    return () => clearTimeout(timeoutId);
+  }, [isOpen, exitDurationMs]);
+
+  return shouldRender;
+}
+
 export default function App() {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+
+  // --- Theme (light/dark) state ---
+  // Starts from the user's saved choice, or the OS/browser's current
+  // setting if they've never toggled it. Note this does NOT write
+  // anything to the page or localStorage by itself - see
+  // handleToggleTheme below, which calls applyTheme() only once the user
+  // actually clicks the toggle. Until then, index.css's own
+  // prefers-color-scheme media query keeps following the system setting
+  // live (even if it changes while the tab is open), which we'd lose if
+  // we stamped an explicit theme attribute on mount here.
+  const [theme, setTheme] = useState(() => getStoredTheme() ?? getSystemTheme());
+
   const [status, setStatus] = useState("Starting camera...");
   const [ear, setEar] = useState(0);
   const [blinkCount, setBlinkCount] = useState(0);
@@ -1036,6 +1088,18 @@ export default function App() {
     });
   }
 
+  // Flips between light and dark. Unlike the other toggles above, this one
+  // both updates React state (so the toggle button's icon/label changes)
+  // AND calls applyTheme() (so the page's colors actually change, and the
+  // choice is remembered for next time - see theme.js).
+  function handleToggleTheme() {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      applyTheme(next);
+      return next;
+    });
+  }
+
   // Shows/hides the Performance debug panel. Not saved to localStorage
   // (unlike the toggles above) - it's a one-off debug view, so it's fine
   // for it to reset back to hidden on the next page load.
@@ -1080,9 +1144,52 @@ export default function App() {
       : "fatigue-state-alert";
   const sessionElapsedSeconds = ((sessionEndTime ?? liveNowMs) - sessionStartTime) / 1000;
 
+  // --- Alert banner enter/leave animation bookkeeping ---
+  // Whether the banner SHOULD be showing right now, purely based on the
+  // current fatigue state.
+  const alertBannerOpen = fatigueState !== "Alert";
+  // Whether it should still be RENDERED right now - stays true a little
+  // longer than alertBannerOpen so the CSS "leaving" animation has time to
+  // play (see useDelayedUnmount above).
+  const shouldRenderAlertBanner = useDelayedUnmount(alertBannerOpen, 350);
+  // Remembers which state (and whether it was a microsleep) the banner was
+  // last actually showing. Needed because by the time the banner is
+  // animating OUT, fatigueState has usually already flipped back to
+  // "Alert" - without this, the text/color would jump to the wrong thing
+  // for the last 350ms of the animation instead of finishing what it was
+  // already showing. This uses state (not a ref) because refs can't be
+  // read during render - it's the same "adjusting state during rendering"
+  // pattern as useDelayedUnmount above: only calls setState when the
+  // banner is open AND the content actually changed, so it doesn't loop.
+  const [lastAlertContent, setLastAlertContent] = useState(() => ({
+    state: fatigueState,
+    microsleep: microsleepActive,
+  }));
+  if (
+    alertBannerOpen &&
+    (fatigueState !== lastAlertContent.state || microsleepActive !== lastAlertContent.microsleep)
+  ) {
+    setLastAlertContent({ state: fatigueState, microsleep: microsleepActive });
+  }
+
   return (
     <div className="app">
-      <h1>WebVision</h1>
+      <header className="app-header">
+        <h1>WebVision</h1>
+        {/* Shows the CURRENT theme (sun = light, moon = dark) - clicking it
+            switches to the other one. aria-label/title spell out the
+            action for screen readers and mouse hover tooltips, since an
+            emoji alone isn't reliably announced. */}
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={handleToggleTheme}
+          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+        >
+          {theme === "dark" ? "🌙" : "☀️"}
+        </button>
+      </header>
 
       <div className="tabs">
         <button
@@ -1099,6 +1206,13 @@ export default function App() {
         >
           History
         </button>
+        {/* The sliding underline - see .tabs-underline in dashboard.css.
+            It's a separate element (not a border on each button) so it can
+            visibly slide between them instead of just popping over. */}
+        <span
+          className={activeTab === "history" ? "tabs-underline tabs-underline-history" : "tabs-underline"}
+          aria-hidden="true"
+        />
       </div>
 
       {storageError && <p className="storage-error">{storageError}</p>}
@@ -1107,12 +1221,23 @@ export default function App() {
           control - it stays mounted even while History is showing, so the
           camera and detection loop are never interrupted by switching tabs. */}
       <div className={activeTab === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
-        {/* This wrapper lets us stack the canvas exactly on top of the video */}
-        <div className="video-wrapper">
+        {/* This wrapper lets us stack the canvas exactly on top of the video.
+            Its border acts as a "status ring" that changes color with the
+            fatigue state (see .video-wrapper.fatigue-state-* in App.css) -
+            but only once a face is actually being read; a green "you're
+            fine" ring before that would be misleading, so it stays a
+            neutral gray (.video-ring-neutral) until faceDetected is true. */}
+        <div className={`video-wrapper ${!faceDetected ? "video-ring-neutral" : fatigueStateClass}`}>
           <video ref={videoRef} autoPlay playsInline muted className="video-el" />
           {/* The canvas is drawn on top of the video, mirrored the same way,
               so the green dots line up with the face in the video. */}
           <canvas ref={canvasRef} className="canvas-overlay" />
+          {/* A friendly animated placeholder while the camera is still
+              starting up, instead of a blank box. `status` already exists
+              for other purposes (see Effect 1) - no new state needed. */}
+          {status === "Starting camera..." && !cameraError && (
+            <div className="video-skeleton" aria-hidden="true" />
+          )}
         </div>
 
         <p className="status-text">{status}</p>
@@ -1129,14 +1254,22 @@ export default function App() {
         )}
 
         <div className="calibration-row">
-          <button type="button" className="btn" onClick={handleStartCalibration} disabled={calibrationStatus === "running"}>
+          <button
+            type="button"
+            className={calibrationStatus === "running" ? "btn btn-primary btn-loading" : "btn btn-primary"}
+            onClick={handleStartCalibration}
+            disabled={calibrationStatus === "running"}
+          >
+            {/* The spinning ring only shows while calibration is actually
+                running - see .btn-spinner in App.css. */}
+            {calibrationStatus === "running" && <span className="btn-spinner" aria-hidden="true" />}
             {calibrationStatus === "running"
               ? `Calibrating... ${calibrationSecondsLeft}s`
               : calibrationStatus === "done"
               ? "Recalibrate"
               : "Start Calibration"}
           </button>
-          <button type="button" className="btn" onClick={sessionActive ? handleStopSession : handleStartNewSession}>
+          <button type="button" className="btn btn-primary" onClick={sessionActive ? handleStopSession : handleStartNewSession}>
             {sessionActive ? "Stop session" : "Start new session"}
           </button>
         </div>
@@ -1145,12 +1278,12 @@ export default function App() {
 
         {/* Alert controls: unlock sound, ask for notification permission, snooze. */}
         <div className="controls-row">
-          <button type="button" className="btn" onClick={unlockAudio} disabled={audioUnlocked}>
+          <button type="button" className="btn btn-secondary" onClick={unlockAudio} disabled={audioUnlocked}>
             {audioUnlocked ? "Alerts enabled" : "Enable alerts"}
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-secondary"
             onClick={handleEnableNotifications}
             disabled={notificationPermission !== "default"}
           >
@@ -1162,10 +1295,10 @@ export default function App() {
               ? "Notifications unsupported"
               : "Enable notifications"}
           </button>
-          <button type="button" className="btn" onClick={handleSnooze} disabled={snoozeSecondsLeft > 0}>
+          <button type="button" className="btn btn-secondary" onClick={handleSnooze} disabled={snoozeSecondsLeft > 0}>
             {snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}
           </button>
-          <button type="button" className="btn" onClick={handleTestSound}>
+          <button type="button" className="btn btn-secondary" onClick={handleTestSound}>
             Test sound
           </button>
         </div>
@@ -1212,13 +1345,22 @@ export default function App() {
           </label>
         </div>
 
-        {/* Alert banner: hidden on Alert, yellow on Mild fatigue, red on High
-            fatigue/microsleep. Shows a rotating break suggestion. */}
-        {fatigueState !== "Alert" && (
-          <div className={fatigueState === "High fatigue" ? "alert-banner alert-banner-high" : "alert-banner alert-banner-mild"}>
+        {/* Alert banner: hidden on Alert, amber on Mild fatigue, red on High
+            fatigue/microsleep. Shows a rotating break suggestion. Slides/
+            fades in and out (see useDelayedUnmount + lastAlertRef above,
+            and .alert-banner-enter/.alert-banner-leaving in App.css). */}
+        {shouldRenderAlertBanner && (
+          <div
+            className={
+              "alert-banner " +
+              (lastAlertContent.state === "High fatigue" ? "alert-banner-high" : "alert-banner-mild") +
+              " " +
+              (alertBannerOpen ? "alert-banner-enter" : "alert-banner-leaving")
+            }
+          >
             <p className="alert-banner-title">
-              {fatigueState === "High fatigue"
-                ? microsleepActive
+              {lastAlertContent.state === "High fatigue"
+                ? lastAlertContent.microsleep
                   ? "Microsleep detected"
                   : "High fatigue detected"
                 : "Mild fatigue detected"}

@@ -1,31 +1,69 @@
-/* Milestone 8 dashboard styles: tabs, summary cards, charts, and the
-   session history list. Also holds every phone-width responsive rule
-   (at the bottom) so all the breakpoints live in one place. */
+/* Dashboard styles: tabs, summary cards, charts, and the session history
+   list. Also holds every phone-width responsive rule (at the bottom) so
+   all the breakpoints live in one place. Uses the design tokens defined
+   at the top of src/index.css - see that file for the actual color/
+   spacing/radius numbers. */
 
 /* --- Tabs -------------------------------------------------------------- */
 .tabs {
+  /* `relative` so the sliding underline (an absolutely-positioned child)
+     lines up against THIS box, not the whole page. */
+  position: relative;
   display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 20px;
+  margin-bottom: var(--space-5);
   border-bottom: 1px solid var(--border);
 }
 
+/* `flex: 1` makes both tabs exactly half the bar's width - this is what
+   lets the sliding underline below just be "0% or 50% across", with no
+   JavaScript needed to measure each button's actual size. */
 .tab-button {
+  flex: 1;
   min-height: 44px;
-  padding: 0 20px;
-  font-size: 15px;
+  padding: 0 var(--space-5);
+  font-size: var(--text-md);
+  font-family: var(--font-sans);
   border: none;
   background: none;
-  color: var(--text);
+  color: var(--muted);
   cursor: pointer;
-  border-bottom: 3px solid transparent;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.tab-button:hover {
+  color: var(--text-h);
+}
+
+.tab-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .tab-button-active {
   color: var(--text-h);
-  border-bottom-color: var(--accent);
   font-weight: 600;
+}
+
+/* The sliding indicator itself - one shared bar instead of a border drawn
+   separately on each button, so it can visibly slide from one tab to the
+   other instead of just popping between them. `transform: translateX` is
+   used (rather than animating `left`) because it's the property browsers
+   can animate the smoothest. */
+.tabs-underline {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 50%;
+  height: 3px;
+  background: var(--color-primary);
+  border-radius: var(--radius-full);
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+/* Slides the bar under the second (History) tab - App.jsx adds this class
+   whenever activeTab is "history". */
+.tabs-underline-history {
+  transform: translateX(100%);
 }
 
 /* Both tab panels stay mounted at all times (the Live panel holds the
@@ -35,47 +73,77 @@
   display: none;
 }
 
+/* A short fade-in every time a panel becomes visible again. This needs no
+   JavaScript: browsers automatically restart a CSS `animation` on an
+   element whenever it goes from `display: none` back to visible, so
+   toggling .tab-panel-hidden above is all it takes to replay this. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.tab-panel {
+  animation: fade-in var(--duration-base) var(--ease-standard);
+}
+
 /* --- Summary cards ------------------------------------------------------ */
 .cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
   max-width: 720px;
-  margin: 0 auto 20px;
+  margin: 0 auto var(--space-5);
 }
 
+/* The shared "surface" look - background, border, rounded corners, and a
+   soft shadow - reused by the summary cards, the charts (see .chart-card
+   below), and anything else that should read as "one design system". */
 .card {
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--code-bg);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 .card-value {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text-h);
 }
 
 .card-label {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--text);
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
 }
 
 /* --- Charts -------------------------------------------------------------- */
 .charts-row {
   display: flex;
-  gap: 20px;
+  gap: var(--space-5);
   max-width: 900px;
-  margin: 0 auto 20px;
+  margin: 0 auto var(--space-5);
   align-items: stretch;
 }
 
 .charts-row > * {
   flex: 1 1 0;
   min-width: 0; /* lets a flex child shrink below its content's natural width */
+}
+
+/* Combined with the .card class (see FatigueLineChart.jsx/StateTimeChart.jsx,
+   which render <div className="card chart-card">) so each chart - and its
+   "no data yet" empty state - sits in the same kind of surface/border/
+   shadow box as the summary cards above, instead of a bare canvas. */
+.chart-card {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
 }
 
 /* Chart.js's `responsive: true` fills whatever box it's given - this box is
@@ -92,8 +160,8 @@
 }
 
 .chart-empty-message {
-  font-size: 13px;
-  color: var(--text);
+  font-size: var(--text-sm);
+  color: var(--muted);
 }
 
 /* --- History tab --------------------------------------------------------- */
@@ -101,8 +169,8 @@
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 .session-list {
@@ -112,7 +180,7 @@
   max-width: 720px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .session-list-item {
@@ -122,19 +190,31 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 8px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text-h);
   cursor: pointer;
   text-align: left;
-  font-size: 14px;
+  font-size: var(--text-base);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
+/* A small hover "lift" (moves up 1px + a bigger shadow) - a common way to
+   suggest a row is clickable without changing its color. */
 .session-list-item:hover {
-  border-color: var(--accent-border);
+  border-color: var(--color-primary);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+.session-list-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .session-date {
@@ -142,8 +222,8 @@
 }
 
 .session-stat {
-  color: var(--text);
-  font-size: 13px;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 /* --- Phone-width layout -------------------------------------------------- */
@@ -166,18 +246,18 @@
    column card grid and toolbar buttons have a bit more breathing room. */
 @media (max-width: 430px) {
   .cards-grid {
-    gap: 8px;
+    gap: var(--space-2);
   }
 
   .card {
-    padding: 8px;
+    padding: var(--space-2);
   }
 
   .card-value {
-    font-size: 18px;
+    font-size: var(--text-md);
   }
 
   .history-toolbar {
-    gap: 8px;
+    gap: var(--space-2);
   }
 }

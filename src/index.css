@@ -1,21 +1,110 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+/* ==========================================================================
+   WebVision design system
+   ==========================================================================
+   Every color, spacing, radius, shadow, font-size and animation duration
+   used anywhere in the app is defined ONCE here, as a CSS custom property
+   (a "variable", written --like-this). Every other stylesheet just reads
+   these with var(--name) instead of writing its own hex codes/pixel
+   numbers - so changing the app's whole look is a matter of editing this
+   one block, and everything stays visually consistent automatically.
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+   Light theme is the default, written directly on :root. Dark theme comes
+   from one of two places, and both are handled below:
+     1. The user's OS/browser is set to dark mode (prefers-color-scheme) -
+        this is the "no explicit choice yet" case.
+     2. The user clicked the light/dark toggle in the app - this is saved
+        to localStorage and always wins over the OS setting, using the
+        [data-theme="dark"]/[data-theme="light"] attribute that
+        src/utils/theme.js sets on <html> (also bootstrapped early in
+        index.html so there's no flash of the wrong theme on load).
+   ========================================================================== */
+
+:root {
+  /* --- Surfaces & text (light theme defaults) --------------------------- */
+  --bg: #fafafa;
+  /* Cards/panels sit on a surface slightly different from the page
+     background, so they visually "lift" off the page even before any
+     shadow is added. */
+  --surface: #ffffff;
+  --border: #e2e0e6;
+  --text: #55505c;
+  --muted: #79737f;
+  --text-h: #1a1720;
+
+  /* --- Primary (brand) color ---------------------------------------------
+     One pair per theme: --color-primary is the color itself (used for the
+     tab underline, focus rings, checkbox/range accents, and the primary
+     button's background), --color-primary-contrast is a text color that
+     stays readable when printed ON TOP of --color-primary (checked to
+     clear WCAG AA's 4.5:1 minimum for normal text - see the plan/commit
+     notes for the actual contrast numbers). --color-primary-soft is a
+     faint tinted background for hover states. */
+  --color-primary: #9333ea;
+  --color-primary-contrast: #ffffff;
+  --color-primary-soft: rgba(147, 51, 234, 0.1);
+
+  /* --- Fatigue state colors -----------------------------------------------
+     Used for the fatigue text/bar, the alert banners, and the video status
+     ring. Retuned from the app's original colors so they pass WCAG AA
+     (4.5:1) as plain text on this theme's background - the dark-theme
+     versions further down are DIFFERENT hex values for the same reason,
+     not just a re-use of these. These must be kept in sync by hand with
+     STATE_COLORS_LIGHT/DARK in src/utils/theme.js, since the Chart.js
+     charts draw on a <canvas> and can't read CSS variables directly. */
+  --color-alert: #15803d;
+  --color-mild: #b45309;
+  --color-high: #b91c1c;
+
+  /* --- Spacing scale (4px steps) ------------------------------------------ */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* --- Corner rounding ----------------------------------------------------- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* --- Shadows --------------------------------------------------------------
+     Kept fairly faint in light mode - a strong shadow on a white page
+     looks muddy. The dark-theme override below boosts the opacity, since
+     a soft shadow barely shows up against a dark background otherwise. */
+  --shadow-sm: 0 1px 2px rgba(20, 15, 25, 0.06), 0 1px 3px rgba(20, 15, 25, 0.08);
+  --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
+
+  /* --- Typography -----------------------------------------------------------
+     A system font stack - each visitor's browser/OS already ships a clean
+     UI font (Segoe UI on Windows, San Francisco on Mac, Roboto on
+     Android/Chrome OS), so this loads instantly with no extra network
+     request, unlike a Google Font. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
-  font: 18px/145% var(--sans);
+  --text-xs: 0.75rem; /* 12px - small labels */
+  --text-sm: 0.8125rem; /* 13px - secondary readouts */
+  --text-base: 1rem; /* body text */
+  --text-md: 1.125rem; /* 18px */
+  --text-lg: 1.375rem; /* 22px */
+  --text-xl: 1.75rem; /* 28px - h2 */
+  --text-2xl: 2.25rem; /* 36px - h1 */
+
+  /* --- Motion -----------------------------------------------------------------
+     Three durations cover everything animated in this app - buttons/hovers
+     use "fast", most transitions (tabs, fatigue bar, video ring) use
+     "base", and slower/larger movements (alert banner slide, page fade)
+     use "slow". --ease-standard is a common, natural-feeling easing curve
+     (eases in fast, settles out slowly) used everywhere for consistency. */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 350ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  font: 18px/145% var(--font-sans);
   letter-spacing: 0.18px;
   color-scheme: light dark;
   color: var(--text);
@@ -30,23 +119,94 @@
   }
 }
 
+/* --- Dark theme: system preference (no explicit choice made yet) -------- */
+/* :not([data-theme="light"]) means "unless the user explicitly picked
+   light mode" - so someone whose OS is dark, but who chose light mode
+   in-app, correctly stays light. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+  :root:not([data-theme="light"]) {
+    --bg: #121218;
+    --surface: #1c1c24;
+    --border: #33323d;
+    --text: #a7a1af;
+    --muted: #8b8592;
+    --text-h: #f3f1f5;
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+    --color-primary: #c084fc;
+    /* A light purple background reads poorly with white text (checked:
+       ~2.6:1, fails AA) - dark text on top works much better here
+       (~7.2:1), the opposite pairing from the light theme above. */
+    --color-primary-contrast: #1a0b2e;
+    --color-primary-soft: rgba(192, 132, 252, 0.15);
+
+    --color-alert: #4ade80;
+    --color-mild: #fbbf24;
+    --color-high: #f87171;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+}
+
+/* --- Dark theme: explicit toggle choice (always wins) -------------------- */
+:root[data-theme="dark"] {
+  --bg: #121218;
+  --surface: #1c1c24;
+  --border: #33323d;
+  --text: #a7a1af;
+  --muted: #8b8592;
+  --text-h: #f3f1f5;
+
+  --color-primary: #c084fc;
+  --color-primary-contrast: #1a0b2e;
+  --color-primary-soft: rgba(192, 132, 252, 0.15);
+
+  --color-alert: #4ade80;
+  --color-mild: #fbbf24;
+  --color-high: #f87171;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Someone whose OS is dark but who explicitly chose light mode in-app -
+   without this, the prefers-color-scheme block above would still win
+   every property it sets, because a media query's specificity doesn't
+   automatically lose to a plain attribute selector. Writing the light
+   values out again here is what actually forces light mode to stick. */
+:root[data-theme="light"] {
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --border: #e2e0e6;
+  --text: #55505c;
+  --muted: #79737f;
+  --text-h: #1a1720;
+
+  --color-primary: #9333ea;
+  --color-primary-contrast: #ffffff;
+  --color-primary-soft: rgba(147, 51, 234, 0.1);
+
+  --color-alert: #15803d;
+  --color-mild: #b45309;
+  --color-high: #b91c1c;
+
+  --shadow-sm: 0 1px 2px rgba(20, 15, 25, 0.06), 0 1px 3px rgba(20, 15, 25, 0.08);
+  --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
+}
+
+/* --- Reduced motion --------------------------------------------------------
+   Some people get dizzy/uncomfortable from animation, and tell their OS
+   so via an accessibility setting - prefers-reduced-motion picks that up.
+   This one rule makes every animation/transition in the whole app resolve
+   almost instantly instead of turning each one off individually. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -68,27 +228,30 @@ body {
 
 h1,
 h2 {
-  font-family: var(--heading);
-  font-weight: 500;
+  font-family: var(--font-sans);
+  font-weight: 600;
   color: var(--text-h);
 }
 
+/* A 36px heading fits a monitoring dashboard - the original 56px "hero"
+   size was borrowed from a marketing landing-page template and felt out
+   of place here. */
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
+  font-size: var(--text-2xl);
+  letter-spacing: -0.5px;
+  margin: var(--space-6) 0;
   @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+    font-size: var(--text-xl);
+    margin: var(--space-4) 0;
   }
 }
 h2 {
-  font-size: 24px;
+  font-size: var(--text-xl);
   line-height: 118%;
   letter-spacing: -0.24px;
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   @media (max-width: 1024px) {
-    font-size: 20px;
+    font-size: var(--text-lg);
   }
 }
 p {
@@ -99,13 +262,13 @@ code,
 .counter {
   font-family: var(--mono);
   display: inline-flex;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-h);
 }
 
 code {
-  font-size: 15px;
+  font-size: var(--text-sm);
   line-height: 135%;
   padding: 4px 8px;
-  background: var(--code-bg);
+  background: var(--surface);
 }

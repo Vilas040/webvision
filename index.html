@@ -5,6 +5,23 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>webvision</title>
+    <!-- Sets the light/dark theme BEFORE the page's CSS paints anything.
+         If this ran later (e.g. inside a React component), the page would
+         flash the wrong theme for a split second every time it loads,
+         because the stylesheet is already applied before React even
+         starts. This only reads a saved choice from localStorage - it
+         never writes anything, that happens later in theme.js. -->
+    <script>
+      (function () {
+        var saved = localStorage.getItem("webvision.theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.theme = saved;
+        }
+        // If nothing is saved yet, we leave the attribute unset on purpose
+        // - index.css's prefers-color-scheme media query already handles
+        // "follow the system setting" for that case.
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
