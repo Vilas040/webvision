@@ -35,18 +35,36 @@ export default function StatsChips({
       ? "stat-chip-mild"
       : "stat-chip-alert";
 
+  // Only the NUMBER inside each chip gets .tabular-nums (the mono font +
+  // fixed digit widths) - the label text stays in the normal UI font, so
+  // just the part that's actually changing every frame holds still
+  // instead of nudging its neighbors as digits change width.
   return (
     <div className="stats-overlay">
       <span className={`stat-chip ${fatigueChipClass}`}>
-        {fatigueState} &middot; {scorePercent}
+        {fatigueState} &middot; <span className="tabular-nums">{scorePercent}</span>
       </span>
-      <span className="stat-chip">PERCLOS {perclos.toFixed(1)}%</span>
-      <span className="stat-chip">EAR {ear.toFixed(3)}</span>
-      <span className="stat-chip">MAR {mar.toFixed(3)}</span>
-      <span className="stat-chip">Pitch {pitch.toFixed(1)}&deg;</span>
-      <span className="stat-chip">Blinks {blinkCount}</span>
-      <span className="stat-chip">Yawns {yawnCount}</span>
-      <span className="stat-chip">Nods {nodCount}</span>
+      <span className="stat-chip">
+        PERCLOS <span className="tabular-nums">{perclos.toFixed(1)}</span>%
+      </span>
+      <span className="stat-chip">
+        EAR <span className="tabular-nums">{ear.toFixed(3)}</span>
+      </span>
+      <span className="stat-chip">
+        MAR <span className="tabular-nums">{mar.toFixed(3)}</span>
+      </span>
+      <span className="stat-chip">
+        Pitch <span className="tabular-nums">{pitch.toFixed(1)}</span>&deg;
+      </span>
+      <span className="stat-chip">
+        Blinks <span className="tabular-nums">{blinkCount}</span>
+      </span>
+      <span className="stat-chip">
+        Yawns <span className="tabular-nums">{yawnCount}</span>
+      </span>
+      <span className="stat-chip">
+        Nods <span className="tabular-nums">{nodCount}</span>
+      </span>
     </div>
   );
 }

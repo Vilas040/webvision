@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from "react";
+import { useDelayedUnmount } from "../../utils/useDelayedUnmount.js";
+import { AlertTriangleIcon, MoonIcon } from "../icons/Icons.jsx";
+
+// How long a Mild-fatigue toast stays up before dismissing itself, even
+// if the underlying fatigue state is still "Mild" - this is a purely
+// presentational "how long should the toast stay visible" choice, not
+// part of the cooldown/sound/vibration alert-triggering logic in
+// AppView's detectFrame, which keeps working completely unaware of this.
+const MILD_AUTO_DISMISS_MS = 6000;
+
+// The ONE place a fatigue alert ever shows anywhere on the page - a
+// toast overlaid at the top of the video. `alertBannerOpen` and
+// `lastAlertContent` are computed in AppView.jsx exactly as before (the
+// "is there currently an alert, and what was it last showing" logic is
+// untouched) - this component owns its OWN exit-animation timing
+// (reusing the same useDelayedUnmount hook AppView uses elsewhere) so it
+// can also animate out for the two NEW ways a toast can disappear here -
+// the Mild auto-dismiss timer, and a manual Dismiss click - not just the
+// original "fatigue state changed back to Alert" case.
+export default function AlertToast({ alertBannerOpen, lastAlertContent, currentBreakTip, onSnooze, snoozeSecondsLeft }) {
+  const [dismissed, setDismissed] = useState(false);
+  // Remembers the state+microsleep "signature" of the episode we've
+  // already reset `dismissed`/started a timer for, so re-renders during
+  // the SAME ongoing episode don't keep restarting the auto-dismiss
+  // clock - only a genuinely NEW episode does.
+  const seenEpisodeRef = useRef(null);
+
+  useEffect(() => {
+    if (!alertBannerOpen) {
+      // The alert closed (state returned to Alert) - clear the "seen"
+      // marker so the NEXT episode, even if it's the same state again,
+      // is treated as fresh rather than being skipped as "already
+      // handled".
+      seenEpisodeRef.current = null;
+      return undefined;
+    }
+
+    const episodeKey = `${lastAlertContent.state}|${lastAlertContent.microsleep}`;
+    if (seenEpisodeRef.current === episodeKey) return undefined;
+    seenEpisodeRef.current = episodeKey;
+    setDismissed(false);
+
+    if (lastAlertContent.state === "Mild fatigue") {
+      const timeoutId = setTimeout(() => setDismissed(true), MILD_AUTO_DISMISS_MS);
+      return () => clearTimeout(timeoutId);
+    }
+    return undefined;
+  }, [alertBannerOpen, lastAlertContent.state, lastAlertContent.microsleep]);
+
+  // The toast should actually be showing only while the alert is open
+  // AND it hasn't been dismissed (by the timer or the button below).
+  const reallyOpen = alertBannerOpen && !dismissed;
+  const shouldRender = useDelayedUnmount(reallyOpen, 350);
+  if (!shouldRender) return null;
+
+  const isHigh = lastAlertContent.state === "High fatigue";
+  const isMicrosleep = isHigh && lastAlertContent.microsleep;
+
+  const title = isMicrosleep
+    ? "Microsleep detected"
+    : isHigh
+    ? "High fatigue detected"
+    : "Mild fatigue detected";
+
+  return (
+    <div
+      className={
+        "alert-toast " +
+        (isHigh ? "alert-toast-high" : "alert-toast-mild") +
+        (isMicrosleep ? " alert-toast-microsleep" : "") +
+        " " +
+        (reallyOpen ? "alert-toast-enter" : "alert-toast-leaving")
+      }
+      role="alert"
+    >
+      <AlertTriangleIcon className="alert-toast-icon" />
+      <div className="alert-toast-body">
+        <p className="alert-toast-title">{title}</p>
+        <p className="alert-toast-tip">Take a break: {currentBreakTip}</p>
+      </div>
+      <div className="alert-toast-actions">
+        <button type="button" className="icon-btn alert-toast-btn" onClick={onSnooze} disabled={snoozeSecondsLeft > 0}>
+          <MoonIcon />
+          <span className="sr-only">{snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}</span>
+        </button>
+        <button type="button" className="alert-toast-dismiss" onClick={() => setDismissed(true)}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -28,7 +28,7 @@ export default function SummaryCards({
     <div className="cards-grid">
       {cards.map((card) => (
         <div className="card" key={card.label}>
-          <p className="card-value">{card.value}</p>
+          <p className="card-value tabular-nums">{card.value}</p>
           <p className="card-label">{card.label}</p>
         </div>
       ))}

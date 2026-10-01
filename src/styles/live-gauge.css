@@ -1,0 +1,153 @@
+/* The circular fatigue/calibration/loading ring - see
+   ../components/live/FatigueGauge.jsx for the markup and the comment on
+   how stroke-dasharray/dashoffset draws a partial circle. */
+
+.fatigue-gauge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  flex-shrink: 0;
+  /* A static glow, color set per state below - never animated on its
+     own; only the ring's stroke/offset transition when the value or
+     state actually changes (see .fatigue-gauge-fill below). */
+  transition: box-shadow var(--duration-base) var(--ease-standard);
+}
+
+.fatigue-gauge-lg {
+  width: 180px;
+  height: 180px;
+}
+.fatigue-gauge-md {
+  width: 96px;
+  height: 96px;
+}
+
+.fatigue-gauge-svg {
+  width: 100%;
+  height: 100%;
+  /* SVG circles start their path at the 3 o'clock position by default -
+     rotating the whole SVG -90deg moves that start point to 12 o'clock,
+     so the progress arc fills clockwise from the top like a clock face. */
+  transform: rotate(-90deg);
+}
+
+.fatigue-gauge-track {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 8;
+}
+
+.fatigue-gauge-fill {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-dashoffset: var(--dash-offset);
+  transition: stroke-dashoffset var(--duration-slow) var(--ease-standard),
+    stroke var(--duration-base) var(--ease-standard);
+}
+
+/* --- Ring color per state --------------------------------------------- */
+/* Reuses the SAME .fatigue-state-alert/mild/high classes used for the
+   video status ring and the old fatigue bar, so the whole page always
+   agrees on what color each state is. .gauge-neutral is for the
+   calibration/loading rings, which aren't showing a fatigue state at
+   all. */
+.fatigue-gauge.fatigue-state-alert .fatigue-gauge-fill {
+  stroke: var(--color-alert);
+}
+.fatigue-gauge.fatigue-state-mild .fatigue-gauge-fill {
+  stroke: var(--color-mild);
+}
+.fatigue-gauge.fatigue-state-high .fatigue-gauge-fill {
+  stroke: var(--color-high);
+}
+.fatigue-gauge.gauge-neutral .fatigue-gauge-fill {
+  stroke: var(--color-primary);
+}
+
+.fatigue-gauge.fatigue-state-alert {
+  box-shadow: 0 0 30px -10px var(--color-alert);
+}
+.fatigue-gauge.fatigue-state-mild {
+  box-shadow: 0 0 30px -10px var(--color-mild);
+}
+.fatigue-gauge.fatigue-state-high {
+  box-shadow: 0 0 36px -8px var(--color-high);
+}
+.fatigue-gauge.gauge-neutral {
+  box-shadow: 0 0 24px -10px var(--color-primary);
+}
+
+/* --- Center label/value -------------------------------------------------- */
+.fatigue-gauge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  padding: var(--space-2);
+}
+
+.fatigue-gauge-value {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  color: var(--text-h);
+  line-height: 1;
+}
+.fatigue-gauge-md .fatigue-gauge-value {
+  font-size: var(--text-lg);
+}
+
+.fatigue-gauge-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* --- Indeterminate (loading) spinner -------------------------------------- */
+/* Instead of a value-driven arc, a fixed quarter-circle segment just
+   spins - transform only, one loop, cheap. */
+.fatigue-gauge-indeterminate .fatigue-gauge-svg {
+  animation: fatigue-gauge-spin 1.1s linear infinite;
+}
+@keyframes fatigue-gauge-spin {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    /* -90deg + 360deg = one full turn, landing back on the same visual
+       starting angle so the loop never visibly jumps. */
+    transform: rotate(270deg);
+  }
+}
+
+@media (max-width: 430px) {
+  .fatigue-gauge-lg {
+    width: 150px;
+    height: 150px;
+  }
+  .fatigue-gauge-lg .fatigue-gauge-value {
+    font-size: var(--text-xl);
+  }
+}
+
+/* Shrinks further on short viewports too (see the matching comment in
+   live-layout.css) - this is what actually keeps the gauge from pushing
+   past the fold on common ~640-700px-tall phones. max-height alone (not
+   combined with max-width) so it also applies on a short desktop/tablet
+   window, not just narrow phones. */
+@media (max-height: 700px) {
+  .fatigue-gauge-lg {
+    width: 120px;
+    height: 120px;
+  }
+  .fatigue-gauge-lg .fatigue-gauge-value {
+    font-size: var(--text-lg);
+  }
+}

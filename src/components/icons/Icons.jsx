@@ -140,3 +140,83 @@ export function RefreshIcon({ className }) {
     </svg>
   );
 }
+
+export function LockIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+    </svg>
+  );
+}
+
+// --- Icons added for the Live-view redesign ------------------------------
+
+export function EyeIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function MouthIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4 10c3 5 13 5 16 0" />
+      <path d="M8 14.5c1.6 1.3 6.4 1.3 8 0" />
+    </svg>
+  );
+}
+
+export function HeadIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M7 11.5C7 7 9.5 4 12.5 4S18 7 18 11.5c0 1-.2 1.8-.6 2.6l.9 3.4a1 1 0 0 1-1 1.3h-2.1v1.2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1.7c-2.3-1-4.2-3.3-4.2-6.8Z" />
+      <path d="M9.5 11h.01M14.5 11h.01" />
+    </svg>
+  );
+}
+
+export function AlertTriangleIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M12 4 2.5 20h19Z" />
+      <path d="M12 10.3v4.2" />
+      <path d="M12 17.3h.01" />
+    </svg>
+  );
+}
+
+export function StopIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+    </svg>
+  );
+}
+
+export function PlayIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M7 5.5v13l11-6.5Z" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M5.5 8.5 12 15l6.5-6.5" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4.5 12.5 9.5 17.5 19.5 6.5" />
+    </svg>
+  );
+}

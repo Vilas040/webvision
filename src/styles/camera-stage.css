@@ -1,13 +1,43 @@
 /* Everything specific to the video/camera area: the idle/requesting/
-   loading/denied/error placeholder states, the stats-chip overlay, and
-   the calibration prompt. Reuses .video-wrapper/.video-el/.canvas-overlay/
-   .video-skeleton/.fatigue-bar-*/.alert-banner*/.btn-spinner from App.css
+   loading/denied/error placeholder states, the idle face-mesh
+   illustration, and the calibration prompt. Reuses .video-wrapper/
+   .video-el/.canvas-overlay/.video-skeleton/.btn-spinner from App.css
    (already loaded by AppView.jsx) rather than redefining them here. */
 
 .camera-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+/* A non-clipping wrapper around .video-wrapper. .video-wrapper itself has
+   overflow:hidden (so the video/canvas get its rounded corners) - that
+   would clip the High-alert pulse glow in live-alert.css, which needs to
+   extend a few pixels past the video's own edges. This wrapper exists
+   purely so that glow has somewhere to live without being cut off. */
+.video-frame {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+
+/* A small pill shown over the video when live but no face is currently
+   detected - the one piece of the old always-visible stats-chip strip
+   still worth surfacing on the video itself (the rest moved into the
+   sidebar's metric cards), since "is my face even being read right now"
+   is relevant to where you're looking, not the sidebar. */
+.face-not-detected-badge {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  background: var(--color-high);
+  color: #fff;
+  white-space: nowrap;
 }
 
 /* Covers the video area for every state that isn't "live" (idle,
@@ -28,13 +58,39 @@
   color: var(--text-h);
 }
 
-/* The large camera glyph shown above "Turn on camera" in the idle state -
-   a bigger, dimmer copy of the same icon used inside the button itself,
-   so the idle screen doesn't feel empty. */
-.camera-idle-icon {
-  width: 56px;
-  height: 56px;
-  color: var(--muted);
+/* --- Idle face-mesh illustration ----------------------------------------- */
+/* Shown above "Turn on camera" in the idle state, replacing the old plain
+   camera glyph - see FaceMeshIdle.jsx for the markup/why it's a separate,
+   lighter component from the landing page's version. */
+.face-mesh-idle {
+  width: 120px;
+  height: 120px;
+  /* A single one-time fade-in on mount, not a loop - matches this view's
+     "keep it lightweight" budget. */
+  animation: face-mesh-idle-in 0.6s var(--ease-standard) both;
+}
+@keyframes face-mesh-idle-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.face-mesh-idle-svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* The blinking eye-pair - a plain CSS loop (scaleY, same technique as the
+   landing hero's face mesh), long-paused between blinks so it reads as
+   calm rather than jittery. transform-box/transform-origin keep the
+   squash centered on each eye instead of the whole SVG viewport. */
+.face-mesh-idle-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face-mesh-idle-blink 4.5s ease-in-out infinite;
+}
+@keyframes face-mesh-idle-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.1); }
 }
 
 .camera-turn-on-btn {
@@ -119,77 +175,6 @@
   margin: var(--space-3) 0;
 }
 
-/* --- Stats overlay / chips ------------------------------------------------ */
-/* One set of markup (see StatsChips.jsx), repositioned entirely with CSS
-   between a desktop overlay and a phone strip - see the two media queries
-   below. */
-.stats-overlay {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  justify-content: center;
-}
-
-.stat-chip {
-  padding: 4px var(--space-3);
-  border-radius: var(--radius-full);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-  background: var(--surface);
-  color: var(--text-h);
-  border: 1px solid var(--border);
-}
-
-.stat-chip-warning,
-.stat-chip-alert,
-.stat-chip-mild,
-.stat-chip-high {
-  color: #fff;
-  border-color: transparent;
-}
-.stat-chip-warning {
-  background: var(--color-high);
-}
-.stat-chip-alert {
-  background: var(--color-alert);
-}
-.stat-chip-mild {
-  background: var(--color-mild);
-}
-.stat-chip-high {
-  background: var(--color-high);
-}
-
-/* Desktop: overlaid along the bottom edge of the video - low enough that
-   it doesn't cover a centered face - semi-transparent so the video stays
-   visible behind it. */
-@media (min-width: 601px) {
-  .stats-overlay {
-    position: absolute;
-    left: var(--space-3);
-    right: var(--space-3);
-    bottom: var(--space-3);
-    padding: var(--space-2);
-    border-radius: var(--radius-md);
-    background: rgba(10, 8, 14, 0.45);
-    backdrop-filter: blur(6px);
-  }
-  .stat-chip {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: #fff;
-  }
-}
-
-/* Phone: a real strip in the normal page flow, directly under the video -
-   not an overlay - per the mobile-specific requirement. */
-@media (max-width: 600px) {
-  .stats-overlay {
-    position: static;
-    margin-top: var(--space-2);
-  }
-}
-
 /* --- Calibration prompt ---------------------------------------------------- */
 .calibration-prompt {
   max-width: 480px;
@@ -212,4 +197,11 @@
   margin: 0 0 var(--space-3);
   font-size: var(--text-sm);
   color: var(--muted);
+}
+
+/* Wraps the countdown-ring FatigueGauge shown in place of the "Start
+   Calibration" button while calibration is actively running. */
+.calibration-countdown {
+  display: flex;
+  justify-content: center;
 }

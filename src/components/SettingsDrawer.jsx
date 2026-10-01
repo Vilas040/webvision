@@ -40,7 +40,7 @@ export default function SettingsDrawer({
     <div className="settings-drawer-wrapper">
       <button
         type="button"
-        className="settings-gear-btn"
+        className="icon-btn settings-gear-btn"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label={isOpen ? "Close settings" : "Open settings"}
         aria-expanded={isOpen}

@@ -1,0 +1,79 @@
+/* The Privacy section's animated counter, and the final call-to-action
+   section. See ../components/landing/PrivacyCounter.jsx. */
+
+.privacy-counter {
+  margin-top: var(--space-6);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  /* A static glow (never animated) - cyan, to tie into the face-mesh's
+     scan-line color and round out the purple-blue-cyan palette. */
+  box-shadow: var(--shadow-sm), 0 0 30px -10px rgba(34, 211, 238, 0.4);
+}
+
+.privacy-counter-lock {
+  width: 32px;
+  height: 32px;
+  color: var(--color-primary);
+}
+
+.privacy-counter-value {
+  font-size: var(--text-3xl);
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.privacy-counter-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* A small pulsing dot suggesting "this is a live reading", not animated
+   continuously as box-shadow/blur - just opacity + a scale wobble. */
+.privacy-counter-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-alert);
+  animation: privacy-live-pulse 1.8s ease-in-out infinite;
+}
+@keyframes privacy-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+
+/* --- Final call to action --------------------------------------------------- */
+.final-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.final-cta-button {
+  margin-top: var(--space-1);
+}
+
+@media (max-width: 430px) {
+  .privacy-counter {
+    padding: var(--space-4);
+  }
+  .privacy-counter-value {
+    font-size: var(--text-2xl);
+  }
+}

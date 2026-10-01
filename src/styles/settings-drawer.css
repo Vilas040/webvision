@@ -1,36 +1,12 @@
-/* The gear-button settings popover. Reuses .settings-item/.volume-slider/
-   .notice-text/.btn from App.css for the individual controls - this file
-   only has the gear button and the popover shell around them. */
+/* The gear-button settings popover. The gear button itself now just uses
+   the shared .icon-btn class (see live-layout.css) like its neighbors in
+   the Live view's control bar - .settings-gear-btn only exists as a hook
+   for .settings-drawer-wrapper to find it, no styling of its own left to
+   duplicate. Reuses .settings-item/.volume-slider/.notice-text/.btn from
+   App.css for the individual controls inside the popover. */
 
 .settings-drawer-wrapper {
   position: relative;
-}
-
-.settings-gear-btn {
-  min-height: 44px;
-  min-width: 44px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-h);
-  cursor: pointer;
-  font-size: var(--text-lg);
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
-}
-.settings-gear-btn:hover {
-  border-color: var(--color-primary);
-}
-.settings-gear-btn:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-.settings-gear-btn:active {
-  transform: scale(0.92);
 }
 
 /* An invisible full-viewport button behind the popover, so clicking

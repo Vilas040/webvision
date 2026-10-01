@@ -1,0 +1,242 @@
+/* The marquee, the bento-grid features section, and the "how it works"
+   3-step explainer with its scroll-drawn connecting line. See
+   ../components/landing/Marquee.jsx, FeatureGrid.jsx, SpotlightCard.jsx. */
+
+/* --- Marquee -------------------------------------------------------------- */
+.marquee {
+  border-block: 1px solid var(--border);
+  overflow: hidden;
+  padding-block: var(--space-4);
+  background: var(--surface);
+}
+
+/* Holds TWO copies of the same content side by side (see Marquee.jsx) -
+   width: max-content stops it shrinking to fit the viewport, which is
+   what lets it overflow sideways (clipped by .marquee's overflow:
+   hidden) instead of wrapping. */
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 26s linear infinite;
+}
+
+/* Animates exactly HALF the track's total width (one full copy of the
+   content) to the left - the instant that finishes, the second
+   (identical) copy is sitting exactly where the first one started, so
+   the loop point is invisible. transform only. */
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.marquee-lap {
+  display: flex;
+  gap: var(--space-8);
+  padding-inline: var(--space-4);
+}
+
+.marquee-item {
+  font-family: var(--font-heading);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* --- Bento-grid features --------------------------------------------------- */
+/* 4 columns, one "large" cell spanning 2x2 and four "small" cells
+   spanning 2x1 - grid-auto-flow: dense lets the small cells backfill
+   around the large one automatically instead of needing explicit
+   row/column numbers for each card. */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 190px;
+  grid-auto-flow: dense;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  text-align: left;
+}
+
+.bento-cell-large {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+.bento-cell-small {
+  grid-column: span 2;
+  grid-row: span 1;
+}
+
+.feature-card {
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.feature-card-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--color-primary);
+  margin-bottom: var(--space-2);
+}
+
+.feature-card-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-md);
+  color: var(--text-h);
+}
+
+.bento-cell-large .feature-card-title {
+  font-size: var(--text-lg);
+}
+
+.feature-card-body {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  max-width: none;
+}
+
+/* --- Spotlight hover effect (see SpotlightCard.jsx) ------------------------ */
+.spotlight-card {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+.spotlight-card-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  /* --x/--y are written directly by SpotlightCard.jsx's pointermove
+     handler - the gradient's POSITION moves via those custom properties,
+     the opacity fade itself is a plain CSS transition. */
+  background: radial-gradient(
+    circle 220px at var(--x, 50%) var(--y, 50%),
+    rgba(255, 255, 255, 0.14),
+    transparent 70%
+  );
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+/* Only even shows up on a device with real hover support - on a phone/
+   tablet, this glow layer simply never becomes visible, on top of
+   SpotlightCard.jsx already skipping its pointermove listener there. */
+@media (hover: hover) and (pointer: fine) {
+  .spotlight-card:hover .spotlight-card-glow {
+    opacity: 1;
+  }
+}
+
+.spotlight-card-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-5);
+  box-sizing: border-box;
+}
+
+/* --- How it works: steps + the scroll-drawn connecting line ---------------- */
+.how-it-works-row {
+  position: relative;
+  margin-top: var(--space-6);
+}
+
+/* Sits behind the step cards (z-index: 0, cards are z-index: 1 by being
+   later/normal-flow siblings with their own stacking via .card's
+   background) - roughly aligned with the step-number badges. scaleX
+   animates 0 -> 1 from LandingPage.jsx's whileInView, transform only. */
+.how-it-works-line {
+  position: absolute;
+  top: 34px;
+  left: 40px;
+  right: 40px;
+  height: 2px;
+  background: var(--gradient-accent);
+  z-index: 0;
+}
+
+.landing-steps {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  text-align: left;
+}
+
+.landing-step {
+  position: relative;
+  padding: var(--space-5);
+}
+
+.landing-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  /* --gradient-button, not the more vivid --gradient-accent - this has a
+     real digit in white text on top of it, which needs the AA-safe
+     (darker) gradient pair, not the decorative one (see the contrast
+     note on --gradient-accent/--gradient-button in index.css). */
+  background: var(--gradient-button);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-3);
+}
+
+.landing-step h3 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-heading);
+  font-size: var(--text-md);
+  color: var(--text-h);
+}
+
+.landing-step p {
+  margin: 0;
+  font-size: var(--text-sm);
+  max-width: none;
+}
+
+/* --- Responsive ------------------------------------------------------------ */
+@media (max-width: 900px) {
+  .bento-grid {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: 210px;
+  }
+  .bento-cell-large {
+    grid-column: span 2;
+    grid-row: span 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .bento-grid {
+    grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+  }
+  .bento-cell-large,
+  .bento-cell-small {
+    grid-column: span 1;
+    grid-row: auto;
+  }
+  .feature-card,
+  .spotlight-card-content {
+    height: auto;
+  }
+  .how-it-works-line {
+    display: none;
+  }
+}

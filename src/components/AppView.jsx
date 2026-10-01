@@ -51,12 +51,10 @@ import {
   requestWakeLock,
 } from "../utils/device.js";
 import { getStoredTheme, DEFAULT_THEME, applyTheme } from "../utils/theme.js";
-import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
 import Logo from "./Logo.jsx";
 import { CameraIcon, ClockIcon } from "./icons/Icons.jsx";
 import CameraStage from "./CameraStage.jsx";
 import AnalyticsPanel from "./AnalyticsPanel.jsx";
-import SettingsDrawer from "./SettingsDrawer.jsx";
 import HistoryTab from "./HistoryTab.jsx";
 import PerformancePanel from "./PerformancePanel.jsx";
 import "../styles/dashboard.css";
@@ -173,6 +171,7 @@ export default function AppView({ onExit }) {
 
   const [ear, setEar] = useState(0);
   const [blinkCount, setBlinkCount] = useState(0);
+  const [blinksPerMinute, setBlinksPerMinute] = useState(0);
   const [mar, setMar] = useState(0);
   const [yawnCount, setYawnCount] = useState(0);
   const [pitch, setPitch] = useState(0);
@@ -844,6 +843,7 @@ export default function AppView({ onExit }) {
             fatigueScoreRef.current = 0;
 
             setBlinkCount(0);
+            setBlinksPerMinute(0);
             setNodCount(0);
 
             calibrationStatusRef.current = "done";
@@ -899,6 +899,7 @@ export default function AppView({ onExit }) {
           }
         }
         setBlinkCount(blinkDetectorRef.current.getBlinkCount());
+        setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
 
         // --- Fatigue score: PERCLOS + recent yawns + recent nods, smoothed ---
         const currentPerclos = perclosTrackerRef.current.getPerclos();
@@ -1071,15 +1072,23 @@ export default function AppView({ onExit }) {
   // session if one had actually started, and returns to idle - including
   // resetting calibration, so turning the camera back on always asks to
   // recalibrate instead of silently reusing stale thresholds.
+  // Stops and saves the in-progress session without touching the camera -
+  // its own function so the Live view's control bar can offer "Stop
+  // session" as a separate action from "Turn off camera" (same save
+  // behavior either way; handleTurnOffCamera below still calls this too,
+  // so turning the camera off always safely closes out a session first).
+  function handleStopSession() {
+    if (!sessionActiveRef.current) return;
+    const nowMs = Date.now();
+    sessionRecorderRef.current.stop(nowMs);
+    const finalSnapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+    persistSessionIfWorthKeeping(finalSnapshot, nowMs);
+    setSessionActive(false);
+    setSessionEndTime(nowMs);
+  }
+
   function handleTurnOffCamera() {
-    if (sessionActiveRef.current) {
-      const nowMs = Date.now();
-      sessionRecorderRef.current.stop(nowMs);
-      const finalSnapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
-      persistSessionIfWorthKeeping(finalSnapshot, nowMs);
-      setSessionActive(false);
-      setSessionEndTime(nowMs);
-    }
+    handleStopSession();
 
     setCameraAttempt(0);
     setCameraState("idle");
@@ -1103,6 +1112,7 @@ export default function AppView({ onExit }) {
     setMar(0);
     setPitch(0);
     setBlinkCount(0);
+    setBlinksPerMinute(0);
     setYawnCount(0);
     setNodCount(0);
     setFaceDetected(false);
@@ -1202,15 +1212,13 @@ export default function AppView({ onExit }) {
   const sessionElapsedSeconds =
     sessionStartTime === null ? 0 : ((sessionEndTime ?? liveNowMs) - sessionStartTime) / 1000;
 
-  // --- Alert banner enter/leave animation bookkeeping ---
-  // Whether the banner SHOULD be showing right now, purely based on the
-  // current fatigue state.
+  // --- Alert toast bookkeeping ---
+  // Whether the toast SHOULD be showing right now, purely based on the
+  // current fatigue state. AlertToast.jsx owns its own enter/leave
+  // delayed-unmount timing locally (it also needs to auto-dismiss Mild
+  // alerts early, which this component has no reason to know about).
   const alertBannerOpen = fatigueState !== "Alert";
-  // Whether it should still be RENDERED right now - stays true a little
-  // longer than alertBannerOpen so the CSS "leaving" animation has time to
-  // play (see useDelayedUnmount).
-  const shouldRenderAlertBanner = useDelayedUnmount(alertBannerOpen, 350);
-  // Remembers which state (and whether it was a microsleep) the banner was
+  // Remembers which state (and whether it was a microsleep) the toast was
   // last actually showing. Needed because by the time the banner is
   // animating OUT, fatigueState has usually already flipped back to
   // "Alert" - without this, the text/color would jump to the wrong thing
@@ -1230,6 +1238,25 @@ export default function AppView({ onExit }) {
     setLastAlertContent({ state: fatigueState, microsleep: microsleepActive });
   }
 
+  // Bundled into one object instead of ~13 individual props - SettingsDrawer
+  // now opens from the Live view's control bar (see ControlBar.jsx), not
+  // the header, so this has to pass through CameraStage on its way there.
+  const settingsProps = {
+    soundEnabled,
+    onToggleSound: handleToggleSound,
+    notificationsEnabled,
+    onToggleNotifications: handleToggleNotifications,
+    notificationPermission,
+    onEnableNotifications: handleEnableNotifications,
+    alertVolume,
+    onVolumeChange: handleVolumeChange,
+    onTestSound: handleTestSound,
+    theme,
+    onToggleTheme: handleToggleTheme,
+    showPerformancePanel,
+    onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
+  };
+
   return (
     <div className="app">
       <header className="app-header">
@@ -1241,21 +1268,6 @@ export default function AppView({ onExit }) {
         <button type="button" className="app-logo" onClick={onExit} aria-label="Back to landing page">
           <Logo size="nav" animated={false} />
         </button>
-        <SettingsDrawer
-          soundEnabled={soundEnabled}
-          onToggleSound={handleToggleSound}
-          notificationsEnabled={notificationsEnabled}
-          onToggleNotifications={handleToggleNotifications}
-          notificationPermission={notificationPermission}
-          onEnableNotifications={handleEnableNotifications}
-          alertVolume={alertVolume}
-          onVolumeChange={handleVolumeChange}
-          onTestSound={handleTestSound}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          showPerformancePanel={showPerformancePanel}
-          onToggleShowPerformancePanel={handleToggleShowPerformancePanel}
-        />
       </header>
 
       <div className="tabs">
@@ -1305,11 +1317,11 @@ export default function AppView({ onExit }) {
           fatigueStateClass={fatigueStateClass}
           scorePercent={scorePercent}
           perclos={perclos}
-          microsleepActive={microsleepActive}
           ear={ear}
           mar={mar}
           pitch={pitch}
           blinkCount={blinkCount}
+          blinksPerMinute={blinksPerMinute}
           yawnCount={yawnCount}
           nodCount={nodCount}
           calibrationStatus={calibrationStatus}
@@ -1317,12 +1329,14 @@ export default function AppView({ onExit }) {
           onStartCalibration={handleStartCalibration}
           onRestartSession={handleRestartSession}
           sessionDiscardedNotice={sessionDiscardedNotice}
-          shouldRenderAlertBanner={shouldRenderAlertBanner}
           alertBannerOpen={alertBannerOpen}
           lastAlertContent={lastAlertContent}
           currentBreakTip={currentBreakTip}
           onSnooze={handleSnooze}
           snoozeSecondsLeft={snoozeSecondsLeft}
+          sessionActive={sessionActive}
+          onStopSession={handleStopSession}
+          settingsProps={settingsProps}
         />
 
         {/* Performance debug panel - hidden unless the checkbox in

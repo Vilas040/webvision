@@ -1,0 +1,267 @@
+/* The hero: headline, tagline, slide-to-start, the aurora background, and
+   the face-mesh visual. See ../components/landing/FaceMeshHero.jsx and
+   AuroraBackground.jsx for the markup these rules style. */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding-block: var(--space-8);
+}
+
+.hero-inner {
+  position: relative;
+  /* Sits above .aurora-background (z-index: 0, see below), so the text/
+     controls/face-mesh are never hidden behind it. */
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 68vh;
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  text-align: left;
+}
+
+/* display: flex + flex-wrap + gap gives the spacing BETWEEN words - see
+   the comment in LandingPage.jsx's AnimatedHeadline on why this is a
+   flex gap rather than literal space characters. flex-wrap lets it break
+   onto a new line naturally between words, same as normal text. */
+.hero-headline {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.28em;
+}
+
+@media (max-width: 900px) {
+  .hero-headline {
+    justify-content: center;
+  }
+}
+
+/* Each word gets its OWN copy of the gradient text fill - see the
+   comment on AnimatedHeadline in LandingPage.jsx for why (background-
+   clip: text needs the gradient on the same element that actually holds
+   the text glyphs, which is each word's own <span> once the headline is
+   split up for the word-by-word reveal animation). */
+.hero-headline-word {
+  display: inline-block;
+  background: var(--gradient-accent);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.hero-copy .landing-tagline,
+.hero-copy .landing-privacy-note {
+  margin: 0;
+}
+
+/* --- Face-mesh hero visual -------------------------------------------- */
+.face-mesh-hero {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.face-mesh-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+/* The blinking eyes - a loop, mostly open with a quick close partway
+   through. transform-box/transform-origin make scaleY pivot around the
+   eyes' own center instead of the whole SVG's corner. */
+.face-mesh-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face-mesh-blink 4.5s ease-in-out infinite;
+}
+@keyframes face-mesh-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.05);
+  }
+  97% {
+    transform: scaleY(1);
+  }
+}
+
+/* The scanning line - same "full-height gradient band + percentage
+   translateY" sweep technique as the calibration scan line in
+   camera-stage.css (see that file's comment for the full explanation of
+   why percentages work here). Lives inside a <foreignObject> so it can
+   be a plain HTML div with normal CSS. */
+.face-mesh-scan-line {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 46%,
+    rgba(56, 189, 248, 0.85) 50%,
+    transparent 54%,
+    transparent 100%
+  );
+  animation: face-mesh-scan 3.4s ease-in-out infinite;
+}
+@keyframes face-mesh-scan {
+  0% {
+    transform: translateY(-48%);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(48%);
+    opacity: 0;
+  }
+}
+
+/* --- Aurora background -------------------------------------------------- */
+.aurora-background {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Each blob's blur is a fixed, never-animated filter value - only
+   `transform: translate()` moves them (see the keyframes below), which
+   is what keeps this cheap: the browser can treat each blob as one
+   already-blurred layer it just repositions, instead of re-blurring
+   every frame. will-change hints the browser to set that layer up in
+   advance. */
+.aurora-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.4;
+  will-change: transform;
+}
+.aurora-blob-1 {
+  width: 480px;
+  height: 480px;
+  background: #7c3aed;
+  top: -140px;
+  left: -120px;
+  animation: aurora-drift-1 22s ease-in-out infinite alternate;
+}
+.aurora-blob-2 {
+  width: 420px;
+  height: 420px;
+  background: #2563eb;
+  top: 20px;
+  right: -160px;
+  animation: aurora-drift-2 26s ease-in-out infinite alternate;
+}
+.aurora-blob-3 {
+  width: 360px;
+  height: 360px;
+  background: #06b6d4;
+  bottom: -180px;
+  left: 30%;
+  animation: aurora-drift-3 20s ease-in-out infinite alternate;
+}
+@keyframes aurora-drift-1 {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(40px, 30px);
+  }
+}
+@keyframes aurora-drift-2 {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-30px, 40px);
+  }
+}
+@keyframes aurora-drift-3 {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(25px, -35px);
+  }
+}
+
+/* A faint static grid - no animation at all, just texture. Faded out
+   toward the edges with a mask so it doesn't end in a hard rectangle. */
+.aurora-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 100%);
+}
+
+/* The noise layer (see NoiseOverlay in AuroraBackground.jsx) - a static
+   SVG filter, very low opacity, blended in to break up flat color areas
+   without ever animating. */
+.aurora-noise {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+}
+
+/* --- Responsive ------------------------------------------------------------ */
+@media (max-width: 900px) {
+  .hero-inner {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    text-align: center;
+  }
+  .hero-copy {
+    align-items: center;
+    text-align: center;
+  }
+  .hero-copy .landing-tagline,
+  .hero-copy .landing-privacy-note {
+    margin-inline: auto;
+  }
+  .face-mesh-hero {
+    max-width: 260px;
+  }
+}
+
+@media (max-width: 430px) {
+  .hero {
+    padding-block: var(--space-6);
+  }
+  .face-mesh-hero {
+    max-width: 220px;
+  }
+  /* The aurora blobs are sized for a desktop-scale canvas - shrink them
+     on a phone so they don't blow out almost the entire screen. */
+  .aurora-blob-1,
+  .aurora-blob-2 {
+    width: 280px;
+    height: 280px;
+  }
+  .aurora-blob-3 {
+    width: 220px;
+    height: 220px;
+  }
+}

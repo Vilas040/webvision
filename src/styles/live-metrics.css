@@ -1,0 +1,106 @@
+/* The 3 metric cards (Eyes/Mouth/Head) and the shared Details toggle -
+   see ../components/live/MetricGroup.jsx. */
+
+.metrics-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.metric-group {
+  padding: var(--space-4);
+  text-align: left;
+}
+
+.metric-group-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.metric-group-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.metric-group-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-family: var(--font-heading);
+  color: var(--text-h);
+}
+
+.metric-group-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--text-sm);
+}
+
+.metric-row-label {
+  color: var(--muted);
+}
+.metric-row-value {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+/* Secondary (Details) rows stay in the DOM either way - a class toggles
+   their visibility with a short transition, instead of mounting/
+   unmounting them, which is both simpler and what lets this animate
+   smoothly in the first place. */
+.metric-row-secondary {
+  overflow: hidden;
+  max-height: 24px;
+  opacity: 1;
+  transition: max-height var(--duration-base) var(--ease-standard),
+    opacity var(--duration-base) var(--ease-standard);
+}
+.metric-row-hidden {
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* --- The shared "Details" toggle ------------------------------------------ */
+.details-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  margin: 0 auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+}
+.details-toggle:hover {
+  color: var(--text-h);
+}
+.details-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.details-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+/* The chevron flips upside-down when Details is open - transform only. */
+.details-toggle-open svg {
+  transform: rotate(180deg);
+}

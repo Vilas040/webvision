@@ -27,17 +27,32 @@
   }
 }
 
+/* z-index matters here, and it's not just decoration - see the bug note
+   below. The ENTERING page must always paint on top of the LEAVING one,
+   in both directions. */
 .page-enter {
   animation: page-in 500ms var(--ease-standard) both;
+  position: relative;
+  z-index: 2;
 }
 
 /* The page that's on its way OUT is taken out of normal document flow
    (position: fixed, covering the whole viewport) so it visually overlays
    on top while it fades, instead of the entering page being pushed down
-   underneath it for the ~500ms both pages are briefly mounted together. */
+   underneath it for the ~500ms both pages are briefly mounted together.
+   z-index: 1 (lower than .page-enter's 2) is the actual bug fix: App.jsx
+   always renders the landing wrapper before the app wrapper in the JSX,
+   so without an explicit z-index, paint order follows that DOM order -
+   meaning the app view would always render on top, even when it's the
+   one fading OUT (e.g. clicking the logo to go back to the landing
+   page) - which is exactly what caused the "Turn off camera"/calibration
+   UI to visibly ghost over the landing page's content for the ~500ms
+   transition. Forcing the entering page's z-index higher fixes that
+   regardless of which direction the DOM happens to list first. */
 .page-leave {
   animation: page-out 500ms var(--ease-standard) both;
   position: fixed;
   inset: 0;
   overflow: auto;
+  z-index: 1;
 }

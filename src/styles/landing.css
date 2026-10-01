@@ -1,22 +1,51 @@
-/* The marketing-free landing page: top bar, hero, how-it-works, privacy.
-   Uses the same design tokens as the rest of the app (src/index.css) plus
-   the shared .btn/.card classes - this file only adds what's unique to
-   this page. */
+/* The landing page's "shell": the shared max-width container utility,
+   the top bar, generic section spacing, and the footer. Everything
+   specific to one section (the hero, the marquee/bento/how-it-works
+   group, the privacy/CTA group) lives in its own file - see
+   landing-hero.css, landing-features.css, landing-privacy-cta.css. */
 
 .landing {
   display: flex;
   flex-direction: column;
   min-height: 100svh;
   background: var(--bg);
+  /* The page itself is full-bleed (no max-width here) - individual
+     sections below opt INTO a max width via .landing-container, instead
+     of the whole page being boxed in like the old design. */
+  overflow-x: clip;
+}
+
+/* The one shared "don't get too wide on a huge monitor" wrapper - every
+   section's actual content sits inside one of these, while the section
+   ELEMENT itself (its background, in particular) stays full width. */
+.landing-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-inline: var(--space-5);
+  width: 100%;
+  box-sizing: border-box;
 }
 
 /* --- Top bar ------------------------------------------------------------ */
+/* Sticky + a translucent blurred background, so it stays legible over
+   whatever scrolls underneath it (the aurora background, the marquee) -
+   this is the one other place besides the stat chips that uses
+   backdrop-filter, intentionally kept rare per the "used sparingly"
+   guidance from the last redesign pass. */
 .landing-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.landing-topbar-inner {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--border);
+  padding-block: var(--space-4);
 }
 
 .landing-nav {
@@ -41,89 +70,46 @@
   color: var(--text-h);
 }
 
-/* --- Hero ----------------------------------------------------------------- */
-.landing-hero {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-8) var(--space-5);
-  overflow: hidden;
-  /* A soft, STATIC purple-blue glow behind the hero content - a plain
-     radial-gradient background, not an animated blur (see the motion
-     rules note in HeroArtwork.jsx / the app-wide "don't animate blur
-     continuously" rule). */
-  background: radial-gradient(
-    ellipse 900px 600px at 50% 40%,
-    color-mix(in srgb, #7c3aed 22%, transparent),
-    transparent 70%
-  );
+/* --- Generic section spacing --------------------------------------------- */
+.landing-section {
+  padding-block: var(--space-8);
+  text-align: center;
 }
 
-/* The decorative contour-line artwork (see HeroArtwork.jsx) - sits behind
-   the actual hero text/controls, filling the section. */
-.hero-artwork {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  pointer-events: none;
+.landing-section p {
+  color: var(--text);
+  max-width: 65ch;
+  margin: 0 auto;
+  line-height: 150%;
 }
 
-/* Drifts very slowly - transform only (translate + a tiny rotate),
-   alternating back and forth rather than looping in one direction, so it
-   never "jumps" at the loop boundary. transform-box: view-box makes the
-   rotation/translation apply in the SVG's own coordinate space. */
-.hero-artwork-drift {
-  transform-box: view-box;
-  transform-origin: center;
-  animation: hero-artwork-drift 24s ease-in-out infinite alternate;
-}
-@keyframes hero-artwork-drift {
-  from {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  to {
-    transform: translate(-14px, 10px) rotate(1.5deg);
-  }
+/* --- Footer ---------------------------------------------------------------- */
+.landing-footer {
+  border-top: 1px solid var(--border);
+  padding-block: var(--space-6);
 }
 
-.landing-hero-content {
-  position: relative;
-  z-index: 1;
+.landing-footer-inner {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: var(--space-3);
   text-align: center;
-  gap: var(--space-4);
-  max-width: 640px;
 }
 
-.landing-hero-logo {
-  margin-bottom: var(--space-2);
-}
-
-.landing-hero h1 {
-  max-width: 18ch;
-  margin: 0;
-}
-
-.landing-tagline {
-  font-size: var(--text-md);
-  color: var(--text);
-  max-width: 42ch;
-}
-
-.landing-privacy-note {
+.landing-footer-credit {
   font-size: var(--text-sm);
   color: var(--muted);
-  max-width: 42ch;
-  margin-bottom: var(--space-2);
+  margin: 0;
+}
+.landing-footer-credit strong {
+  color: var(--text-h);
 }
 
 /* --- Slide to start ------------------------------------------------------- */
+/* Shared by the hero AND the final call-to-action section - one control,
+   reused as-is (see SlideToStart.jsx), so its styling lives in this
+   shell file rather than being duplicated in landing-hero.css. */
 .slide-to-start {
   display: flex;
   justify-content: center;
@@ -140,8 +126,6 @@
   overflow: hidden;
   display: flex;
   align-items: center;
-  /* A static glow (not animated) around the whole pill, on top of the
-     normal drop shadow. */
   box-shadow: var(--shadow-sm), 0 0 24px -8px rgba(139, 92, 246, 0.6);
 }
 
@@ -239,88 +223,25 @@
   }
 }
 
-/* --- How it works / Privacy sections --------------------------------------- */
-.landing-section {
-  padding: var(--space-8) var(--space-5);
-  max-width: 900px;
-  margin: 0 auto;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-}
-
-.landing-section p {
-  color: var(--text);
-  max-width: 65ch;
-  margin: 0 auto;
-  line-height: 150%;
-}
-
-.landing-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-4);
-  margin-top: var(--space-5);
-  text-align: left;
-}
-
-.landing-step {
-  position: relative;
-  padding: var(--space-5);
-}
-
-.landing-step-number {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-full);
-  /* --gradient-button, not the more vivid --gradient-accent - this has a
-     real digit in white text on top of it, which needs the AA-safe
-     (darker) gradient pair, not the decorative one (see the contrast
-     note on --gradient-accent/--gradient-button in index.css). */
-  background: var(--gradient-button);
-  color: #ffffff;
-  font-weight: 700;
-  font-size: var(--text-sm);
-  margin-bottom: var(--space-3);
-}
-
-.landing-step h3 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-md);
-  color: var(--text-h);
-}
-
-.landing-step p {
-  margin: 0;
-  font-size: var(--text-sm);
-  max-width: none;
-}
-
 /* --- Phone-width layout --------------------------------------------------- */
 @media (max-width: 430px) {
-  .landing-topbar {
-    padding: var(--space-3);
+  .landing-topbar-inner {
+    padding-block: var(--space-3);
     gap: var(--space-2);
   }
   .landing-nav {
     margin-left: var(--space-2);
     gap: var(--space-2);
   }
-  .landing-hero {
-    padding: var(--space-6) var(--space-3);
-  }
   .landing-section {
-    padding: var(--space-6) var(--space-3);
+    padding-block: var(--space-6);
   }
 }
 
 /* Below ~360px even the top bar's three groups get tight - let the nav
    links wrap under the logo/button instead of squeezing horizontally. */
 @media (max-width: 380px) {
-  .landing-topbar {
+  .landing-topbar-inner {
     flex-wrap: wrap;
     justify-content: center;
   }

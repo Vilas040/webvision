@@ -1,0 +1,236 @@
+/* The Live view's overall shell: the two-column desktop layout (one
+   column on mobile), the 3-step progress indicator, the shared .icon-btn
+   button style, and the control bar. See CameraStage.jsx for the markup
+   this styles. */
+
+/* --- Two-column layout ---------------------------------------------------- */
+/* One DOM structure serves both layouts - see the comment on
+   CameraStage.jsx's JSX for how .live-sidebar's children (gauge, metric
+   cards, controls) end up flowing directly into this same column on
+   mobile via display: contents, with no separate mobile markup needed. */
+.live-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.live-video-column {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* display: contents makes this wrapper invisible to layout on mobile -
+   its children (gauge/metrics/controls) act as if they were direct
+   children of .live-layout instead, flowing right after the video
+   column in the same single column. */
+.live-sidebar {
+  display: contents;
+}
+
+/* The "solo" variant - used for every camera state EXCEPT "live" (idle,
+   requesting, loading, denied, error), where there's no sidebar content
+   at all yet. Two classes together (.live-layout.live-layout-solo) gives
+   this higher specificity than the plain .live-layout grid rule below,
+   so it reliably wins regardless of source order. */
+.live-layout.live-layout-solo {
+  display: flex;
+  justify-content: center;
+}
+
+@media (min-width: 900px) {
+  .live-layout {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    align-items: start;
+    gap: var(--space-6);
+    text-align: left;
+  }
+  .live-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .gauge-wrapper {
+    display: flex;
+    justify-content: center;
+  }
+}
+
+/* --- Stepper ---------------------------------------------------------------- */
+.stepper {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto var(--space-4);
+}
+
+.stepper-list {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stepper-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stepper-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border);
+  color: var(--muted);
+  background: var(--surface);
+  flex-shrink: 0;
+  /* Only color/border/background transition when a step's status
+     changes - never anything continuous. */
+  transition: border-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard), background var(--duration-base) var(--ease-standard);
+}
+.stepper-dot svg {
+  width: 16px;
+  height: 16px;
+}
+
+.stepper-item-active .stepper-dot {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.stepper-item-done .stepper-dot {
+  border-color: var(--color-alert);
+  background: var(--color-alert);
+  color: #ffffff;
+}
+
+.stepper-item-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.stepper-item-active .stepper-item-label,
+.stepper-item-done .stepper-item-label {
+  color: var(--text-h);
+}
+
+.stepper-connector {
+  width: 32px;
+  height: 2px;
+  background: var(--border);
+  margin: 0 var(--space-2);
+  transition: background var(--duration-base) var(--ease-standard);
+}
+.stepper-item-done .stepper-connector {
+  background: var(--color-alert);
+}
+
+.stepper-hint {
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin: var(--space-2) 0 0;
+}
+
+/* --- Shared icon button (control bar + settings gear) ----------------------- */
+.icon-btn {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.icon-btn:hover {
+  border-color: var(--color-primary);
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.icon-btn:active {
+  transform: scale(0.92);
+}
+.icon-btn-danger:hover {
+  border-color: var(--color-high);
+  color: var(--color-high);
+}
+
+.control-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* --- Responsive ------------------------------------------------------------ */
+/* On the narrowest phones, 3 dots + 2 labels + 2 connectors at full size
+   can run a couple pixels past the viewport - shrink the dot and the
+   dot-to-label gap too (not just the connector) so the whole row reliably
+   fits down to 360px wide with room to spare. */
+@media (max-width: 430px) {
+  .stepper-item {
+    gap: var(--space-1);
+  }
+  .stepper-dot {
+    width: 28px;
+    height: 28px;
+  }
+  .stepper-dot svg {
+    width: 14px;
+    height: 14px;
+  }
+  .stepper-connector {
+    width: 14px;
+    margin: 0 4px;
+  }
+  .stepper-item-label {
+    font-size: var(--text-xs);
+  }
+}
+
+/* On short phone viewports (common devices run anywhere from ~640px to
+   ~740px tall), the header + tabs + stepper + a 4:3 video can already use
+   up most of the screen - tighten the gaps around them so "video, gauge,
+   and the current alert, no scrolling" (the explicit mobile requirement)
+   holds even on the shortest common phones, not just tall ones. Keyed on
+   height, not width, so it also kicks in for a short-but-wide window. The
+   gauge's own short-viewport size reduction lives in live-gauge.css
+   instead, next to its other size breakpoints (that file loads after
+   this one, so a same-specificity override here would otherwise lose to
+   its existing max-width:430px rule on common short+narrow phones). */
+@media (max-height: 700px) {
+  .live-layout {
+    gap: var(--space-2);
+  }
+  .stepper {
+    margin: 0 auto var(--space-2);
+  }
+  .stepper-hint {
+    margin-top: 4px;
+  }
+}

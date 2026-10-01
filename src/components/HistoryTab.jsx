@@ -144,9 +144,9 @@ function SessionList({ sessions, onSelect, onDeleteAll }) {
             <li key={session.id}>
               <button type="button" className="session-list-item" onClick={() => onSelect(session.id)}>
                 <span className="session-date">{new Date(session.startTime).toLocaleString()}</span>
-                <span className="session-stat">{formatDuration(durationSeconds)}</span>
-                <span className="session-stat">avg {Math.round(session.summary.avgScore)}</span>
-                <span className="session-stat">peak {Math.round(session.summary.peakScore)}</span>
+                <span className="session-stat tabular-nums">{formatDuration(durationSeconds)}</span>
+                <span className="session-stat tabular-nums">avg {Math.round(session.summary.avgScore)}</span>
+                <span className="session-stat tabular-nums">peak {Math.round(session.summary.peakScore)}</span>
               </button>
             </li>
           );

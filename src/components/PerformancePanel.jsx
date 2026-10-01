@@ -19,7 +19,7 @@ export default function PerformancePanel({
   return (
     <div className="performance-panel">
       <h3 className="performance-panel-title">Performance (debug)</h3>
-      <div className="performance-grid">
+      <div className="performance-grid tabular-nums">
         <p>Detection FPS: {fps}</p>
         {/* .toFixed(1) rounds to one decimal place, e.g. 23.456 -> "23.5" -
             plenty precise for a human reading this, and avoids a long

@@ -5,7 +5,15 @@
    tokens defined at the top of src/index.css - see that file first if a
    number here looks unfamiliar. */
 
+/* The app view's "boxed column" look - width cap + side borders - used
+   to live on the shared #root (index.css), which constrained the landing
+   page too. Moved here so it only applies to the actual dashboard. */
 .app {
+  width: 1126px;
+  max-width: 100%;
+  margin: 0 auto;
+  border-inline: 1px solid var(--border);
+  box-sizing: border-box;
   text-align: center;
   padding: var(--space-5);
 }
@@ -298,6 +306,34 @@
   color: var(--text-h);
 }
 
+/* --- Shine sweep (landing page's prominent CTAs) -------------------------
+   A translucent diagonal bar that sweeps across the button on hover -
+   same "swept gradient bar" technique already used for the slide-to-
+   start label's shimmer and the video-loading skeleton, just triggered
+   by :hover instead of looping forever. `overflow: hidden` on the button
+   itself is what keeps the bar clipped to the pill shape instead of
+   spilling outside it. */
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+}
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  transition: transform var(--duration-slow) var(--ease-standard);
+}
+.btn-shine:hover::after {
+  transform: translateX(120%);
+}
+
 /* --- Loading state (e.g. the calibration button while calibrating) ----- */
 /* A small spinning ring shown next to the button's text. `currentColor`
    means it automatically matches whatever text color the button variant
@@ -322,7 +358,6 @@
   margin: calc(-1 * var(--space-2)) 0 var(--space-3);
 }
 
-.calibration-row,
 .controls-row,
 .settings-row {
   display: flex;
@@ -416,79 +451,6 @@ input[type="checkbox"],
   outline-offset: 2px;
 }
 
-/* --- Alert banner ---------------------------------------------------- */
-.alert-banner {
-  max-width: 480px;
-  margin: 0 auto var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  border-left: 4px solid;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  text-align: left;
-}
-
-.alert-banner-mild {
-  border-left-color: var(--color-mild);
-}
-.alert-banner-high {
-  border-left-color: var(--color-high);
-}
-
-.alert-banner-title {
-  margin: 0;
-  font-weight: 700;
-}
-.alert-banner-mild .alert-banner-title {
-  color: var(--color-mild);
-}
-.alert-banner-high .alert-banner-title {
-  color: var(--color-high);
-}
-
-.alert-banner-tip {
-  margin: var(--space-1) 0 0;
-  color: var(--text);
-}
-
-/* Entering/leaving animations - see the useDelayedUnmount hook in App.jsx
-   for why the banner needs a "leaving" class at all (a plain conditional
-   render can only ever animate IN, since React removes the element
-   immediately once it should disappear, before any transition could play).
-   These use `animation` (not `transition`) because an `animation` always
-   plays from its 0% keyframe the moment the element appears, with no need
-   for a separate "before" state to transition from. */
-@keyframes banner-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes banner-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
-.alert-banner-enter {
-  animation: banner-in var(--duration-slow) var(--ease-standard) both;
-}
-/* `both` keeps the banner at the "to" (invisible/shifted) state after the
-   animation finishes, so it doesn't flash back to visible for the moment
-   between the animation ending and the delayed unmount actually removing
-   the element from the page. */
-.alert-banner-leaving {
-  animation: banner-out var(--duration-slow) var(--ease-standard) both;
-}
-
 /* --- Fatigue score + PERCLOS ------------------------------------------ */
 .fatigue-panel {
   max-width: 480px;
@@ -507,23 +469,6 @@ input[type="checkbox"],
   margin-bottom: var(--space-1);
 }
 
-.fatigue-bar-track {
-  height: 16px;
-  background: var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.fatigue-bar-fill {
-  height: 100%;
-  /* Set from the --fill-percent custom property App.jsx assigns each frame
-     (see the fatigue-bar-fill div) - keeps the actual CSS property/value
-     pair here instead of inline, while still allowing a per-frame number. */
-  width: var(--fill-percent, 0%);
-  transition: width var(--duration-base) var(--ease-standard),
-    background var(--duration-base) var(--ease-standard);
-}
-
 /* --- Fatigue state colors ---------------------------------------------- */
 /* Must be kept in sync with STATE_COLORS_LIGHT/DARK in
    src/utils/theme.js (used by the charts) - CSS can't read a JS object, so
@@ -540,54 +485,10 @@ input[type="checkbox"],
   color: var(--color-high);
 }
 
-.fatigue-bar-fill.fatigue-state-alert {
-  background: var(--color-alert);
-}
-.fatigue-bar-fill.fatigue-state-mild {
-  background: var(--color-mild);
-}
-.fatigue-bar-fill.fatigue-state-high {
-  background: var(--color-high);
-  /* position:relative so the ::after glow layer below can be positioned
-     against THIS element, not the whole page. */
-  position: relative;
-}
-/* A subtle pulsing glow while fatigue is High - draws the eye without
-   being a jarring flash. This is a SEPARATE layer with its own fixed
-   box-shadow, animated via opacity + transform (not by animating the
-   box-shadow itself, which is expensive to repaint on every frame of a
-   loop) - cheap to composite, same "breathing glow" look. Turned off
-   entirely under prefers-reduced-motion (see index.css). */
-.fatigue-bar-fill.fatigue-state-high::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 12px 2px var(--color-high);
-  animation: fatigue-pulse 1.6s var(--ease-standard) infinite;
-}
-@keyframes fatigue-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.97);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.03);
-  }
-}
-
 .perclos-text {
   font-size: var(--text-sm);
   margin-top: var(--space-2);
   color: var(--muted);
-}
-
-.microsleep-tag {
-  color: var(--color-high);
-  font-weight: bold;
-  margin-left: var(--space-3);
 }
 
 /* --- Raw stat readouts ------------------------------------------------ */
@@ -659,7 +560,6 @@ input[type="checkbox"],
     gap: var(--space-3);
   }
 
-  .calibration-row,
   .controls-row,
   .settings-row {
     gap: var(--space-2);
