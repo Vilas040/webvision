@@ -76,11 +76,27 @@
   align-self: stretch;
 }
 
-/* --- Face-mesh hero visual -------------------------------------------- */
+/* --- Face-mesh hero visual --------------------------------------------
+   See ../components/landing/FaceMeshHero.jsx for the markup - the actual
+   mesh geometry (points/edges) comes from the precomputed
+   src/assets/face-mesh-data.json (see scripts/generate-face-mesh.mjs),
+   not from anything in this file. */
 .face-mesh-hero {
   width: 100%;
   max-width: 420px;
   margin: 0 auto;
+  /* Needed for .face-mesh-tilt's rotateX/rotateY (below) to render as an
+     actual 3D tilt instead of a flat skew - perspective has to live on a
+     rotated element's PARENT, never on the element doing the rotating. */
+  perspective: 900px;
+}
+
+/* The element that actually animates - both the one-time entrance (scale
+   + opacity, set via Motion's `initial`/`animate` props in the
+   component) and the continuous desktop-only cursor-parallax tilt
+   (rotateX/rotateY, also Motion, also transform-only). */
+.face-mesh-tilt {
+  transform-style: preserve-3d;
 }
 
 .face-mesh-svg {
@@ -90,15 +106,67 @@
   overflow: visible;
 }
 
-/* The blinking eyes - a loop, mostly open with a quick close partway
-   through. transform-box/transform-origin make scaleY pivot around the
-   eyes' own center instead of the whole SVG's corner. */
-.face-mesh-eyes {
+/* --- Mesh edges/nodes --------------------------------------------------- */
+.mesh-edges {
+  stroke-width: 0.7;
+  opacity: 0.5;
+}
+.mesh-nodes {
+  opacity: 0.9;
+}
+
+/* The "brighten as the scan line passes" effect - every edge/node shares
+   this ONE keyframe, each with its own --pulse-delay (a CSS custom
+   property, computed per-element from its own Y position - see
+   pulseDelay() in FaceMeshHero.jsx) so the brighten blip lands exactly
+   when the scan line's sweep reaches that point, with no per-frame JS.
+   `alternate` plus a duration/delay that matches .face-scan-band exactly
+   (both reference SCAN_DURATION_S = 3.6s) is what keeps this in sync on
+   both the downward AND the return upward pass. Opacity + a slight scale
+   bump only - transform/opacity, nothing else. */
+.mesh-edge-pulse {
+  animation: mesh-pulse 3.6s ease-in-out infinite alternate;
+  animation-delay: var(--pulse-delay, 0s);
   transform-box: fill-box;
   transform-origin: center;
-  animation: face-mesh-blink 4.5s ease-in-out infinite;
 }
-@keyframes face-mesh-blink {
+.mesh-node-pulse {
+  animation: mesh-pulse 3.6s ease-in-out infinite alternate;
+  animation-delay: var(--pulse-delay, 0s);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes mesh-pulse {
+  /* Bright at both ends of each local cycle, dim in the middle - with
+     each element's own --pulse-delay one-time-offsetting where in this
+     loop it starts (see the comment above), this lands "bright" close to
+     the moment the scan line's sweep reaches that element on both the
+     downward AND the return upward pass, without needing per-frame JS to
+     track the line's exact position. The parent .mesh-edges/.mesh-nodes
+     opacity (0.5/0.9) still multiplies on top of this, so edges and
+     nodes each keep their own base dimness even while "bright" here. */
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1.6);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+}
+
+/* --- Eyes --------------------------------------------------------------- */
+/* A static glow behind each eye (never animated itself, per the
+   "static drop-shadow/glow" performance rule) - only the blink
+   (transform: scaleY) loop below actually moves. */
+.face-eyes {
+  filter: drop-shadow(0 0 5px rgba(79, 182, 232, 0.9));
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face-eyes-blink 5s ease-in-out infinite;
+}
+@keyframes face-eyes-blink {
   0%,
   92%,
   100% {
@@ -112,37 +180,91 @@
   }
 }
 
-/* The scanning line - same "full-height gradient band + percentage
-   translateY" sweep technique as the calibration scan line in
-   camera-stage.css (see that file's comment for the full explanation of
-   why percentages work here). Lives inside a <foreignObject> so it can
-   be a plain HTML div with normal CSS. */
-.face-mesh-scan-line {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    transparent 46%,
-    rgba(56, 189, 248, 0.85) 50%,
-    transparent 54%,
-    transparent 100%
-  );
-  animation: face-mesh-scan 3.4s ease-in-out infinite;
+/* --- Scan line -----------------------------------------------------------
+   Clipped to the face outline via clip-path (set inline in the component,
+   referencing the same <clipPath> built from the real outline points) -
+   this is what makes it geometrically impossible for the band to render
+   outside the face shape, unlike the previous unclipped version.
+   --scan-range (set inline, derived from the real outline's bounding
+   box) is how far it travels; `alternate` makes it sweep down then back
+   up, matching "top to bottom and back". 3.6s must match SCAN_DURATION_S
+   in FaceMeshHero.jsx, which the per-node/edge pulse delays above are
+   computed as a fraction of. */
+.face-scan-band {
+  /* Matches the animation's own 0%/100% opacity, so that under
+     prefers-reduced-motion - where the global rule in index.css collapses
+     this to a single near-instant iteration with no fill-mode, reverting
+     to this base (non-animated) state once it "finishes" - the band ends
+     up invisible (no scan line at all) instead of frozen fully-visible
+     at its starting position. */
+  opacity: 0;
+  animation: face-scan-sweep 3.6s ease-in-out infinite alternate;
 }
-@keyframes face-mesh-scan {
+@keyframes face-scan-sweep {
   0% {
-    transform: translateY(-48%);
+    transform: translateY(0);
     opacity: 0;
   }
-  15%,
-  85% {
-    opacity: 0.9;
+  12%,
+  88% {
+    opacity: 1;
   }
   100% {
-    transform: translateY(48%);
+    transform: translateY(var(--scan-range, 300px));
     opacity: 0;
   }
+}
+
+/* --- Corner brackets ------------------------------------------------------ */
+/* A gentle, synchronized opacity "breathing" loop - reads as an active
+   scanner without being a jarring flash. Static stroke width/color,
+   never animated beyond opacity. */
+.face-brackets {
+  animation: face-brackets-pulse 2.6s ease-in-out infinite;
+}
+@keyframes face-brackets-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* --- HUD chips ------------------------------------------------------------ */
+/* Plain positioned HTML text (Geist Mono, via --mono) floating near the
+   face's corners, echoing the viewfinder brackets' 4-corner framing.
+   Percentages are relative to .face-mesh-hero's own box, chosen to sit
+   just outside the bracket positions. */
+.face-hud-chip {
+  position: absolute;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border: 1px solid rgba(79, 182, 232, 0.35);
+  color: #d6ecfb;
+  font-family: var(--mono);
+  font-size: 10px;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.face-hud-chip-tl {
+  top: 2%;
+  left: -6%;
+}
+.face-hud-chip-tr {
+  top: 2%;
+  right: -10%;
+}
+.face-hud-chip-bl {
+  bottom: 6%;
+  left: -8%;
+}
+.face-hud-chip-br {
+  bottom: 6%;
+  right: -6%;
 }
 
 /* --- Aurora background -------------------------------------------------- */
@@ -154,65 +276,92 @@
   pointer-events: none;
 }
 
-/* Each blob's blur is a fixed, never-animated filter value - only
-   `transform: translate()` moves them (see the keyframes below), which
-   is what keeps this cheap: the browser can treat each blob as one
-   already-blurred layer it just repositions, instead of re-blurring
-   every frame. will-change hints the browser to set that layer up in
-   advance. */
+/* Each blob is a radial gradient (not a flat color) fading to transparent,
+   so overlapping blobs blend into each other the way the reference
+   image's flowing ribbon does, rather than looking like stacked flat
+   circles. Blur is a fixed, never-animated filter value - only
+   `transform: translate() rotate()` moves/turns them (see the keyframes
+   below), which is what keeps this cheap: the browser can treat each
+   blob as one already-blurred layer it just repositions, instead of
+   re-blurring every frame. The asymmetric border-radius percentages give
+   each one an organic, non-circular silhouette. will-change hints the
+   browser to set the layer up in advance. */
 .aurora-blob {
   position: absolute;
-  border-radius: 50%;
   filter: blur(80px);
-  opacity: 0.4;
+  opacity: 0.45;
   will-change: transform;
 }
 .aurora-blob-1 {
   width: 480px;
   height: 480px;
-  background: #7c3aed;
+  background: radial-gradient(circle at 35% 35%, #8b5cf6 0%, transparent 70%);
+  border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%;
   top: -140px;
   left: -120px;
-  animation: aurora-drift-1 22s ease-in-out infinite alternate;
+  animation: aurora-drift-1 24s ease-in-out infinite alternate;
 }
 .aurora-blob-2 {
   width: 420px;
   height: 420px;
-  background: #2563eb;
-  top: 20px;
+  background: radial-gradient(circle at 60% 40%, #3b82f6 0%, transparent 70%);
+  border-radius: 58% 42% 35% 65% / 60% 40% 60% 40%;
+  top: 10px;
   right: -160px;
-  animation: aurora-drift-2 26s ease-in-out infinite alternate;
+  animation: aurora-drift-2 28s ease-in-out infinite alternate;
 }
 .aurora-blob-3 {
-  width: 360px;
-  height: 360px;
-  background: #06b6d4;
+  width: 380px;
+  height: 380px;
+  background: radial-gradient(circle at 45% 55%, #4fb6e8 0%, transparent 70%);
+  border-radius: 65% 35% 55% 45% / 40% 60% 40% 60%;
   bottom: -180px;
-  left: 30%;
-  animation: aurora-drift-3 20s ease-in-out infinite alternate;
+  left: 28%;
+  animation: aurora-drift-3 21s ease-in-out infinite alternate;
+}
+/* The 4th blob - a purple/cyan blend for extra depth where it overlaps
+   the other three, echoing how the reference's ribbon shifts between
+   colors along its own length rather than staying one flat hue. */
+.aurora-blob-4 {
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle at 50% 50%, #a855f7 0%, #4fb6e8 55%, transparent 75%);
+  border-radius: 50% 50% 40% 60% / 55% 45% 55% 45%;
+  top: 30%;
+  right: 18%;
+  opacity: 0.3;
+  animation: aurora-drift-4 26s ease-in-out infinite alternate;
 }
 @keyframes aurora-drift-1 {
   from {
-    transform: translate(0, 0);
+    transform: translate(0, 0) rotate(0deg);
   }
   to {
-    transform: translate(40px, 30px);
+    transform: translate(40px, 30px) rotate(12deg);
   }
 }
 @keyframes aurora-drift-2 {
   from {
-    transform: translate(0, 0);
+    transform: translate(0, 0) rotate(0deg);
   }
   to {
-    transform: translate(-30px, 40px);
+    transform: translate(-30px, 40px) rotate(-10deg);
   }
 }
 @keyframes aurora-drift-3 {
   from {
-    transform: translate(0, 0);
+    transform: translate(0, 0) rotate(0deg);
   }
   to {
-    transform: translate(25px, -35px);
+    transform: translate(25px, -35px) rotate(9deg);
+  }
+}
+@keyframes aurora-drift-4 {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate(-20px, 25px) rotate(-14deg);
   }
 }
 
@@ -239,10 +388,27 @@
   mix-blend-mode: overlay;
 }
 
+/* HUD chips only have room to breathe at the desktop size - below the
+   900px breakpoint the face itself shrinks down enough that they'd just
+   overlap the headline/tagline text, so they're hidden entirely rather
+   than cramped. */
+@media (max-width: 900px) {
+  .face-hud-chip {
+    display: none;
+  }
+}
+
 /* --- Responsive ------------------------------------------------------------ */
 @media (max-width: 900px) {
+  /* flex (not grid) + order is what lets the face render ABOVE the
+     headline on phones (see .face-mesh-hero's order below) WITHOUT
+     changing the actual JSX/DOM order in LandingPage.jsx - the headline
+     stays first in the markup (so a screen reader, or CSS failing to
+     load, still reads copy before decoration), only the VISUAL order
+     changes. */
   .hero-inner {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
     min-height: auto;
     text-align: center;
   }
@@ -254,8 +420,15 @@
   .hero-copy .landing-privacy-note {
     margin-inline: auto;
   }
+  /* Small and first - a compact "badge" above the headline rather than a
+     half-screen illustration, specifically so the slide-to-start control
+     further down still fits on screen without scrolling on a typical
+     phone (see the Playwright verification for the actual numbers this
+     was checked against). */
   .face-mesh-hero {
-    max-width: 260px;
+    order: -1;
+    max-width: 190px;
+    margin: 0 auto var(--space-3);
   }
 }
 
@@ -264,7 +437,7 @@
     padding-block: var(--space-6);
   }
   .face-mesh-hero {
-    max-width: 220px;
+    max-width: 150px;
   }
   /* The aurora blobs are sized for a desktop-scale canvas - shrink them
      on a phone so they don't blow out almost the entire screen. */
@@ -276,5 +449,27 @@
   .aurora-blob-3 {
     width: 220px;
     height: 220px;
+  }
+  .aurora-blob-4 {
+    width: 160px;
+    height: 160px;
+  }
+}
+
+/* On short phone viewports (common devices run anywhere from ~640px to
+   ~700px tall), the nav + compact face badge + headline + tagline +
+   privacy note can already use up most of the screen before even
+   reaching the slide-to-start control - tighten the face size and the
+   gaps between the copy block's lines so the slide control still ends
+   up on-screen without scrolling, the same height-budget approach used
+   for the Live view's gauge. Keyed on height, not width, so it also
+   kicks in for a short-but-wide window. */
+@media (max-width: 900px) and (max-height: 700px) {
+  .face-mesh-hero {
+    max-width: 120px;
+    margin-bottom: var(--space-2);
+  }
+  .hero-copy {
+    gap: var(--space-2);
   }
 }

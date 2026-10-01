@@ -1,20 +1,22 @@
-// The landing page's background: a few large, soft, blurred color blobs
-// that drift very slowly (like an aurora), a faint grid, and a subtle
-// noise texture. Every piece here is purely decorative (aria-hidden) and
-// sits behind everything else via CSS (see .aurora-background in
-// landing-hero.css) - this component only renders the layers, all the
-// actual positioning/animation is CSS.
+// The landing page's background: 4 large, soft, blurred gradient blobs
+// that drift very slowly, a faint grid, and a subtle noise texture.
+// Every piece here is purely decorative (aria-hidden) and sits behind
+// everything else via CSS (see .aurora-background in landing-hero.css) -
+// this component only renders the layers, all the actual positioning/
+// coloring/animation is CSS.
 //
 // A note on performance: each blob's blur is a STATIC filter value - the
 // blur itself is never animated (recalculating a blur every frame is
-// expensive). Only `transform: translate()` moves the blobs around,
-// which the browser can animate cheaply.
+// expensive). Only `transform: translate() rotate()` moves them (see
+// .aurora-blob-* in landing-hero.css), which the browser can animate
+// cheaply since it just repositions an already-blurred layer.
 export default function AuroraBackground() {
   return (
     <div className="aurora-background" aria-hidden="true">
       <div className="aurora-blob aurora-blob-1" />
       <div className="aurora-blob aurora-blob-2" />
       <div className="aurora-blob aurora-blob-3" />
+      <div className="aurora-blob aurora-blob-4" />
       <div className="aurora-grid" />
       <NoiseOverlay />
     </div>
