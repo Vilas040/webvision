@@ -239,4 +239,15 @@
   .how-it-works-line {
     display: none;
   }
+  /* Bigger, more comfortable cards on a phone - roomier padding and a
+     bigger icon so single-column cards feel designed for touch, not just
+     a shrunk desktop grid. */
+  .spotlight-card-content,
+  .landing-step {
+    padding: var(--space-6);
+  }
+  .feature-card-icon {
+    width: 32px;
+    height: 32px;
+  }
 }

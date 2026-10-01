@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import "../App.css";
 // Registers the Chart.js building blocks the chart components need - must
@@ -52,12 +53,14 @@ import {
 } from "../utils/device.js";
 import { getStoredTheme, DEFAULT_THEME, applyTheme } from "../utils/theme.js";
 import Logo from "./Logo.jsx";
-import { CameraIcon, ClockIcon } from "./icons/Icons.jsx";
+import { CameraIcon, ClockIcon, CloseIcon } from "./icons/Icons.jsx";
 import CameraStage from "./CameraStage.jsx";
 import AnalyticsPanel from "./AnalyticsPanel.jsx";
 import HistoryTab from "./HistoryTab.jsx";
 import PerformancePanel from "./PerformancePanel.jsx";
+import MobileActionBar from "./live/MobileActionBar.jsx";
 import "../styles/dashboard.css";
+import "../styles/mobile-action-bar.css";
 
 // The session summary's shape before any samples have been recorded yet -
 // used as the initial state and after starting a fresh session.
@@ -244,6 +247,12 @@ export default function AppView({ onExit }) {
 
   // --- Milestone 8 dashboard/session state ---
   const [activeTab, setActiveTab] = useState("live"); // "live" | "history"
+  // Whether Analytics is showing as a mobile bottom sheet right now - a
+  // purely mobile concept (see .analytics-dock in dashboard.css). On
+  // desktop this just never becomes true (there's no trigger for it
+  // there - MobileActionBar itself is hidden at >=900px), so
+  // AnalyticsPanel keeps rendering inline exactly as before.
+  const [showAnalyticsSheet, setShowAnalyticsSheet] = useState(false);
   // Only updated ~every SAMPLE_INTERVAL_MS (see recordFrame's return value
   // below), so the Analytics panel's chart/cards re-render on that slow
   // cadence instead of on every detection frame. Kept updating regardless
@@ -634,6 +643,17 @@ export default function AppView({ onExit }) {
       window.removeEventListener("beforeunload", saveNow);
     };
   }, []);
+
+  // Closes the mobile Analytics sheet on Escape - same expectation (and
+  // the same pattern) as SettingsDrawer.jsx's own Escape handler.
+  useEffect(() => {
+    if (!showAnalyticsSheet) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === "Escape") setShowAnalyticsSheet(false);
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showAnalyticsSheet]);
 
   // Ticks the break-suggestion rotation and the snooze countdown on their
   // own timer, independent of the face-detection loop above - otherwise
@@ -1317,6 +1337,68 @@ export default function AppView({ onExit }) {
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
   };
 
+  // Built once and reused by both branches just below, so the two never
+  // drift apart on props - only whether it's portaled differs between
+  // them.
+  const analyticsDock = (
+    <div className={showAnalyticsSheet ? "analytics-dock analytics-dock-sheet-open" : "analytics-dock"}>
+      <button
+        type="button"
+        className="analytics-sheet-close"
+        onClick={() => setShowAnalyticsSheet(false)}
+        aria-label="Close analytics"
+      >
+        <CloseIcon />
+      </button>
+      <AnalyticsPanel
+        durationSeconds={sessionElapsedSeconds}
+        avgScore={currentSummary.avgScore}
+        peakScore={currentSummary.peakScore}
+        totalBlinks={currentSummary.totalBlinks}
+        totalYawns={currentSummary.totalYawns}
+        totalNods={currentSummary.totalNods}
+        totalMicrosleeps={currentSummary.totalMicrosleeps}
+        totalAlerts={currentSummary.totalAlerts}
+        liveChartSamples={liveChartSamples}
+        sessionStartTime={sessionStartTime}
+        secondsAlert={currentSummary.secondsAlert}
+        secondsMild={currentSummary.secondsMild}
+        secondsHigh={currentSummary.secondsHigh}
+      />
+    </div>
+  );
+  // Closed (or desktop, where showAnalyticsSheet never flips true):
+  // analyticsDock above stays a plain in-flow child, exactly where
+  // AnalyticsPanel always rendered - no portal, since a portal would pull
+  // it out of the normal desktop layout. Open, as a mobile bottom sheet,
+  // it's position:fixed and meant to cover the real viewport, so it's
+  // portaled to document.body instead - same reason MobileActionBar is
+  // (see the comment there and on .page-enter in transition.css):
+  // App.jsx's .page-enter transition wrapper is a containing block for
+  // fixed descendants for the page's whole lifetime, which would
+  // otherwise anchor this sheet (and its backdrop) to .app's own box
+  // instead of the screen. Moving AnalyticsPanel between an in-flow
+  // render and a portal like this does remount it when the sheet opens/
+  // closes - safe here (unlike the camera's <video>, this holds no
+  // external resource), and its one bit of local state (the "Show charts
+  // & summary" toggle) is backed by localStorage, so it reads back the
+  // same value either way.
+  const analyticsDockRendered = showAnalyticsSheet
+    ? createPortal(
+        <>
+          {analyticsDock}
+          <button
+            type="button"
+            className="analytics-sheet-backdrop"
+            aria-label="Close analytics"
+            tabIndex={-1}
+            onClick={() => setShowAnalyticsSheet(false)}
+          />
+        </>,
+        document.body
+      )
+    : analyticsDock;
+
   return (
     <div className="app">
       <header className="app-header">
@@ -1330,6 +1412,9 @@ export default function AppView({ onExit }) {
         </button>
       </header>
 
+      {/* Hidden on mobile (dashboard.css, <900px) - MobileActionBar's own
+          two tab buttons near the bottom of this file replace it there,
+          rather than showing the switch in two places at once. */}
       <div className="tabs">
         <button
           type="button"
@@ -1413,26 +1498,39 @@ export default function AppView({ onExit }) {
           />
         )}
 
-        <AnalyticsPanel
-          durationSeconds={sessionElapsedSeconds}
-          avgScore={currentSummary.avgScore}
-          peakScore={currentSummary.peakScore}
-          totalBlinks={currentSummary.totalBlinks}
-          totalYawns={currentSummary.totalYawns}
-          totalNods={currentSummary.totalNods}
-          totalMicrosleeps={currentSummary.totalMicrosleeps}
-          totalAlerts={currentSummary.totalAlerts}
-          liveChartSamples={liveChartSamples}
-          sessionStartTime={sessionStartTime}
-          secondsAlert={currentSummary.secondsAlert}
-          secondsMild={currentSummary.secondsMild}
-          secondsHigh={currentSummary.secondsHigh}
-        />
+        {/* On desktop analyticsDockRendered is just the plain in-flow div,
+            exactly as before. On mobile (dashboard.css, <900px) that div
+            is display:none while closed (so there's no inline block
+            pushing content down there) and becomes a portaled, fixed-
+            position bottom sheet while showAnalyticsSheet is true - see
+            where analyticsDockRendered is built, above, for why. */}
+        {analyticsDockRendered}
       </div>
 
       <div className={activeTab === "history" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
         <HistoryTab refreshKey={historyRefreshKey} />
       </div>
+
+      {/* The Live view's sticky mobile bottom bar - see MobileActionBar.jsx
+          for why every prop it needs already exists here with no new
+          plumbing. Rendered once, outside both tab panels, so it persists
+          across the Live/History switch it itself controls. Hidden
+          entirely at >=900px (mobile-action-bar.css). */}
+      <MobileActionBar
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        cameraState={cameraState}
+        calibrationStatus={calibrationStatus}
+        calibrationSecondsLeft={calibrationSecondsLeft}
+        onTurnOnCamera={handleTurnOnCamera}
+        onRetryCamera={handleRetryCamera}
+        onStartCalibration={handleStartCalibration}
+        sessionActive={sessionActive}
+        onStopSession={handleStopSession}
+        onRestartSession={handleRestartSession}
+        settingsProps={settingsProps}
+        onOpenAnalytics={() => setShowAnalyticsSheet(true)}
+      />
     </div>
   );
 }

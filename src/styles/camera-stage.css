@@ -58,39 +58,115 @@
   color: var(--text-h);
 }
 
-/* --- Idle face-mesh illustration ----------------------------------------- */
-/* Shown above "Turn on camera" in the idle state, replacing the old plain
-   camera glyph - see FaceMeshIdle.jsx for the markup/why it's a separate,
-   lighter component from the landing page's version. */
-.face-mesh-idle {
-  width: 120px;
-  height: 120px;
-  /* A single one-time fade-in on mount, not a loop - matches this view's
-     "keep it lightweight" budget. */
-  animation: face-mesh-idle-in 0.6s var(--ease-standard) both;
-}
-@keyframes face-mesh-idle-in {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
+/* --- Idle face-mesh (reused from the landing hero) ------------------------
+   Replaces the old standalone FaceMeshIdle placeholder with the SAME visual
+   used on the landing page (see ../components/landing/FaceMeshHero.jsx and
+   landing-hero.css, imported above) - the glowing low-poly mesh + viewfinder
+   brackets, just scaled down to fit inside the video frame and calmed down
+   so it doesn't compete with the "Turn on camera" button for attention.
+   Nothing about the shared component or landing-hero.css itself changes -
+   everything here is a scoped override via the camera-overlay-idle/
+   camera-idle-face/face-mesh-hero-camera classes below. */
+.camera-overlay-idle {
+  /* More breathing room between the face, the button, and the privacy
+     line than .camera-overlay's own default --space-3 gap. */
+  gap: var(--space-5);
 }
 
-.face-mesh-idle-svg {
+/* position: relative hosts the glow pseudo-element below. width: 100% for
+   the same reason .hero-slide-wrapper needs it (see landing-hero.css's own
+   comment): .camera-overlay uses align-items: center, so without an
+   explicit width this would shrink to fit its content, leaving the
+   percentage width on .face-mesh-hero-camera below nothing definite to
+   resolve against. */
+.camera-idle-face {
+  position: relative;
   width: 100%;
-  height: 100%;
+  display: flex;
+  justify-content: center;
 }
 
-/* The blinking eye-pair - a plain CSS loop (scaleY, same technique as the
-   landing hero's face mesh), long-paused between blinks so it reads as
-   calm rather than jittery. transform-box/transform-origin keep the
-   squash centered on each eye instead of the whole SVG viewport. */
-.face-mesh-idle-eyes {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: face-mesh-idle-blink 4.5s ease-in-out infinite;
+/* A soft, STATIC glow behind the mesh, in the same purple -> blue palette
+   as the landing hero's aurora background - not a reuse of that component
+   itself, which is sized/positioned for a full-bleed hero section and
+   would mostly read as one oversized, misplaced smear cropped into a small
+   video-frame overlay. Static (never-animated) blur, same rule the real
+   aurora blobs follow - cheap, and nothing to pause under reduced motion. */
+.camera-idle-face::before {
+  content: "";
+  position: absolute;
+  inset: -22%;
+  background: radial-gradient(
+    circle,
+    rgba(139, 92, 246, 0.35) 0%,
+    rgba(59, 130, 246, 0.18) 45%,
+    transparent 72%
+  );
+  filter: blur(26px);
+  z-index: -1;
+  pointer-events: none;
 }
-@keyframes face-mesh-idle-blink {
-  0%, 94%, 100% { transform: scaleY(1); }
-  97% { transform: scaleY(0.1); }
+
+/* Scaled down to fit the idle video frame - the landing hero's own version
+   runs up to 420px wide. A percentage width keeps it proportional to the
+   actual video box at any screen size instead of needing the hero's own
+   set of viewport-width breakpoints. */
+.face-mesh-hero-camera {
+  width: 42%;
+  max-width: 190px;
+  min-width: 110px;
+  margin: 0 auto;
+}
+
+/* Calmer pace than the landing hero - this is a quiet "waiting" moment,
+   not the hero's attention-grabbing centerpiece. The mesh-pulse and scan
+   band must keep the SAME ratio to each other as the hero's (3.6s each
+   there) for the "brighten as the scan line passes" effect to stay in
+   sync, so --pulse-delay (computed in FaceMeshHero.jsx as a fraction of
+   the hero's 3.6s) is scaled by the same 1.5x the duration is
+   (5.4 / 3.6 = 1.5) via calc() - no change needed to the shared component
+   itself. prefers-reduced-motion still wins over all of this (see the
+   blanket *, *::before, *::after rule in index.css), same as on the
+   landing page. */
+.face-mesh-hero-camera .mesh-edge-pulse,
+.face-mesh-hero-camera .mesh-node-pulse {
+  animation-duration: 5.4s;
+  animation-delay: calc(var(--pulse-delay, 0s) * 1.5);
+}
+.face-mesh-hero-camera .face-scan-band {
+  animation-duration: 5.4s;
+}
+.face-mesh-hero-camera .face-brackets {
+  animation-duration: 4s;
+}
+.face-mesh-hero-camera .face-eyes {
+  animation-duration: 7s;
+}
+
+/* The HUD chips (EAR/PERCLOS/MAR/state) are the hero's "here's what this
+   measures" flourish - not wanted here, since the real metrics are about
+   to appear for real the moment the camera turns on. */
+.face-mesh-hero-camera .face-hud-chip {
+  display: none;
+}
+
+/* Safety valve on the smallest phones: the idle box's height is capped by
+   the video's own 4:3 placeholder aspect ratio (see .video-el in App.css),
+   which leaves much less vertical room than the hero section has (which
+   is why this shrinks much further than the hero's own equivalent
+   breakpoint) - face + button + privacy line must all fit inside that
+   fixed-ratio box without spilling past .video-wrapper's overflow:hidden
+   edge. Checked against real layouts from 320px to 430px wide - same
+   tightening pattern landing-hero.css/live-layout.css already use at this
+   breakpoint. */
+@media (max-width: 430px) {
+  .camera-overlay-idle {
+    gap: var(--space-2);
+  }
+  .face-mesh-hero-camera {
+    max-width: 80px;
+    min-width: 70px;
+  }
 }
 
 .camera-turn-on-btn {
@@ -204,4 +280,14 @@
 .calibration-countdown {
   display: flex;
   justify-content: center;
+}
+
+/* MobileActionBar's main button already covers this exact action on
+   mobile (see CameraStage.jsx's comment on this class) - the title/body
+   above, and the running-state countdown above this rule's target, both
+   stay either way. */
+@media (max-width: 900px) {
+  .calibration-start-btn {
+    display: none;
+  }
 }

@@ -5,14 +5,17 @@
    tokens defined at the top of src/index.css - see that file first if a
    number here looks unfamiliar. */
 
-/* The app view's "boxed column" look - width cap + side borders - used
-   to live on the shared #root (index.css), which constrained the landing
-   page too. Moved here so it only applies to the actual dashboard. */
+/* The dashboard's content-width cap - used to live on the shared #root
+   (index.css), which constrained the landing page too. Moved here so it
+   only applies to the actual dashboard. Used to also draw a bordered
+   column (a fixed width + border-inline) - dropped in favor of just a
+   max-width, borderless, matching the landing page's own full-width,
+   borderless background (.landing-container follows the same max-width +
+   margin:auto shape, no border) instead of looking like a separate,
+   boxed-in page. */
 .app {
-  width: 1126px;
-  max-width: 100%;
+  max-width: 1126px;
   margin: 0 auto;
-  border-inline: 1px solid var(--border);
   box-sizing: border-box;
   text-align: center;
   padding: var(--space-5);
@@ -110,6 +113,49 @@
   height: 100%;
   transform: scaleX(-1);
   pointer-events: none;
+}
+
+/* --- Mobile: portrait-friendly video ---------------------------------------
+   On a phone, a landscape 4:3 box wastes most of the screen - force a
+   portrait ~3:4 box instead and crop the (landscape-ish) camera feed to
+   fill it. aspect-ratio still wins over the video's OWN intrinsic ratio
+   here even once real frames are streaming, because .video-el only has
+   ONE definite dimension (width: 100%, height: auto) - per the CSS sizing
+   spec, a specified aspect-ratio on a replaced element overrides its
+   intrinsic ratio in exactly that situation, so this isn't just a
+   before-the-stream-starts placeholder like the base 4/3 above.
+   IMPORTANT: .canvas-overlay must crop IDENTICALLY, via the same
+   object-fit - its drawing buffer is sized to the video's raw
+   videoWidth/videoHeight (see AppView.jsx's syncCanvasSize) and today
+   relies on a plain 1:1 stretch to line up with the video box. Without
+   object-fit:cover here too, the video would show a cropped/zoomed
+   center region while the canvas kept stretching the FULL uncropped
+   frame over the same box, so the green landmark dots would drift off
+   the visible, cropped face. Giving both elements the same object-fit
+   over boxes of the same rendered size keeps the crop identical, so the
+   dots stay aligned - a display-only fix, nothing about how landmarks
+   are computed changes.
+   Scoped to PORTRAIT only - in landscape the phone is already short and
+   wide, so forcing a taller-than-wide 3:4 box there would make the video
+   taller than the entire viewport (checked: at a 360px-tall landscape
+   window a 3:4 box came out over 540px tall, more than the whole screen).
+   Landscape keeps the original 4:3 box below, which the existing
+   @media(orientation:landscape) rule further down already caps to 55vw
+   wide specifically so it fits a short window. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .video-el {
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+  }
+  /* .canvas-overlay already sizes its BOX to 100%/100% of .video-wrapper
+     (which takes its shape from .video-el above), so it needs no
+     aspect-ratio of its own - only object-fit, which controls how its
+     drawing-buffer CONTENT (sized to the video's raw pixel resolution,
+     not to this box) gets cropped to fill that box, identically to the
+     video. */
+  .canvas-overlay {
+    object-fit: cover;
+  }
 }
 
 /* A friendly animated placeholder shown while the camera is still starting
@@ -581,5 +627,23 @@ input[type="checkbox"],
     max-width: 55vw;
     margin-left: auto;
     margin-right: auto;
+  }
+}
+
+/* Reserves room for MobileActionBar (mobile-action-bar.css), which is
+   position:fixed and would otherwise cover whatever's at the bottom of
+   the page - the exact height here is a generous estimate of that bar's
+   own height (44px buttons + its padding) plus the safe-area inset it
+   also adds on top of its own padding. Deliberately placed LAST in this
+   file (after both of the plain `.app { padding: ... }` shorthand rules
+   above, which reset every side including bottom) so this padding-bottom-
+   only override always wins regardless of which of those also matches -
+   an earlier version of this lived right next to the base .app rule
+   instead and kept silently losing to the 430px/landscape rules below
+   it, since a later rule of equal specificity always wins a shorthand
+   vs. longhand conflict regardless of which media query is "narrower". */
+@media (max-width: 900px) {
+  .app {
+    padding-bottom: calc(76px + var(--safe-bottom));
   }
 }

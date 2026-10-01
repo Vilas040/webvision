@@ -5,11 +5,15 @@ import "../styles/live-layout.css";
 import "../styles/live-gauge.css";
 import "../styles/live-metrics.css";
 import "../styles/live-alert.css";
+// Styles FaceMeshHero's markup (mesh/brackets/HUD chips) - see the idle
+// camera-overlay branch below for why this is reused here instead of the
+// old, separate FaceMeshIdle placeholder.
+import "../styles/landing-hero.css";
 import FatigueGauge from "./live/FatigueGauge.jsx";
 import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
 import Stepper from "./live/Stepper.jsx";
-import FaceMeshIdle from "./live/FaceMeshIdle.jsx";
+import FaceMeshHero from "./landing/FaceMeshHero.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon, ChevronDownIcon } from "./icons/Icons.jsx";
 
@@ -96,9 +100,18 @@ export default function CameraStage({
               way, so the green dots line up with the face in the video. */}
           <canvas ref={canvasRef} className="canvas-overlay" />
 
+          {/* Reuses the landing hero's own face-mesh visual (see
+              FaceMeshHero.jsx) instead of a separate placeholder, scaled
+              down and calmed down via the face-mesh-hero-camera modifier
+              class (camera-stage.css) - same component, no changes made to
+              it. Staying inside this cameraState === "idle" branch is what
+              unmounts it (and stops its parallax listener/HUD interval)
+              the instant the camera turns on - no extra cleanup needed. */}
           {cameraState === "idle" && (
-            <div className="camera-overlay">
-              <FaceMeshIdle />
+            <div className="camera-overlay camera-overlay-idle">
+              <div className="camera-idle-face">
+                <FaceMeshHero className="face-mesh-hero-camera" />
+              </div>
               <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
                 <CameraIcon />
                 Turn on camera
@@ -167,6 +180,26 @@ export default function CameraStage({
 
           {cameraState === "live" && !faceDetected && (
             <div className="face-not-detected-badge">No face detected</div>
+          )}
+
+          {/* Mobile-only compact copy of the fatigue gauge, overlaid in a
+              corner of the video itself - the full-size one further down
+              (.gauge-wrapper, in the sidebar) is for desktop. Both are
+              always rendered; CSS (live-gauge.css) shows exactly one per
+              breakpoint, same "render twice, hide one" technique used
+              throughout this redesign so the video/canvas tree itself
+              never has to change shape. Uses props this component already
+              receives - no new plumbing. */}
+          {isLive && (
+            <div className="video-gauge-overlay">
+              <FatigueGauge
+                value={scorePercent}
+                valueText={scorePercent}
+                label={fatigueState}
+                stateClass={fatigueStateClass}
+                size="md"
+              />
+            </div>
           )}
 
           {/* The only alert UI on the whole page - see AlertToast.jsx for
@@ -244,7 +277,11 @@ export default function CameraStage({
           />
         </div>
       ) : (
-        <button type="button" className="btn btn-primary" onClick={onStartCalibration}>
+        // calibration-start-btn: hidden on mobile (live-layout.css) - the
+        // sticky MobileActionBar's main button already covers this action
+        // there. The title/body above and the running-state countdown
+        // above this branch both stay - still useful context either way.
+        <button type="button" className="btn btn-primary calibration-start-btn" onClick={onStartCalibration}>
           <TargetIcon />
           Start Calibration
         </button>

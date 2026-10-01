@@ -29,9 +29,16 @@ export default function ControlBar({
         <TargetIcon />
       </button>
 
+      {/* control-bar-item-relocated: hidden on mobile (live-layout.css) -
+          the sticky MobileActionBar's main button already covers this
+          exact sessionActive ? stop : start toggle there (see
+          MobileActionBar.jsx, which mirrors this same conditional).
+          Recalibrate and Turn off camera below are NOT relocated, so they
+          keep showing here on mobile too - nothing else gives access to
+          either of those. */}
       <button
         type="button"
-        className="icon-btn"
+        className="icon-btn control-bar-item-relocated"
         onClick={sessionActive ? onStopSession : onStartNewSession}
         title={sessionActive ? "Stop session" : "Start new session"}
         aria-label={sessionActive ? "Stop session" : "Start new session"}
@@ -49,7 +56,12 @@ export default function ControlBar({
         <CameraOffIcon />
       </button>
 
-      <SettingsDrawer {...settingsProps} />
+      {/* Also relocated on mobile - MobileActionBar renders its own
+          independent SettingsDrawer instance there (safe to have two;
+          it owns its own open/closed state). */}
+      <div className="control-bar-item-relocated">
+        <SettingsDrawer {...settingsProps} />
+      </div>
     </div>
   );
 }

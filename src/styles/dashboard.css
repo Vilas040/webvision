@@ -93,6 +93,14 @@
   transform: translateX(100%);
 }
 
+/* Replaced by MobileActionBar's own Live/History buttons on mobile (see
+   AppView.jsx) - moved, not duplicated. */
+@media (max-width: 900px) {
+  .tabs {
+    display: none;
+  }
+}
+
 /* Both tab panels stay mounted at all times (the Live panel holds the
    video/camera - it must never unmount just because History is showing),
    so switching tabs only toggles this class rather than the JSX itself. */
@@ -286,5 +294,84 @@
 
   .history-toolbar {
     gap: var(--space-2);
+  }
+}
+
+/* --- Analytics as a mobile bottom sheet -------------------------------------
+   See AppView.jsx: .analytics-dock wraps the SAME <AnalyticsPanel> instance
+   used on desktop - nothing about that component changes, only this
+   wrapper's own class. On desktop (>=900px) this whole block simply never
+   matches, so the wrapper is inert and AnalyticsPanel renders exactly like
+   a plain inline block, as before. */
+.analytics-sheet-close {
+  display: none;
+}
+@media (max-width: 900px) {
+  /* Closed: no inline block pushing page content down, unlike before -
+     only opened explicitly via MobileActionBar's chart button. */
+  .analytics-dock:not(.analytics-dock-sheet-open) {
+    display: none;
+  }
+  .analytics-dock.analytics-dock-sheet-open {
+    position: fixed;
+    inset: auto 0 0 0;
+    max-width: none;
+    max-height: 85vh;
+    overflow-y: auto;
+    z-index: 30;
+    margin: 0;
+    padding: var(--space-5) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: var(--shadow-md);
+    /* Transform only, so this plays nicely with prefers-reduced-motion's
+       existing global override (index.css). */
+    animation: analytics-sheet-in var(--duration-base) var(--ease-standard) both;
+  }
+  .analytics-sheet-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    min-height: 36px;
+    min-width: 36px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-h);
+    cursor: pointer;
+  }
+  .analytics-sheet-close svg {
+    width: 16px;
+    height: 16px;
+  }
+  /* Reserves room so the absolutely-positioned close button (36px + a
+     little breathing room) never overlaps AnalyticsPanel's own header -
+     without this, the "Show charts & summary" toggle's label (right-
+     aligned via .analytics-panel-header's justify-content: space-between)
+     renders right underneath the close button and gets visually clipped
+     by the sheet's own edge. AnalyticsPanel.jsx itself is untouched - this
+     targets its header from the outside, scoped to only the sheet. */
+  .analytics-dock-sheet-open .analytics-panel-header {
+    padding-right: 44px;
+  }
+  .analytics-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    border: none;
+    background: rgba(5, 4, 10, 0.55);
+    cursor: default;
+    z-index: 29;
+  }
+}
+@keyframes analytics-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
   }
 }

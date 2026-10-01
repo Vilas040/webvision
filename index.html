@@ -3,7 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover lets the page extend under notches/home-indicator
+         areas instead of just letterboxing around them - required for the
+         env(safe-area-inset-*) values used throughout the CSS (see
+         src/index.css) to actually report nonzero insets instead of 0. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>webvision</title>
     <!-- Sets the light/dark theme BEFORE the page's CSS paints anything.
          If this ran later (e.g. inside a React component), the page would

@@ -26,6 +26,14 @@
   top: calc(100% + var(--space-2));
   z-index: 21;
   width: min(320px, 90vw);
+  /* Without this, the declared width above is content-only (the default
+     content-box model) - this box's own padding+border then renders ON
+     TOP of that width, so the real box ends up wider than intended. Not
+     obvious on a desktop-width screen (the 320px cap leaves slack either
+     way), but on the narrowest phones the 92vw variant below pushed the
+     actual rendered box past the viewport's own edge entirely (checked:
+     ~393px wide in a 390px viewport). */
+  box-sizing: border-box;
   max-height: 70vh;
   overflow-y: auto;
   padding: var(--space-4);
@@ -107,10 +115,35 @@
 }
 
 /* On the smallest phones, let the popover use almost the full width
-   instead of being squeezed against the right edge. */
+   instead of being squeezed against the right edge. right: 0 (not the
+   negative overshoot this used to have) - that offset was only ever
+   needed to counteract the content-box sizing bug fixed above, which was
+   quietly pushing this a few px past the actual screen edge; now that
+   width includes padding/border correctly, flush-right is correct as-is,
+   from either trigger (ControlBar's desktop gear icon or
+   MobileActionBar's, which sits right at the screen edge, where that
+   overshoot was mild on a loosely-positioned trigger but became a real
+   overflow past the viewport here). */
 @media (max-width: 430px) {
   .settings-drawer {
     width: 92vw;
-    right: -1rem;
+    right: 0;
   }
+}
+
+/* The base .settings-drawer rule above opens DOWNWARD (top: calc(100% +
+   ...)), which works fine for every existing trigger (the Live view's
+   desktop ControlBar, where there's a whole page below it) but breaks
+   when the trigger is MobileActionBar's gear icon, since that bar is
+   pinned to the very bottom of the screen - "open downward" would then
+   place the whole popover off-screen below the viewport (checked: its
+   top landed exactly at the viewport's own height, nothing visible at
+   all). Opening upward instead, scoped to this one trigger context via a
+   plain descendant selector (SettingsDrawer.jsx itself is unchanged - a
+   portal keeps this a real DOM descendant of .mobile-action-bar even
+   though both now live under document.body, see MobileActionBar.jsx),
+   fixes that without needing a prop/variant on the shared component. */
+.mobile-action-bar .settings-drawer {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
 }

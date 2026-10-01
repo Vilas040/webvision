@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import SlideToStart from "../components/SlideToStart.jsx";
+import { LockIcon } from "../components/icons/Icons.jsx";
 import Logo from "../components/Logo.jsx";
 import AuroraBackground from "../components/landing/AuroraBackground.jsx";
 import FaceMeshHero from "../components/landing/FaceMeshHero.jsx";
@@ -8,6 +9,7 @@ import Marquee from "../components/landing/Marquee.jsx";
 import FeatureGrid from "../components/landing/FeatureGrid.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
+import MobileNav from "../components/landing/MobileNav.jsx";
 import "../styles/landing.css";
 import "../styles/landing-hero.css";
 import "../styles/landing-features.css";
@@ -95,6 +97,9 @@ export default function LandingPage({ onLaunch }) {
   // underneath it. A plain boolean (not the scroll position itself) is
   // all the CSS class below needs.
   const [scrolled, setScrolled] = useState(false);
+  // One-time read, same pattern as FeatureGrid.jsx - tunes the "how it
+  // works" cards' entrance to be calmer on mobile (see the steps map below).
+  const [isMobile] = useState(() => window.matchMedia("(max-width: 900px)").matches);
 
   useEffect(() => {
     function handleScroll() {
@@ -110,10 +115,14 @@ export default function LandingPage({ onLaunch }) {
       <header className={scrolled ? "landing-topbar landing-topbar-scrolled" : "landing-topbar"}>
         <div className="landing-container landing-topbar-inner">
           <Logo size="landing-nav" />
+          {/* Exactly one of these two is ever visible - CSS (landing.css)
+              shows the plain nav at >=900px and MobileNav below that,
+              rather than swapping which one is in the JSX tree. */}
           <nav className="landing-nav" aria-label="Page sections">
             <a href="#how-it-works">How it works</a>
             <a href="#privacy">Privacy</a>
           </nav>
+          <MobileNav />
         </div>
       </header>
 
@@ -139,6 +148,18 @@ export default function LandingPage({ onLaunch }) {
               transition={{ duration: 0.6, delay: 0.6 }}
             >
               Your video never leaves this device - all detection runs locally in your browser.
+            </motion.p>
+            {/* Mobile-only stand-in for the paragraph above - CSS
+                (landing-hero.css) shows exactly one of the two per
+                breakpoint, same "both always mounted" technique as the
+                nav above, so collapsing it is a pure CSS swap. */}
+            <motion.p
+              className="hero-privacy-chip"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.6 }}
+            >
+              <LockIcon /> On-device, nothing uploaded
             </motion.p>
             {/* hero-slide-wrapper: width:100%; align-self:stretch - see
                 the matching comment in landing.css. Without this, .hero-
@@ -193,12 +214,12 @@ export default function LandingPage({ onLaunch }) {
                 <motion.div
                   className="card landing-step"
                   key={step.title}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: isMobile ? 10 : 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.4 }}
                   transition={{
-                    duration: prefersReducedMotion ? 0 : 0.5,
-                    delay: prefersReducedMotion ? 0 : index * 0.15,
+                    duration: prefersReducedMotion ? 0 : isMobile ? 0.35 : 0.5,
+                    delay: prefersReducedMotion ? 0 : index * (isMobile ? 0.08 : 0.15),
                   }}
                 >
                   <span className="landing-step-number">{index + 1}</span>

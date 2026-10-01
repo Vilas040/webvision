@@ -61,6 +61,34 @@
     display: flex;
     justify-content: center;
   }
+  /* The compact video-overlay gauge is a mobile-only replacement for this
+     one - see .video-gauge-overlay below. */
+  .video-gauge-overlay {
+    display: none;
+  }
+}
+
+/* The mobile counterpart of the block above: the full-size sidebar gauge
+   is replaced by the compact one overlaid on the video (see
+   .video-gauge-overlay below and CameraStage.jsx), and two ControlBar
+   items (the session toggle and Settings) are replaced by
+   MobileActionBar's own copies - both sides of this swap are always
+   rendered, CSS just shows exactly one half per breakpoint. */
+@media (max-width: 900px) {
+  .gauge-wrapper,
+  .control-bar-item-relocated {
+    display: none;
+  }
+}
+
+/* A small FatigueGauge (size="md") pinned to a bottom corner of the video
+   itself - bottom, not top, specifically to stay clear of the alert toast
+   (live-alert.css), which spans the full top edge whenever it's showing. */
+.video-gauge-overlay {
+  position: absolute;
+  bottom: var(--space-3);
+  right: var(--space-3);
+  z-index: 2;
 }
 
 /* --- Stepper ---------------------------------------------------------------- */

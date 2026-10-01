@@ -220,3 +220,29 @@ export function CheckIcon({ className }) {
     </svg>
   );
 }
+
+// --- Icons added for the mobile redesign ---------------------------------
+
+export function MenuIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
+export function CloseIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M5 5l14 14M19 5 5 19" />
+    </svg>
+  );
+}
+
+export function ChartIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4 20V10M10 20V4M16 20v-7M4 20h16" />
+    </svg>
+  );
+}

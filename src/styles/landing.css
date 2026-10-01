@@ -63,6 +63,10 @@
      height. */
   min-height: 76px;
   padding-block: var(--space-2);
+  /* Anchors .mobile-nav-sheet's position:absolute (top:100%) directly
+     below the bar, at whatever height it ends up at any breakpoint,
+     instead of hardcoding a pixel offset that would drift out of sync. */
+  position: relative;
 }
 
 .landing-nav {
@@ -85,6 +89,131 @@
 .landing-nav a:hover,
 .landing-nav a:focus-visible {
   color: var(--text-h);
+}
+
+/* --- Mobile nav ------------------------------------------------------------
+   Exactly one of .landing-nav / .mobile-nav is ever visible - never both,
+   never neither. 900px matches the one mobile/desktop breakpoint used
+   throughout this redesign (see the hero and live-layout.css). */
+.mobile-nav {
+  display: none;
+}
+@media (max-width: 900px) {
+  .landing-nav {
+    display: none;
+  }
+  .mobile-nav {
+    display: block;
+    margin-left: auto;
+  }
+}
+
+.mobile-nav-trigger {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+  /* Above both the backdrop (z-index: 15) and the sheet (16) - .landing-
+     topbar is itself a position:sticky stacking context, so without an
+     explicit z-index here higher than both, the backdrop would cover the
+     trigger once open (plain numeric z-index comparison, not DOM order,
+     decides this once every competing element has one set) and tapping
+     the (now ×) icon again to close it would silently hit the backdrop
+     instead. */
+  position: relative;
+  z-index: 20;
+}
+.mobile-nav-trigger:hover,
+.mobile-nav-trigger:focus-visible {
+  border-color: var(--color-primary);
+}
+.mobile-nav-trigger svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* A dim (not transparent) backdrop - unlike SettingsDrawer's invisible
+   click-catcher, this sheet covers the top of the whole page rather than
+   anchoring next to a small icon, so a slight dim helps it read as "in
+   front of" the hero instead of just floating over it. Only `opacity` is
+   ever animated (see the keyframes below) - the background color itself
+   is a static value. */
+.mobile-nav-backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: rgba(5, 4, 10, 0.55);
+  cursor: default;
+  z-index: 15;
+}
+.mobile-nav-backdrop-enter {
+  animation: mobile-nav-backdrop-in var(--duration-base) var(--ease-standard) both;
+}
+.mobile-nav-backdrop-leaving {
+  animation: mobile-nav-backdrop-in var(--duration-base) var(--ease-standard) reverse both;
+}
+@keyframes mobile-nav-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mobile-nav-sheet {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) calc(var(--space-5) + var(--safe-right)) calc(var(--space-4) + var(--safe-bottom))
+    calc(var(--space-5) + var(--safe-left));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+.mobile-nav-sheet a {
+  color: var(--text);
+  text-decoration: none;
+  font-size: var(--text-md);
+  font-weight: 600;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.mobile-nav-sheet a:last-child {
+  border-bottom: none;
+}
+.mobile-nav-sheet a:hover,
+.mobile-nav-sheet a:focus-visible {
+  color: var(--text-h);
+}
+.mobile-nav-sheet-enter {
+  animation: mobile-nav-sheet-in var(--duration-base) var(--ease-standard) both;
+}
+.mobile-nav-sheet-leaving {
+  animation: mobile-nav-sheet-in var(--duration-base) var(--ease-standard) reverse both;
+}
+@keyframes mobile-nav-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* --- Generic section spacing --------------------------------------------- */
@@ -290,31 +419,16 @@
   .landing-topbar-inner {
     /* The 72-80px bar height was a desktop-specific ask - on phones, let
        it shrink back down to fit the smaller logo instead of forcing
-       the same tall bar. */
+       the same tall bar. .landing-nav itself needs no rule here any
+       more - it's hidden entirely below 900px (see .mobile-nav above),
+       which is also why the old "wrap the links under the logo" rule
+       that used to live here (and a further one below 380px) is gone -
+       there's nothing left for it to wrap. */
     min-height: 0;
     padding-block: var(--space-3);
     gap: var(--space-2);
   }
-  .landing-nav {
-    margin-left: var(--space-2);
-    gap: var(--space-2);
-  }
   .landing-section {
     padding-block: var(--space-6);
-  }
-}
-
-/* Below ~360px even the top bar's three groups get tight - let the nav
-   links wrap under the logo/button instead of squeezing horizontally. */
-@media (max-width: 380px) {
-  .landing-topbar-inner {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .landing-nav {
-    margin: 0;
-    order: 3;
-    width: 100%;
-    justify-content: center;
   }
 }

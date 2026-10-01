@@ -42,6 +42,10 @@
 @media (max-width: 900px) {
   .hero-headline {
     justify-content: center;
+    /* Fluid between 38 and 44px, scaling with the viewport in between -
+       scoped to the hero headline only, doesn't touch the global h1 rule
+       (index.css) other headings rely on. */
+    font-size: clamp(2.375rem, 9vw, 2.75rem);
   }
 }
 
@@ -63,6 +67,28 @@
   margin: 0;
 }
 
+/* The mobile stand-in for .landing-privacy-note (see LandingPage.jsx) -
+   hidden on desktop, where the full sentence is shown instead. Exactly
+   one of the two is ever visible - see the <900px override below. */
+.hero-privacy-chip {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 auto;
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.hero-privacy-chip svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
 /* .hero-copy uses align-items: flex-start (so the headline/tagline hug
    the left edge, not stretch full width) - a side effect of that is any
    plain child div shrinks to fit ITS content instead of filling the
@@ -74,6 +100,19 @@
 .hero-slide-wrapper {
   width: 100%;
   align-self: stretch;
+}
+
+/* Left-aligns the slide control with the headline above it on desktop,
+   matching .hero-copy's own left-aligned flow - .slide-to-start's base
+   rule (landing.css) centers the track instead, which is only correct
+   once .hero-copy itself switches to a centered layout below 900px (see
+   that breakpoint further down). Scoped to .hero-slide-wrapper so this
+   only affects the hero's own instance, not any other reuse of the
+   (shared) .slide-to-start control. */
+@media (min-width: 900px) {
+  .hero-slide-wrapper .slide-to-start {
+    justify-content: flex-start;
+  }
 }
 
 /* --- Face-mesh hero visual --------------------------------------------
@@ -398,46 +437,108 @@
   }
 }
 
-/* --- Responsive ------------------------------------------------------------ */
+/* --- Responsive ------------------------------------------------------------
+   Below 900px the hero becomes a true single-screen mobile composition
+   instead of a shrunk desktop layout: 100svh/100dvh tall (dvh declared
+   second so it wins where supported - svh is the fallback for browsers
+   without dvh support, not the other way around), safe-area-aware padding,
+   and the three content groups (face, headline+tagline+chip, slide
+   control) distributed across that full height via .hero-copy's own
+   justify-content: space-between - rather than just however tall the
+   content naturally is, like before. */
 @media (max-width: 900px) {
+  .hero {
+    /* .landing-topbar is position:sticky, not fixed - it still occupies
+       real space in normal flow (measured ~69-77px across the tested
+       widths/orientations), so a plain 100svh/dvh hero would always run
+       that much past the actual visible screen, pushing the slide
+       control below the fold. Subtracting a conservative estimate here
+       is what actually gets the whole composition - topbar included -
+       to fit one real screen. */
+    min-height: calc(100svh - 80px);
+    min-height: calc(100dvh - 80px);
+    /* Without this, padding-block below would ADD to the above figure
+       (content-box is the default), pushing the hero past that budget by
+       its own padding - border-box keeps the padding INSIDE it instead. */
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    padding-block: calc(var(--space-6) + var(--safe-top)) calc(var(--space-6) + var(--safe-bottom));
+    /* Landing-container already supplies the normal --space-5 inline
+       padding - this just adds the notch/rounded-corner inset on top of
+       that for landscape, where it sits on the SIDE rather than top. */
+    padding-inline: var(--safe-left) var(--safe-right);
+  }
   /* flex (not grid) + order is what lets the face render ABOVE the
      headline on phones (see .face-mesh-hero's order below) WITHOUT
      changing the actual JSX/DOM order in LandingPage.jsx - the headline
      stays first in the markup (so a screen reader, or CSS failing to
      load, still reads copy before decoration), only the VISUAL order
-     changes. */
+     changes. flex: 1 lets it fill the rest of .hero's now-fixed height.
+     align-items: stretch (the default, but .hero-inner's own BASE rule
+     above - the desktop grid one - sets align-items: center, which would
+     otherwise leak through here unless re-declared) is what lets
+     .hero-copy take the full available width below instead of shrinking
+     to fit its own content. */
   .hero-inner {
     display: flex;
     flex-direction: column;
-    min-height: auto;
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
     text-align: center;
   }
   .hero-copy {
-    align-items: center;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    /* gap is still a FLOOR between items even with space-between active -
+       together these push the slide control down near the bottom safe
+       area while keeping a sane minimum gap above it on a tall phone. */
+    justify-content: space-between;
+    /* stretch (not center!) for the same reason as .hero-inner above -
+       .hero-headline needs its full-width box to wrap its words against;
+       without this it shrinks to its own min-content width (effectively
+       one word wide, since flex-wrap always CAN break there), which was
+       collapsing the whole headline to one word per line. Each child's
+       own TEXT still centers fine via text-align: center right below. */
+    align-items: stretch;
     text-align: center;
   }
-  .hero-copy .landing-tagline,
-  .hero-copy .landing-privacy-note {
+  .hero-copy .landing-tagline {
     margin-inline: auto;
   }
-  /* Small and first - a compact "badge" above the headline rather than a
-     half-screen illustration, specifically so the slide-to-start control
-     further down still fits on screen without scrolling on a typical
-     phone (see the Playwright verification for the actual numbers this
-     was checked against). */
+  /* The full privacy sentence collapses into .hero-privacy-chip instead
+     (see LandingPage.jsx) - never both at once. */
+  .hero-copy .landing-privacy-note {
+    display: none;
+  }
+  .hero-privacy-chip {
+    display: inline-flex;
+  }
+  /* First on screen - about 60-70% of the width, in front of the aurora
+     glow that's already part of this hero section. Width (not max-width)
+     is what keeps it proportional to the screen at every tested size,
+     rather than the old fixed-px tiers that read closer to ~30-49%. 70%
+     of .hero-copy's own (narrower, padded) box lands at ~62-64% of the
+     full screen width, measured and checked at 360/390/430px. */
   .face-mesh-hero {
     order: -1;
-    max-width: 190px;
+    width: 70%;
+    max-width: 320px;
     margin: 0 auto var(--space-3);
+  }
+  /* Full width to fill the thumb zone, as asked - the 56px handle needs
+     no change, it's already that size. Scoped to the hero's own instance
+     only (see the desktop alignment rule above this block). */
+  .hero-slide-wrapper .slide-to-start-track {
+    width: 100%;
   }
 }
 
 @media (max-width: 430px) {
   .hero {
-    padding-block: var(--space-6);
-  }
-  .face-mesh-hero {
-    max-width: 150px;
+    padding-block: calc(var(--space-4) + var(--safe-top)) calc(var(--space-4) + var(--safe-bottom));
   }
   /* The aurora blobs are sized for a desktop-scale canvas - shrink them
      on a phone so they don't blow out almost the entire screen. */
@@ -457,19 +558,50 @@
 }
 
 /* On short phone viewports (common devices run anywhere from ~640px to
-   ~700px tall), the nav + compact face badge + headline + tagline +
-   privacy note can already use up most of the screen before even
-   reaching the slide-to-start control - tighten the face size and the
-   gaps between the copy block's lines so the slide control still ends
-   up on-screen without scrolling, the same height-budget approach used
-   for the Live view's gauge. Keyed on height, not width, so it also
-   kicks in for a short-but-wide window. */
+   ~700px tall), the nav + face + headline + tagline + chip can already use
+   up most of the screen before even reaching the slide-to-start control -
+   tighten the face size and the gaps between the copy block's lines so the
+   slide control still ends up on-screen without scrolling, the same
+   height-budget approach used for the Live view's gauge. Keyed on height,
+   not width, so it also kicks in for a short-but-wide window. */
 @media (max-width: 900px) and (max-height: 700px) {
   .face-mesh-hero {
-    max-width: 120px;
+    width: 50%;
+    max-width: 160px;
     margin-bottom: var(--space-2);
   }
   .hero-copy {
     gap: var(--space-2);
+  }
+}
+
+/* True landscape phones at the tested widths (360-430px wide, so under
+   ~430-500px TALL in landscape) have far less height to work with than
+   the portrait "100svh" composition above assumes - a 60-70%-of-width
+   face mesh simply doesn't fit alongside headline+chip+slide control
+   there. Mirrors App.css's existing landscape-phone video rule (same
+   @media (orientation: landscape) and (max-height: ...) pattern) rather
+   than introducing a new technique. Placed last so it wins over the
+   max-height:700px block above when both match. Checked against a real
+   360x360 landscape viewport (a 360-wide phone rotated) - the single
+   tightest case - until the full stack (mesh + headline + tagline + chip
+   + slide control + padding) actually fit without vertical overflow. */
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  .hero {
+    padding-block: var(--safe-top) var(--safe-bottom);
+  }
+  .face-mesh-hero {
+    width: 13%;
+    max-width: 60px;
+    margin-bottom: 0;
+  }
+  .hero-copy {
+    gap: 0;
+  }
+  /* The 38-44px fluid range is a portrait-height budget - this is the
+     single tightest case, so it drops below that range rather than
+     forcing a scroll on an otherwise-deliberately-one-screen hero. */
+  .hero-headline {
+    font-size: 1.75rem;
   }
 }

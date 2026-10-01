@@ -75,6 +75,20 @@
   --space-6: 24px;
   --space-8: 32px;
 
+  /* --- Safe-area insets -----------------------------------------------------
+     Zero on most devices/browsers, nonzero on a phone with a notch/home
+     indicator/rounded-corner display - env() needs viewport-fit=cover in
+     index.html's viewport meta tag to report real values at all, otherwise
+     it silently stays 0 (still safe - these fall back to plain 0px either
+     way). Used via calc(var(--space-X) + var(--safe-bottom)) etc. wherever
+     content sits flush against a screen edge: the mobile hero, the sticky
+     bottom action bar, and the Analytics sheet. Left/right matter mainly in
+     LANDSCAPE, where the notch sits on the side instead of the top. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
   /* --- Corner rounding ----------------------------------------------------- */
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -230,6 +244,19 @@ html {
 
 body {
   margin: 0;
+}
+
+/* Form controls don't inherit the page font by default (the browser gives
+   them their own native control font instead) - this is the one place
+   Geist silently never reaches without an explicit reset. font: inherit
+   pulls in family/size/weight/line-height together, covering every
+   current and future button/input/select/textarea in one place instead
+   of relying on each one (like .btn) to set font-family itself. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
 /* Deliberately NOT boxed/width-capped here - #root is shared by both the

@@ -29,7 +29,24 @@
 
 /* z-index matters here, and it's not just decoration - see the bug note
    below. The ENTERING page must always paint on top of the LEAVING one,
-   in both directions. */
+   in both directions.
+   IMPORTANT for anything position:fixed rendered inside here (the Live
+   view's MobileActionBar, its Analytics sheet, the landing page's mobile
+   nav sheet): an element under a CSS animation that touches `transform`
+   is a containing block for fixed-position descendants for as long as
+   that animation's result stays applied - animation-fill-mode: both
+   keeps it applied forever after the animation finishes, and this stays
+   true even though the animation's own end state is a visual no-op
+   (translateY(0) scale(1)) - getComputedStyle still reports a resolved
+   matrix, never the literal `none` keyword, as long as the animation is
+   still attached. That silently turns .page-enter into the "viewport"
+   those fixed descendants measure against instead of the real one,
+   anchoring them to .app's own (often shorter) box. That's exactly why
+   each of those three pieces renders via a React portal straight to
+   document.body (see MobileActionBar.jsx, AppView.jsx's analytics-dock,
+   and MobileNav.jsx) instead of relying on position:fixed from wherever
+   they happen to sit in the tree - don't remove those portals without
+   re-solving this. */
 .page-enter {
   animation: page-in 500ms var(--ease-standard) both;
   position: relative;
