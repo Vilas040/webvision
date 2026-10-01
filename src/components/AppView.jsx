@@ -109,6 +109,12 @@ const MODEL_URL =
 const MOBILE_TARGET_FPS = 18;
 const MOBILE_FRAME_INTERVAL_MS = 1000 / MOBILE_TARGET_FPS;
 
+// How long detection can go without finding a face before the live view
+// swaps to the "Can't see your face" overlay (see noFaceSinceRef below).
+// Long enough that a brief glance away or a blink-heavy frame doesn't
+// trigger it, short enough that it's clearly tied to what just happened.
+const NO_FACE_TIMEOUT_MS = 6_000;
+
 // navigator.vibrate() patterns, in milliseconds, alternating
 // [vibrate, pause, vibrate, pause, ...]. Microsleep gets a busier pattern
 // so it feels more urgent than plain High fatigue by touch alone (useful
@@ -308,6 +314,11 @@ export default function AppView({ onExit }) {
   // track has died (some phones kill the camera while backgrounded) and
   // restart it.
   const streamRef = useRef(null);
+  // Timestamp (performance.now()) of the moment a face was last NOT found,
+  // or null while a face is currently being found (or detection hasn't
+  // started yet). Read/written only inside detectFrame - see
+  // NO_FACE_TIMEOUT_MS above for what it drives.
+  const noFaceSinceRef = useRef(null);
   // The Screen Wake Lock sentinel, or null if unsupported/not currently
   // held. The browser auto-releases this whenever the tab is hidden, so it
   // must be re-requested when the tab becomes visible again (see the
@@ -657,6 +668,11 @@ export default function AppView({ onExit }) {
     let cancelled = false;
     // Throttles the temporary pitch console.log to once per second (see below).
     let lastPitchLogTime = 0;
+    // True once detectFrame has actually seen a decoded video frame -
+    // that's the point cameraState flips to "live" (see the readyState
+    // check inside detectFrame below), not merely once the model has
+    // loaded. Local to this effect, fresh for every cameraAttempt.
+    let madeFirstFrame = false;
     // Captured once, here, so the cleanup function below reads a stable
     // reference instead of videoRef.current (which the linter correctly
     // points out could theoretically point somewhere else - or be null -
@@ -670,7 +686,26 @@ export default function AppView({ onExit }) {
       setCameraState(isPermissionDeniedError(err) ? "denied" : "error");
     }
 
+    // The model failed to load (e.g. no internet, CDN blocked) - distinct
+    // from handleCameraFailure since getUserMedia already succeeded by this
+    // point, so the camera stream needs to be torn down explicitly (nothing
+    // else will do it before the user retries).
+    function handleModelFailure() {
+      if (cancelled) return;
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      if (videoElement) videoElement.srcObject = null;
+      setCameraErrorMessage(
+        "Could not load the face detection model. Check your internet connection, then click Retry."
+      );
+      setIsPermissionDenied(false);
+      setCameraState("error");
+    }
+
     function start() {
+      noFaceSinceRef.current = null;
       setCameraState("requesting");
       setCameraErrorMessage(null);
       setIsPermissionDenied(false);
@@ -689,32 +724,38 @@ export default function AppView({ onExit }) {
     }
 
     async function setupFaceLandmarker() {
-      // FilesetResolver downloads the WASM files that MediaPipe needs
-      // to actually run the AI model inside the browser.
-      const filesetResolver = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
-      );
+      try {
+        // FilesetResolver downloads the WASM files that MediaPipe needs
+        // to actually run the AI model inside the browser.
+        const filesetResolver = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+        );
 
-      // Create the face landmark detector itself. "VIDEO" mode tells it
-      // to expect a continuous stream of frames (as opposed to single images).
-      faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-        },
-        runningMode: "VIDEO",
-        numFaces: 1,
-        outputFacialTransformationMatrixes: true,
-      });
+        // Create the face landmark detector itself. "VIDEO" mode tells it
+        // to expect a continuous stream of frames (as opposed to single images).
+        faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+          baseOptions: {
+            modelAssetPath: MODEL_URL,
+          },
+          runningMode: "VIDEO",
+          numFaces: 1,
+          outputFacialTransformationMatrixes: true,
+        });
+      } catch {
+        handleModelFailure();
+        return;
+      }
 
       if (cancelled) {
         faceLandmarker.close();
         return;
       }
 
-      setCameraState("live");
-
-      // Once the model is ready, start the detect-and-draw loop. Scheduled
-      // via requestAnimationFrame (rather than calling detectFrame()
+      // Deliberately NOT setCameraState("live") here - that now happens
+      // inside detectFrame, the first time it actually sees a ready video
+      // frame (see madeFirstFrame below), so "Camera" only shows as done
+      // once something is genuinely on screen. Start the detect-and-draw
+      // loop via requestAnimationFrame (rather than calling detectFrame()
       // directly) so it receives a real rAF timestamp on its very first
       // call too - detectFrame's mobile FPS throttle compares against that.
       animationFrameId = requestAnimationFrame(detectFrame);
@@ -750,6 +791,11 @@ export default function AppView({ onExit }) {
         return;
       }
 
+      if (!madeFirstFrame) {
+        madeFirstFrame = true;
+        setCameraState("live");
+      }
+
       syncCanvasSize();
 
       // Run the model on the current video frame. `performance.now()` gives
@@ -778,6 +824,13 @@ export default function AppView({ onExit }) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       if (result.faceLandmarks.length > 0) {
+        if (noFaceSinceRef.current !== null) {
+          noFaceSinceRef.current = null;
+          // Detection never stopped while the "no-face" overlay was up -
+          // it just covered the video - so finding a face again clears it
+          // automatically, no Retry click needed.
+          setCameraState("live");
+        }
         const landmarks = result.faceLandmarks[0]; // landmarks of the first (only) face
         ctx.fillStyle = "#00ff00";
         for (const point of landmarks) {
@@ -1011,6 +1064,13 @@ export default function AppView({ onExit }) {
       } else {
         // No face this frame: don't update the fatigue score, just flag it.
         setFaceDetected(false);
+
+        const now = performance.now();
+        if (noFaceSinceRef.current === null) {
+          noFaceSinceRef.current = now;
+        } else if (now - noFaceSinceRef.current > NO_FACE_TIMEOUT_MS) {
+          setCameraState("no-face");
+        }
       }
     }
 

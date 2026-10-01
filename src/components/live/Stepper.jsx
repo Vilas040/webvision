@@ -23,7 +23,10 @@ const STEP_HINTS = [
 // for its own reasons; this just reads them to decide which step to
 // highlight, it doesn't add any new state of its own.
 export default function Stepper({ cameraState, calibrationStatus }) {
-  const cameraDone = cameraState === "live";
+  // "no-face" is still fundamentally live (camera + model are up, detection
+  // keeps running) - it just means no face is visible right now, which
+  // isn't a reason to send the user back to "Camera" step one.
+  const cameraDone = cameraState === "live" || cameraState === "no-face";
   const calibrationDone = calibrationStatus === "done";
 
   // Which step (0, 1, or 2) counts as "the current one" right now.

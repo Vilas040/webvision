@@ -21,7 +21,7 @@ import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon,
 // only decides what to SHOW for a given cameraState.
 export default function CameraStage({
   // --- Camera lifecycle ---
-  cameraState, // "idle" | "requesting" | "loading-model" | "live" | "denied" | "error"
+  cameraState, // "idle" | "requesting" | "loading-model" | "live" | "no-face" | "denied" | "error"
   cameraErrorMessage,
   isPermissionDenied,
   onTurnOnCamera,
@@ -72,6 +72,12 @@ export default function CameraStage({
   // being read, then it follows the current fatigue state.
   const ringClass = !faceDetected ? "video-ring-neutral" : fatigueStateClass;
   const calibrationDone = calibrationStatus === "done";
+  // "no-face" is still fundamentally the live view (camera + model are both
+  // up, detection keeps running underneath) - it just also needs the
+  // Stepper/sidebar, so it's grouped with "live" for layout purposes. Kept
+  // separate from the cameraState checks below that decide what overlay to
+  // show on top of the video.
+  const isLive = cameraState === "live" || cameraState === "no-face";
   // The pulsing glow ring only runs while a High/Microsleep alert is
   // actually being shown - not merely whenever fatigueState is High - so
   // it's tied to the alert itself, matching "a pulsing glow ring around
@@ -135,6 +141,23 @@ export default function CameraStage({
             </div>
           )}
 
+          {/* Shown once no face has been found for a few seconds straight -
+              detection keeps running underneath (see noFaceSinceRef in
+              AppView), so this clears itself the moment a face is found
+              again. Retry is still offered for the case where the camera
+              itself is the problem (covered lens, wrong camera picked). */}
+          {cameraState === "no-face" && (
+            <div className="camera-overlay">
+              <p className="camera-error-message">
+                Can't see your face. Move into the light and make sure your face is in frame.
+              </p>
+              <button type="button" className="btn btn-primary" onClick={onRetryCamera}>
+                <RefreshIcon />
+                Retry
+              </button>
+            </div>
+          )}
+
           {/* A thin bright line sweeping top-to-bottom while calibration is
               actively running - purely decorative, a visual cue that
               something is being measured right now. */}
@@ -148,7 +171,7 @@ export default function CameraStage({
 
           {/* The only alert UI on the whole page - see AlertToast.jsx for
               why it owns its own enter/leave/auto-dismiss timing locally. */}
-          {cameraState === "live" && (
+          {isLive && (
             <AlertToast
               alertBannerOpen={alertBannerOpen}
               lastAlertContent={lastAlertContent}
@@ -160,11 +183,15 @@ export default function CameraStage({
         </div>
       </div>
 
-      {/* Available before the camera is live (requesting/denied/error), so
-          a stuck "Requesting permission..." or a denied/error screen can
-          always be backed out of. Once live, "Turn off camera" moves into
-          the control bar instead. */}
-      {cameraState !== "idle" && cameraState !== "live" && (
+      {/* Available any time there's no other way to turn the camera off:
+          before it's live (requesting/denied/error - so a stuck "Requesting
+          permission..." or a denied/error screen can always be backed out
+          of), and once live but still before calibration finishes (the
+          calibration prompt has no turn-off affordance of its own - without
+          this, someone who can't get a face recognized, e.g. "no-face",
+          would have no way to turn the camera off). Once calibration is
+          done, the control bar's own "Turn off camera" takes over. */}
+      {cameraState !== "idle" && !calibrationDone && (
         <div className="camera-stage-toolbar">
           <button type="button" className="btn btn-secondary" onClick={onTurnOffCamera}>
             <CameraOffIcon />
@@ -225,79 +252,84 @@ export default function CameraStage({
     </div>
   );
 
-  // Before the camera is live, there's no sidebar content yet (no gauge/
-  // metrics/controls to show) - just the video column, centered, and no
-  // stepper-driven two-column grid.
-  if (cameraState !== "live") {
-    return (
-      <div className="live-layout live-layout-solo">
-        {videoColumn}
-      </div>
-    );
-  }
-
+  // IMPORTANT: this always returns the SAME tree shape (a Fragment holding
+  // an optional Stepper and one .live-layout div with videoColumn as its
+  // first child) regardless of cameraState - only content INSIDE that
+  // shape is conditional. Before the camera is live there's no sidebar
+  // content yet (no gauge/metrics/controls to show), so that part is
+  // simply omitted - but the div itself, and videoColumn's position as its
+  // first child, never change. Switching to a different root element (e.g.
+  // returning a bare div in one case and a Fragment+div in another) would
+  // make React tear down and remount the whole subtree whenever cameraState
+  // changes, which destroys the <video>/<canvas> DOM nodes - including
+  // right when the camera stream has just been attached to them. That was
+  // a real regression here once (the stream stayed on, but the freshly
+  // remounted <video> never got its srcObject set again and detection
+  // could never see a ready frame), so don't reintroduce it.
   return (
     <>
-      <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />
-      <div className="live-layout">
+      {isLive && <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />}
+      <div className={isLive ? "live-layout" : "live-layout live-layout-solo"}>
         {videoColumn}
 
-        {/* display: contents on mobile - see live-layout.css - so these
-            three children flow directly into the same single column right
-            after the video, giving "video, then gauge, then groups" with
-            no extra mobile-specific markup. */}
-        <div className="live-sidebar">
-          <div className="gauge-wrapper">
-            <FatigueGauge
-              value={scorePercent}
-              valueText={scorePercent}
-              label={fatigueState}
-              stateClass={fatigueStateClass}
-              size="lg"
-            />
-          </div>
+        {isLive && (
+          // display: contents on mobile - see live-layout.css - so these
+          // three children flow directly into the same single column right
+          // after the video, giving "video, then gauge, then groups" with
+          // no extra mobile-specific markup.
+          <div className="live-sidebar">
+            <div className="gauge-wrapper">
+              <FatigueGauge
+                value={scorePercent}
+                valueText={scorePercent}
+                label={fatigueState}
+                stateClass={fatigueStateClass}
+                size="lg"
+              />
+            </div>
 
-          <div className="metrics-group-list">
-            <MetricGroup
-              icon={EyeIcon}
-              title="Eyes"
-              primaryRows={[
-                { label: "PERCLOS", value: `${perclos.toFixed(1)}%` },
-                { label: "Blinks/min", value: blinksPerMinute },
-              ]}
-              secondaryRows={[
-                { label: "EAR", value: ear.toFixed(3) },
-                { label: "Blinks", value: blinkCount },
-              ]}
-              showDetails={showDetails}
-            />
-            <MetricGroup
-              icon={MouthIcon}
-              title="Mouth"
-              primaryRows={[{ label: "Yawns", value: yawnCount }]}
-              secondaryRows={[{ label: "MAR", value: mar.toFixed(3) }]}
-              showDetails={showDetails}
-            />
-            <MetricGroup
-              icon={HeadIcon}
-              title="Head"
-              primaryRows={[{ label: "Nods", value: nodCount }]}
-              secondaryRows={[{ label: "Pitch", value: `${pitch.toFixed(1)}°` }]}
-              showDetails={showDetails}
-            />
-            <button
-              type="button"
-              className={showDetails ? "details-toggle details-toggle-open" : "details-toggle"}
-              onClick={() => setShowDetails((prev) => !prev)}
-              aria-expanded={showDetails}
-            >
-              {showDetails ? "Hide details" : "Show details"}
-              <ChevronDownIcon />
-            </button>
-          </div>
+            <div className="metrics-group-list">
+              <MetricGroup
+                icon={EyeIcon}
+                title="Eyes"
+                primaryRows={[
+                  { label: "PERCLOS", value: `${perclos.toFixed(1)}%` },
+                  { label: "Blinks/min", value: blinksPerMinute },
+                ]}
+                secondaryRows={[
+                  { label: "EAR", value: ear.toFixed(3) },
+                  { label: "Blinks", value: blinkCount },
+                ]}
+                showDetails={showDetails}
+              />
+              <MetricGroup
+                icon={MouthIcon}
+                title="Mouth"
+                primaryRows={[{ label: "Yawns", value: yawnCount }]}
+                secondaryRows={[{ label: "MAR", value: mar.toFixed(3) }]}
+                showDetails={showDetails}
+              />
+              <MetricGroup
+                icon={HeadIcon}
+                title="Head"
+                primaryRows={[{ label: "Nods", value: nodCount }]}
+                secondaryRows={[{ label: "Pitch", value: `${pitch.toFixed(1)}°` }]}
+                showDetails={showDetails}
+              />
+              <button
+                type="button"
+                className={showDetails ? "details-toggle details-toggle-open" : "details-toggle"}
+                onClick={() => setShowDetails((prev) => !prev)}
+                aria-expanded={showDetails}
+              >
+                {showDetails ? "Hide details" : "Show details"}
+                <ChevronDownIcon />
+              </button>
+            </div>
 
-          {sidebarFooter}
-        </div>
+            {sidebarFooter}
+          </div>
+        )}
       </div>
     </>
   );
