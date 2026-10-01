@@ -1,5 +1,5 @@
-/* The Privacy section's animated counter, and the final call-to-action
-   section. See ../components/landing/PrivacyCounter.jsx. */
+/* The Privacy section's animated counter. See
+   ../components/landing/PrivacyCounter.jsx. */
 
 .privacy-counter {
   margin-top: var(--space-6);
@@ -55,18 +55,6 @@
     opacity: 0.4;
     transform: scale(0.8);
   }
-}
-
-/* --- Final call to action --------------------------------------------------- */
-.final-cta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.final-cta-button {
-  margin-top: var(--space-1);
 }
 
 @media (max-width: 430px) {

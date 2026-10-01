@@ -5,9 +5,8 @@ import { createRoot } from 'react-dom/client'
 // font-display: swap internally, which tells the browser to show text
 // in a fallback font immediately and swap to the real one once it's
 // downloaded, instead of leaving text invisible while fonts load.
-import '@fontsource-variable/space-grotesk'
-import '@fontsource-variable/inter'
-import '@fontsource-variable/jetbrains-mono'
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
 import './index.css'
 import App from './App.jsx'
 

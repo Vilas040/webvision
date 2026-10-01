@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { motion, useMotionValue, useTransform, useReducedMotion, animate } from "motion/react";
 import { LockIcon } from "../icons/Icons.jsx";
 
@@ -9,11 +8,13 @@ import { LockIcon } from "../icons/Icons.jsx";
 const START_VALUE = 482391;
 
 // A little showmanship around a claim that's actually true: a counter
-// that animates DOWN to a permanent "0" the moment it scrolls into view,
-// next to a lock icon - "bytes uploaded" really does stay at zero
-// forever, since every bit of video processing happens on-device (see
-// the Privacy section text elsewhere on this page, and the app's own
-// camera code, which never calls fetch()/XHR with any video data).
+// that animates DOWN to "0" every time it scrolls into view, next to a
+// lock icon - "bytes uploaded" really does stay at zero forever, since
+// every bit of video processing happens on-device (see the Privacy
+// section text elsewhere on this page, and the app's own camera code,
+// which never calls fetch()/XHR with any video data). Replays on every
+// visit (not just once) so it still makes an impression if someone
+// scrolls past it, away, and back again.
 export default function PrivacyCounter() {
   const prefersReducedMotion = useReducedMotion();
   // A Motion "motion value" - a number Motion can animate smoothly
@@ -21,24 +22,25 @@ export default function PrivacyCounter() {
   // text directly, via useTransform below).
   const count = useMotionValue(START_VALUE);
   const rounded = useTransform(count, (value) => Math.round(value).toLocaleString());
-  const hasAnimatedRef = useRef(false);
 
   return (
     <motion.div
       className="privacy-counter"
       onViewportEnter={() => {
-        // Only ever plays once - onViewportEnter can fire again if the
-        // user scrolls back up and down, and re-counting down each time
-        // would feel gimmicky rather than showing a "one true reading".
-        if (hasAnimatedRef.current) return;
-        hasAnimatedRef.current = true;
         if (prefersReducedMotion) {
           count.set(0);
         } else {
           animate(count, 0, { duration: 1.8, ease: "easeOut" });
         }
       }}
-      viewport={{ once: true, amount: 0.6 }}
+      onViewportLeave={() => {
+        // Reset back to the starting number while off-screen (not
+        // visible, so no visual jump) - this is what lets the countdown
+        // play again in full the next time it scrolls into view, instead
+        // of just staying at 0 after the first time.
+        count.set(START_VALUE);
+      }}
+      viewport={{ once: false, amount: 0.4 }}
     >
       <LockIcon className="privacy-counter-lock" />
       <div className="privacy-counter-value tabular-nums">

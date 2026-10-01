@@ -63,6 +63,19 @@
   margin: 0;
 }
 
+/* .hero-copy uses align-items: flex-start (so the headline/tagline hug
+   the left edge, not stretch full width) - a side effect of that is any
+   plain child div shrinks to fit ITS content instead of filling the
+   column. Without this rule, the slide-to-start control below (a chain
+   of nested width:100%/width:min(...,100%) rules - see .slide-to-start*
+   in landing.css) has nothing definite to measure its own width against
+   and collapses down to almost nothing. align-self: stretch overrides
+   just this one child back to full width, independent of its siblings. */
+.hero-slide-wrapper {
+  width: 100%;
+  align-self: stretch;
+}
+
 /* --- Face-mesh hero visual -------------------------------------------- */
 .face-mesh-hero {
   width: 100%;

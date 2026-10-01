@@ -27,16 +27,29 @@
 }
 
 /* --- Top bar ------------------------------------------------------------ */
-/* Sticky + a translucent blurred background, so it stays legible over
-   whatever scrolls underneath it (the aurora background, the marquee) -
-   this is the one other place besides the stat chips that uses
-   backdrop-filter, intentionally kept rare per the "used sparingly"
-   guidance from the last redesign pass. */
+/* Sticky, but transparent until the page actually scrolls (see the
+   `scrolled` state in LandingPage.jsx) - so it doesn't compete with the
+   hero visually at the very top, then gains a translucent blurred
+   background once there's real content scrolling underneath it to stay
+   legible against. This is a one-time transition driven by a state
+   change, not a continuous animation - the three properties below only
+   ever move once per scroll/un-scroll, never in a loop. */
 .landing-topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  backdrop-filter: none;
+  transition: background var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard),
+    backdrop-filter var(--duration-base) var(--ease-standard);
+}
+/* This is the one place besides the stat chips that uses backdrop-
+   filter, intentionally kept rare per the "used sparingly" guidance from
+   an earlier redesign pass. */
+.landing-topbar-scrolled {
+  border-bottom-color: var(--border);
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(10px);
 }
@@ -45,7 +58,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding-block: var(--space-4);
+  /* min-height (not padding alone) is what reliably hits the asked-for
+     72-80px bar on desktop regardless of the logo's exact rendered
+     height. */
+  min-height: 76px;
+  padding-block: var(--space-2);
 }
 
 .landing-nav {
@@ -97,13 +114,35 @@
   text-align: center;
 }
 
-.landing-footer-credit {
+/* A thin gradient line above the two credit lines - same gradient as the
+   hero headline/buttons, so it reads as part of the same visual system
+   rather than a generic <hr>. */
+.landing-footer-divider {
+  width: 120px;
+  height: 1px;
+  margin: 0 auto;
+  background: var(--gradient-accent);
+  opacity: 0.4;
+  border: none;
+}
+
+.landing-footer-credit-line {
   font-size: var(--text-sm);
   color: var(--muted);
   margin: 0;
 }
-.landing-footer-credit strong {
-  color: var(--text-h);
+
+/* The second line is the actual "byline" - bigger, and the same gradient
+   text-fill technique as .hero-headline-word, so it's the visual focal
+   point of the footer instead of the muted line above it. */
+.landing-footer-credit-name {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  margin: 0;
+  background: var(--gradient-accent);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
 }
 
 /* --- Slide to start ------------------------------------------------------- */
@@ -116,10 +155,15 @@
   width: 100%;
 }
 
+/* 380px max / 100% on phones (min() picks whichever is smaller), 64px
+   tall - sized so the handle (56px) and the label area both have real
+   breathing room; the old 320x56 box was tight enough that a layout hiccup
+   (see .hero-slide-wrapper below) could make the handle visually crowd
+   the label even before the collapse bug. */
 .slide-to-start-track {
   position: relative;
-  width: min(320px, 100%);
-  height: 56px;
+  width: min(380px, 100%);
+  height: 64px;
   border-radius: var(--radius-full);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -138,23 +182,39 @@
   transition: width var(--duration-fast) var(--ease-standard);
 }
 
+/* The label's own box is pinned to the space RIGHT of the handle's
+   resting position (4px inset + 56px handle + a bit of breathing room =
+   68px) through to the track's right edge - never centered across the
+   WHOLE track, which is what used to let the handle sit on top of the
+   text at rest. The handle naturally slides over part of this area as
+   it's dragged (expected - that's the "slide to reveal progress" feel),
+   but at rest the full label is always clear of it. */
+.slide-to-start-label-area {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 68px;
+  right: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .slide-to-start-label {
-  position: relative;
-  width: 100%;
-  text-align: center;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
-  pointer-events: none;
+  white-space: nowrap;
   user-select: none;
-  overflow: hidden;
 }
 
 /* The shimmer hint: a translucent diagonal gradient bar swept across the
-   label via `transform: translateX` - NOT `background-position`, which
-   would be the more typical way to write a shimmer but would violate the
-   "animate transform/opacity only" rule. */
-.slide-to-start-label::after {
+   label AREA (not just the text) via `transform: translateX` - NOT
+   `background-position`, which would be the more typical way to write a
+   shimmer but would violate the "animate transform/opacity only" rule. */
+.slide-to-start-label-area::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -173,12 +233,14 @@
   }
 }
 
+/* 56px handle in a 64px track with the same 4px inset top/left as
+   before - 4 + 56 + 4 = 64, so it still fits the track's height exactly. */
 .slide-to-start-handle {
   position: absolute;
   left: 4px;
   top: 4px;
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   border-radius: var(--radius-full);
   border: none;
   background: var(--gradient-button);
@@ -226,6 +288,10 @@
 /* --- Phone-width layout --------------------------------------------------- */
 @media (max-width: 430px) {
   .landing-topbar-inner {
+    /* The 72-80px bar height was a desktop-specific ask - on phones, let
+       it shrink back down to fit the smaller logo instead of forcing
+       the same tall bar. */
+    min-height: 0;
     padding-block: var(--space-3);
     gap: var(--space-2);
   }

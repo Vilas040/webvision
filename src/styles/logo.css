@@ -24,6 +24,45 @@
   font-size: var(--text-2xl);
 }
 
+/* The landing page's own (bigger, more noticeable) top-bar logo - see
+   the landingNav entry in Logo.jsx's SIZES. The SVG's width/height
+   ATTRIBUTES (set from SIZES.landingNav = 46) are just the baseline; the
+   CSS width/height below is what actually wins and what the phone media
+   query further down can override down to a 36px floor. */
+.logo-landing-nav .logo-mark {
+  width: 46px;
+  height: 46px;
+}
+.logo-landing-nav .logo-wordmark {
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+/* The blinking eye - pinches the whole eye group (outline + iris +
+   pupil, see the .logo-eye group in Logo.jsx) shut and back open.
+   transform-box/transform-origin keep the scale centered on the eye
+   itself instead of the SVG's corner - same technique as
+   .face-mesh-eyes/.face-mesh-idle-eyes. ~5s sits in the middle of the
+   "every 4 to 6 seconds" range asked for. */
+.logo-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logo-eye-blink 5s ease-in-out infinite;
+}
+@keyframes logo-eye-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.05);
+  }
+  97% {
+    transform: scaleY(1);
+  }
+}
+
 /* The rotating scan-ring - transform-box/transform-origin make the
    rotation pivot around the ring's own center (the SVG's default
    transform origin is the whole document's corner, not the shape's
@@ -41,10 +80,24 @@
   }
 }
 
-/* Freezes the animation (rather than removing it) when a caller passes
+/* Freezes both loops (rather than removing them) when a caller passes
    animated={false} - e.g. the small copy of the logo in the app view's
    header, kept still so it isn't one more continuous animation running
    alongside the detection loop. */
-.logo-mark-paused .logo-ring {
+.logo-mark-paused .logo-ring,
+.logo-mark-paused .logo-eye {
   animation-play-state: paused;
+}
+
+/* The landing-nav logo shrinks on phones along with the rest of the top
+   bar, but never past a 36px mark - smaller than that and the eye detail
+   (outline + iris + pupil + 8 scan dots) starts looking muddy. */
+@media (max-width: 430px) {
+  .logo-landing-nav .logo-mark {
+    width: 36px;
+    height: 36px;
+  }
+  .logo-landing-nav .logo-wordmark {
+    font-size: var(--text-md);
+  }
 }

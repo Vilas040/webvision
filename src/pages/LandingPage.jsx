@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import SlideToStart from "../components/SlideToStart.jsx";
 import Logo from "../components/Logo.jsx";
@@ -7,7 +8,6 @@ import Marquee from "../components/landing/Marquee.jsx";
 import FeatureGrid from "../components/landing/FeatureGrid.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
-import { useMagneticHover } from "../hooks/useMagneticHover.js";
 import "../styles/landing.css";
 import "../styles/landing-hero.css";
 import "../styles/landing-features.css";
@@ -83,39 +83,37 @@ function AnimatedHeadline({ text }) {
 }
 
 // The marketing-free landing page: a hero, a signal marquee, a features
-// grid, a 3-step explainer, a privacy section, a closing call to action,
-// and a footer. No login, sign-up, or pricing - `onLaunch` is the only
-// way this page does anything (the top-bar button, both slide-to-enter
-// controls, and nothing else all call it).
+// grid, a 3-step explainer, and a privacy section, then a footer. No
+// login, sign-up, or pricing - `onLaunch` is the only way this page does
+// anything, and the hero's slide-to-start is the ONLY control that calls
+// it (deliberately just one entry point into the app, not several).
 export default function LandingPage({ onLaunch }) {
   const prefersReducedMotion = useReducedMotion();
-  // The magnetic hover effect (desktop/mouse only - see the hook itself)
-  // applied to just the two most prominent calls to action, not every
-  // button on the page. Destructured into flat variables (rather than
-  // passing navCta.ref/navCta.style straight into the JSX below) so
-  // there's no nested property access on a ref for the linter to trip
-  // over.
-  const { ref: navCtaRef, style: navCtaStyle } = useMagneticHover();
-  const { ref: finalCtaRef, style: finalCtaStyle } = useMagneticHover();
+  // Starts transparent; gains a blurred background once the page has
+  // scrolled even a little, so the nav doesn't compete with the hero
+  // visually at the very top but stays legible once content scrolls
+  // underneath it. A plain boolean (not the scroll position itself) is
+  // all the CSS class below needs.
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    function handleScroll() {
+      setScrolled(window.scrollY > 8);
+    }
+    handleScroll(); // in case the page loads already scrolled (e.g. a hash link)
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   return (
     <div className="landing">
-      <header className="landing-topbar">
+      <header className={scrolled ? "landing-topbar landing-topbar-scrolled" : "landing-topbar"}>
         <div className="landing-container landing-topbar-inner">
-          <Logo size="nav" />
+          <Logo size="landing-nav" />
           <nav className="landing-nav" aria-label="Page sections">
             <a href="#how-it-works">How it works</a>
             <a href="#privacy">Privacy</a>
           </nav>
-          <motion.button
-            type="button"
-            ref={navCtaRef}
-            style={navCtaStyle}
-            className="btn btn-primary btn-shine"
-            onClick={onLaunch}
-          >
-            Launch app
-          </motion.button>
         </div>
       </header>
 
@@ -142,7 +140,14 @@ export default function LandingPage({ onLaunch }) {
             >
               Your video never leaves this device - all detection runs locally in your browser.
             </motion.p>
+            {/* hero-slide-wrapper: width:100%; align-self:stretch - see
+                the matching comment in landing.css. Without this, .hero-
+                copy's align-items: flex-start would let this div shrink
+                to fit its content instead of filling the column, which
+                is what was collapsing the slide-to-start track down to
+                almost nothing. */}
             <motion.div
+              className="hero-slide-wrapper"
               initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.7 }}
@@ -217,24 +222,6 @@ export default function LandingPage({ onLaunch }) {
             it yourself from the History tab.
           </p>
           <PrivacyCounter />
-        </div>
-      </section>
-
-      {/* --- Final call to action ------------------------------------------ */}
-      <section className="landing-section final-cta">
-        <div className="landing-container">
-          <h2>Ready when you are</h2>
-          <p className="landing-tagline">No account, no setup - just your camera and ten seconds.</p>
-          <SlideToStart onComplete={onLaunch} />
-          <motion.button
-            type="button"
-            ref={finalCtaRef}
-            style={finalCtaStyle}
-            className="btn btn-secondary btn-shine final-cta-button"
-            onClick={onLaunch}
-          >
-            Or just launch the app
-          </motion.button>
         </div>
       </section>
 

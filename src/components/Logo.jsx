@@ -1,13 +1,25 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
+import { motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
+import { isTouchDevice } from "../utils/device.js";
 import "../styles/logo.css";
 
-// Pixel size of the SVG at each of the two places the logo appears - the
-// nav bars (landing top bar, app header) and the landing hero. Same
-// viewBox either way, so it stays crisp when scaled up.
+// Pixel size of the SVG at each of the places the logo appears - the app
+// view's header (nav), the landing page's own (bigger) top bar
+// (landing-nav), and the landing hero. Same viewBox either way, so it
+// stays crisp when scaled up. landing-nav's actual rendered size is
+// further overridden responsively in logo.css (see .logo-landing-nav) -
+// this is just its baseline/desktop value.
 const SIZES = {
   nav: 28,
+  "landing-nav": 46,
   hero: 72,
 };
+
+// How far (in px) the pupil is allowed to drift off-center while
+// following the cursor - small and fixed, so it reads as "glancing
+// toward the cursor", not a cartoon eyeball chasing it around the
+// screen.
+const PUPIL_MAX_OFFSET = 2.5;
 
 // The ring of small dots "scanning" around the eye - echoes the green
 // landmark dots the app itself draws on your face during detection. Each
@@ -39,10 +51,50 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
   const uid = useId();
   const gradientId = `logo-gradient-${uid}`;
   const px = SIZES[size] ?? SIZES.nav;
+  const svgRef = useRef(null);
+  const prefersReducedMotion = useReducedMotion();
+
+  // The pupil's cursor-follow offset - a Motion "motion value" (not
+  // React state), so it updates every pointermove without triggering a
+  // re-render; useSpring eases it toward each new target instead of
+  // snapping, same technique as useMagneticHover.js.
+  const pupilX = useMotionValue(0);
+  const pupilY = useMotionValue(0);
+  const pupilSpringX = useSpring(pupilX, { stiffness: 300, damping: 24, mass: 0.4 });
+  const pupilSpringY = useSpring(pupilY, { stiffness: 300, damping: 24, mass: 0.4 });
+
+  useEffect(() => {
+    // Desktop/mouse only (same guard as useMagneticHover.js), skipped
+    // entirely when animated={false} (the app view's static header logo)
+    // or under prefers-reduced-motion - never attaches a listener in any
+    // of those cases, rather than attaching one that just does nothing.
+    if (!animated || prefersReducedMotion) return undefined;
+    if (isTouchDevice()) return undefined;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return undefined;
+
+    function handlePointerMove(event) {
+      const svg = svgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      const dx = event.clientX - (rect.left + rect.width / 2);
+      const dy = event.clientY - (rect.top + rect.height / 2);
+      // Normalized to a FIXED small length, not scaled by distance - the
+      // pupil always nudges the same small amount toward the cursor's
+      // direction, whether the cursor is right next to the logo or clear
+      // across the screen.
+      const distance = Math.hypot(dx, dy) || 1;
+      pupilX.set((dx / distance) * PUPIL_MAX_OFFSET);
+      pupilY.set((dy / distance) * PUPIL_MAX_OFFSET);
+    }
+
+    window.addEventListener("pointermove", handlePointerMove);
+    return () => window.removeEventListener("pointermove", handlePointerMove);
+  }, [animated, prefersReducedMotion, pupilX, pupilY]);
 
   return (
     <span className={`logo logo-${size}${className ? ` ${className}` : ""}`}>
       <svg
+        ref={svgRef}
         viewBox="0 0 32 32"
         width={px}
         height={px}
@@ -60,18 +112,31 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
           </linearGradient>
         </defs>
 
-        {/* The eye outline - a simple "lens" shape, two curves meeting at
-            two points, rather than a plain circle/ellipse. */}
-        <path
-          d="M4 16 Q16 6 28 16 Q16 26 4 16 Z"
-          fill="none"
-          stroke={`url(#${gradientId})`}
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        {/* Iris + pupil */}
-        <circle cx="16" cy="16" r="4.2" fill="none" stroke={`url(#${gradientId})`} strokeWidth="1.6" />
-        <circle cx="16" cy="16" r="1.6" fill={`url(#${gradientId})`} />
+        {/* The whole eye - outline + iris + pupil - grouped together so
+            the blink (see .logo-eye in styles/logo.css) pinches the
+            entire eye shut, not just the iris/pupil inside it. */}
+        <g className="logo-eye">
+          {/* The eye outline - a simple "lens" shape, two curves meeting
+              at two points, rather than a plain circle/ellipse. */}
+          <path
+            d="M4 16 Q16 6 28 16 Q16 26 4 16 Z"
+            fill="none"
+            stroke={`url(#${gradientId})`}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <circle cx="16" cy="16" r="4.2" fill="none" stroke={`url(#${gradientId})`} strokeWidth="1.6" />
+          {/* The pupil - a motion.circle so the cursor-follow spring
+              above can move it via transform (x/y), never by rewriting
+              cx/cy directly. */}
+          <motion.circle
+            cx="16"
+            cy="16"
+            r="1.6"
+            fill={`url(#${gradientId})`}
+            style={{ x: pupilSpringX, y: pupilSpringY }}
+          />
+        </g>
 
         {/* The scanning dot ring - this <g> is what actually rotates (see
             .logo-ring in styles/logo.css) - transform only, per the

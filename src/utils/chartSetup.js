@@ -24,3 +24,10 @@ Chart.register(
   Legend, // dataset legend
   Filler // lets a line dataset fill underneath itself
 );
+
+// Chart.js can't read CSS custom properties (--font-sans) directly, so
+// this is kept as a plain string - must be updated by hand if the app's
+// font ever changes again. Matches --font-sans in index.css, so chart
+// axis labels/legend/tooltips look the same as the rest of the page
+// instead of falling back to the browser's default sans-serif.
+Chart.defaults.font.family = '"Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';

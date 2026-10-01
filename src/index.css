@@ -90,18 +90,17 @@
   --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
 
   /* --- Typography -----------------------------------------------------------
-     Three real (self-hosted) variable fonts, imported once in main.jsx:
-     Space Grotesk for headings (a bit more "designed" than a plain
-     system font, good for a premium feel at large sizes), Inter for
-     body copy (extremely readable at small sizes), and JetBrains Mono
-     for numbers (see .tabular-nums below). Each --font-* falls back to
-     the system stack first, so text still renders instantly before the
-     web font finishes loading (font-display: swap, set inside the
-     fontsource packages themselves) and never breaks if a font ever
-     fails to load at all. */
-  --font-heading: "Space Grotesk Variable", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
+     Two real (self-hosted) variable fonts, imported once in main.jsx:
+     Geist for everything (headings AND body - one typeface, just two
+     different weights/letter-spacing, see the heading rules further
+     down), and Geist Mono for numbers (see .tabular-nums below). Each
+     font token falls back to the system stack first, so text still
+     renders instantly before the web font finishes loading (font-
+     display: swap, set inside the fontsource packages themselves) and
+     never breaks if a font ever fails to load at all. */
+  --font-heading: "Geist Variable", system-ui, -apple-system, sans-serif;
+  --font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
 
   --text-xs: 0.75rem; /* 12px - small labels */
   --text-sm: 0.8125rem; /* 13px - secondary readouts */
@@ -125,6 +124,11 @@
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 
   font: 18px/145% var(--font-sans);
+  /* Geist Variable supports in-between weights since it's a variable
+     font, not just the fixed 400/700 a static font would offer - 450 is
+     a touch heavier than plain "normal" (400), which reads better at
+     body-text sizes without looking bold. */
+  font-weight: 450;
   letter-spacing: 0.18px;
   color-scheme: dark light;
   color: var(--text);
@@ -240,17 +244,28 @@ body {
   box-sizing: border-box;
 }
 
+/* Every heading shares the same tight, bold "Geist at large sizes" look -
+   letter-spacing in em (not px) so it scales correctly with each
+   heading's own font-size instead of needing a per-breakpoint override
+   (a fixed px value would look increasingly loose as the heading shrinks
+   on a phone - em recalculates automatically). -0.035em sits in the
+   middle of the "-0.03em to -0.04em" range asked for. */
 h1,
-h2 {
+h2,
+h3 {
   font-family: var(--font-heading);
   font-weight: 700;
+  letter-spacing: -0.035em;
   color: var(--text-h);
 }
 
 /* h1 is only ever used by the landing page's hero heading now (the app
    view's own header uses its own .app-logo wordmark instead) - so this
-   can go as big/bold as the hero wants without affecting anything else. */
+   can go as big/bold as the hero wants without affecting anything else.
+   It gets the heaviest weight (800) since it's the single biggest, most
+   prominent piece of text on the whole site. */
 h1 {
+  font-weight: 800;
   font-size: var(--text-4xl);
   /* :root sets line-height as a PERCENTAGE (145%), which computes to a
      fixed pixel value at :root's own 18px font-size and is inherited as
@@ -259,7 +274,6 @@ h1 {
      gets ~26px of line-height, and wrapped lines overlap each other. A
      plain unitless number instead correctly recalculates per element. */
   line-height: 1.05;
-  letter-spacing: -2px;
   margin: var(--space-6) 0;
   @media (max-width: 1024px) {
     font-size: var(--text-3xl);
@@ -267,13 +281,11 @@ h1 {
   }
   @media (max-width: 430px) {
     font-size: var(--text-2xl);
-    letter-spacing: -1px;
   }
 }
 h2 {
   font-size: var(--text-xl);
   line-height: 118%;
-  letter-spacing: -0.24px;
   margin: 0 0 var(--space-2);
   @media (max-width: 1024px) {
     font-size: var(--text-lg);

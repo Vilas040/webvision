@@ -123,7 +123,13 @@ export default function SlideToStart({ onComplete }) {
             property (not a literal style), same pattern already used for
             the fatigue bar's --fill-percent. */}
         <div className="slide-to-start-fill" style={{ "--fill-percent": `${fillPercent}%` }} />
-        <span className="slide-to-start-label">Slide to enter &rarr;</span>
+        {/* Positioned (see .slide-to-start-label-area in landing.css) in
+            the free space to the RIGHT of the handle's resting position,
+            not centered across the whole track - that's what keeps the
+            handle from sitting on top of the text at rest. */}
+        <div className="slide-to-start-label-area">
+          <span className="slide-to-start-label">Slide to enter &rarr;</span>
+        </div>
         <button
           type="button"
           ref={handleRef}
