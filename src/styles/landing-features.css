@@ -13,6 +13,13 @@
   padding-block: var(--space-8);
   background: var(--surface);
 }
+/* Light mode only: white glass, same as every other card-like landing
+   surface, instead of a flat --surface strip. */
+:root[data-theme="light"] .marquee {
+  background: var(--landing-card-bg);
+  border-block-color: var(--landing-card-border);
+  backdrop-filter: blur(10px);
+}
 
 /* Holds TWO copies of the same content side by side (see Marquee.jsx) -
    width: max-content stops it shrinking to fit the viewport, which is
@@ -261,6 +268,21 @@ button.marquee-item:focus-visible {
 }
 
 /* --- Spotlight hover effect (see SpotlightCard.jsx) ------------------------ */
+/* The base .card surface/border/shadow (dashboard.css) is reused as-is
+   for the app view's cards - this light-mode override is MORE SPECIFIC
+   (".landing .card" beats ".card") and scoped to the landing page only,
+   so the app view's dashboard cards are completely untouched. Covers the
+   bento feature cards and how-it-works steps, which both render
+   className="card ..." wrapped in SpotlightCard. "White glass" (a
+   translucent white, not opaque, so the section tint shows through) with
+   a violet border and a soft two-tone (violet+blue) shadow. */
+:root[data-theme="light"] .landing .card {
+  background: var(--landing-card-bg);
+  border-color: var(--landing-card-border);
+  box-shadow: var(--landing-card-shadow);
+  backdrop-filter: blur(10px);
+}
+
 .spotlight-card {
   position: relative;
   overflow: hidden;
@@ -280,6 +302,16 @@ button.marquee-item:focus-visible {
     transparent 70%
   );
   transition: opacity var(--duration-base) var(--ease-standard);
+}
+/* Light mode only: a plain white glow is invisible on these now-white
+   glass cards - a violet-tinted one instead, same accent the border/
+   shadow already use. */
+:root[data-theme="light"] .spotlight-card-glow {
+  background: radial-gradient(
+    circle 220px at var(--x, 50%) var(--y, 50%),
+    rgba(109, 74, 255, 0.16),
+    transparent 70%
+  );
 }
 
 /* Only even shows up on a device with real hover support - on a phone/

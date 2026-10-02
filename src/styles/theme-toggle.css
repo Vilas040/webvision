@@ -43,11 +43,15 @@
 /* Forces a fixed dark-glass look regardless of the active theme - used
    only on the camera-panel instance (see .video-theme-toggle in
    camera-stage.css for its positioning), since everything overlaid on the
-   live video needs to stay readable against it either way. */
+   live video needs to stay readable against it either way. Reads the
+   theme-independent --overlay-* tokens (index.css) instead of literal
+   hex, so this stays in sync with every other "always dark glass" overlay
+   (the alert toast, the mobile gauge-on-video backing disc) by
+   construction rather than by hand. */
 .theme-toggle-on-video {
-  background: color-mix(in srgb, #0a0a0f 55%, transparent);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--overlay-bg) 55%, transparent);
+  border-color: var(--overlay-border);
+  color: var(--overlay-text);
 }
 .theme-toggle-on-video:hover {
   border-color: var(--color-primary);

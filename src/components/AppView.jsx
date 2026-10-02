@@ -150,6 +150,22 @@ export default function AppView({ onExit }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
 
+  // Drives the shared header's translucent scrolled background (see
+  // Header.jsx/header.css's .site-header-scrolled) - without this, the
+  // header stayed permanently transparent here (LandingPage.jsx has its
+  // own identical scroll listener, but AppView never passed `scrolled` at
+  // all), which is what let the sticky "WebVision" wordmark sit directly
+  // on top of the video with no backing once the page scrolled.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    function handleScroll() {
+      setScrolled(window.scrollY > 8);
+    }
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
   // --- Camera consent / lifecycle state ---
   // 0 = camera off/idle. Incrementing this (see handleTurnOnCamera and
   // handleRetryCamera) is what starts the whole open-camera -> load-model
@@ -1467,7 +1483,7 @@ export default function AppView({ onExit }) {
           there's no visible jump when switching between the two views.
           Passing onLogoClick turns the logo into a real button that
           returns to the landing page (see App.jsx's onExit). */}
-      <Header onLogoClick={onExit} />
+      <Header onLogoClick={onExit} scrolled={scrolled} showThemeToggle={false} />
       <div className="app">
         {/* Hidden on mobile (dashboard.css, <900px) - MobileActionBar's own
             two tab buttons near the bottom of this file replace it there,

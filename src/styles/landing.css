@@ -15,6 +15,37 @@
   overflow-x: clip;
 }
 
+/* Light mode only: the landing page gets its own soft, colorful identity
+   instead of the app view's clean white - a lavender-to-sky page wash
+   (with a faint peach/pink glow anchored to the BOTTOM of the whole page,
+   not just the hero viewport, since this is .landing's own, full page-
+   height box) plus a deep-indigo text palette, re-scoped here rather than
+   touching the global --text-h/--text/--muted the app view reads. Every
+   descendant inside .landing picks these up automatically (including the
+   shared Header's wordmark when it's mounted here) via normal CSS
+   variable inheritance - the app view's <Header> isn't nested inside
+   .landing, so it's unaffected. See --landing-bg/--landing-text-h/
+   --landing-text in index.css for the actual values. */
+:root[data-theme="light"] .landing {
+  background: var(--landing-bg);
+  --text-h: var(--landing-text-h);
+  --text: var(--landing-text);
+  --muted: var(--landing-text);
+  /* `color` itself must also be re-set here, not just the custom
+     properties above - `color` is a normal CSS property, inherited by
+     its already-COMPUTED value, not re-evaluated per descendant. body's
+     own `color: var(--text)` (index.css) resolves using --text OUTSIDE
+     .landing's scope (the app-view value), and that literal computed
+     color is what everything inside .landing would otherwise inherit
+     unless something re-reads var(--text) itself - which most plain
+     paragraphs (e.g. the hero tagline) don't explicitly do. Setting
+     `color` here, in the SAME rule as the --text redeclaration above,
+     re-resolves it using .landing's own (just-overridden) --text, so
+     every plain-text descendant that doesn't set its own color inherits
+     the correct indigo tone. */
+  color: var(--text);
+}
+
 /* The one shared "don't get too wide on a huge monitor" wrapper - every
    section's actual content sits inside one of these, while the section
    ELEMENT itself (its background, in particular) stays full width. */
@@ -97,6 +128,13 @@
 .mobile-nav-trigger:focus-visible {
   border-color: var(--color-primary);
 }
+/* Light mode only: white glass instead of a flat --surface circle,
+   matching every other card-like surface on the landing page. */
+:root[data-theme="light"] .mobile-nav-trigger {
+  background: var(--landing-card-bg);
+  border-color: var(--landing-card-border);
+  backdrop-filter: blur(10px);
+}
 .mobile-nav-trigger svg {
   width: 20px;
   height: 20px;
@@ -162,6 +200,12 @@
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow-md);
 }
+/* Light mode only: same white-glass treatment as the trigger above. */
+:root[data-theme="light"] .mobile-nav-sheet {
+  background: var(--landing-card-bg);
+  border-bottom-color: var(--landing-card-border);
+  backdrop-filter: blur(10px);
+}
 .mobile-nav-sheet a {
   color: var(--text);
   text-decoration: none;
@@ -200,6 +244,27 @@
 .landing-section {
   padding-block: var(--space-8);
   text-align: center;
+}
+
+/* Light mode only: alternating lavender/sky/white-to-lilac bands (see
+   LandingPage.jsx, which adds one of these three modifier classes to each
+   of the plain sections below the hero) - "no flat white field" below the
+   fold. Each is a vertical gradient that fades from transparent back to
+   transparent at its own top/bottom edges (not a flat fill), so the seam
+   against whatever's behind it (the page's own --landing-bg wash) reads
+   as a soft blend rather than a hard line - that's the "soft gradient
+   divider" the brief asks for, with no extra divider element needed. The
+   hero keeps its own aurora treatment instead of one of these tints; the
+   footer is deliberately left untinted too, so the page's own peach glow
+   (anchored to the bottom of .landing) stays visible through it. */
+:root[data-theme="light"] .landing-section-tint-a {
+  background: linear-gradient(180deg, transparent 0%, var(--landing-tint-a) 12%, var(--landing-tint-a) 88%, transparent 100%);
+}
+:root[data-theme="light"] .landing-section-tint-b {
+  background: linear-gradient(180deg, transparent 0%, var(--landing-tint-b) 12%, var(--landing-tint-b) 88%, transparent 100%);
+}
+:root[data-theme="light"] .landing-section-tint-c {
+  background: linear-gradient(180deg, transparent 0%, var(--landing-tint-c) 12%, var(--landing-tint-c) 88%, transparent 100%);
 }
 
 /* Scoped to these 3 landing sections specifically (What it watches for/
@@ -296,6 +361,15 @@
   display: flex;
   align-items: center;
   box-shadow: var(--shadow-sm), 0 0 24px -8px color-mix(in srgb, var(--color-primary) 60%, transparent);
+}
+/* Light mode only: white glass + violet border + soft colored shadow,
+   same card treatment as the bento/how-it-works cards and privacy
+   counter (see .landing .card in landing-features.css). */
+:root[data-theme="light"] .slide-to-start-track {
+  background: var(--landing-card-bg);
+  border-color: var(--landing-card-border);
+  box-shadow: var(--landing-card-shadow);
+  backdrop-filter: blur(10px);
 }
 
 .slide-to-start-fill {

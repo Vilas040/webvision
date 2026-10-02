@@ -13,13 +13,13 @@ const MAX_X_AXIS_TICKS = 8;
 // colors are written out here per theme, matching --muted/--border in
 // src/index.css by hand (same reason theme.js's STATE_COLORS_LIGHT/DARK
 // are duplicated instead of read from CSS).
-const AXIS_COLOR = { light: "#79737f", dark: "#8b8592" };
-const GRID_COLOR = { light: "#e2e0e6", dark: "#33323d" };
+const AXIS_COLOR = { light: "#6b6b80", dark: "#8b8592" };
+const GRID_COLOR = { light: "#e4e7f0", dark: "#33323d" };
 // Matching --surface/--text-h/--border per theme, for the tooltip below -
 // Chart.js's own tooltip defaults don't adapt to the page theme at all.
-const SURFACE_COLOR = { light: "#ffffff", dark: "#14131f" };
-const TEXT_H_COLOR = { light: "#1a1720", dark: "#ffffff" };
-const BORDER_COLOR = { light: "#e2e0e6", dark: "#27253a" };
+const SURFACE_COLOR = { light: "#f7f8fc", dark: "#14131f" };
+const TEXT_H_COLOR = { light: "#12142b", dark: "#ffffff" };
+const BORDER_COLOR = { light: "#e4e7f0", dark: "#27253a" };
 
 // Line chart of fatigue score + PERCLOS over time. Used two places:
 //  - the Live tab, fed the trailing 5-minute rolling window of samples

@@ -7,14 +7,14 @@ import { useResolvedTheme, getStateColors } from "../utils/theme.js";
 // written out here per theme, matching --muted in src/index.css by hand
 // (same reason theme.js's STATE_COLORS_LIGHT/DARK are duplicated instead
 // of read from CSS).
-const AXIS_COLOR = { light: "#79737f", dark: "#8b8592" };
+const AXIS_COLOR = { light: "#6b6b80", dark: "#8b8592" };
 // Matching --surface/--text-h/--border per theme - the doughnut's slice
 // border (so segments separate cleanly against either card background
 // instead of relying on Chart.js's own default border color) and the
 // tooltip (otherwise entirely Chart.js defaults, which don't adapt).
-const SURFACE_COLOR = { light: "#ffffff", dark: "#14131f" };
-const TEXT_H_COLOR = { light: "#1a1720", dark: "#ffffff" };
-const BORDER_COLOR = { light: "#e2e0e6", dark: "#27253a" };
+const SURFACE_COLOR = { light: "#f7f8fc", dark: "#14131f" };
+const TEXT_H_COLOR = { light: "#12142b", dark: "#ffffff" };
+const BORDER_COLOR = { light: "#e4e7f0", dark: "#27253a" };
 
 // Doughnut chart of how many seconds were spent in each fatigue state.
 // Used on both tabs: the Live tab passes the current session's running

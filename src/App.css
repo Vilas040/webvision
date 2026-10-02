@@ -57,7 +57,9 @@
   box-shadow: 0 0 0 3px var(--color-alert), 0 0 24px -6px var(--color-alert);
 }
 .video-wrapper.fatigue-state-mild {
-  box-shadow: 0 0 0 3px var(--color-mild), 0 0 24px -6px var(--color-mild);
+  /* The fill/ring variant (index.css), not the text one - this is a glow,
+     not a glyph. */
+  box-shadow: 0 0 0 3px var(--color-mild-fill), 0 0 24px -6px var(--color-mild-fill);
 }
 .video-wrapper.fatigue-state-high {
   box-shadow: 0 0 0 3px var(--color-high), 0 0 28px -4px var(--color-high);
@@ -198,7 +200,7 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--surface);
-  border-left: 4px solid var(--color-mild);
+  border-left: 4px solid var(--color-mild-fill);
   box-shadow: var(--shadow-sm);
   color: var(--text-h);
   text-align: left;

@@ -142,6 +142,28 @@
      actual 3D tilt instead of a flat skew - perspective has to live on a
      rotated element's PARENT, never on the element doing the rotating. */
   perspective: 900px;
+  /* Hosts the light-mode glow pseudo-element below - harmless in dark
+     mode (nothing is absolutely positioned against it there). */
+  position: relative;
+}
+/* Light mode only: the "soft frosted lilac-to-sky radial glow" backdrop
+   for the face mesh, scoped to .hero-visual (LandingPage.jsx's own
+   modifier class on FaceMeshHero) specifically, NOT the bare
+   .face-mesh-hero base class - the camera's idle placeholder
+   (.face-mesh-hero-camera) already has its own equivalent glow, properly
+   sized for its much smaller box (see .camera-idle-face::before in
+   camera-stage.css, which gets the same var(--face-mesh-glow) for light
+   mode) - adding a second one here too would double them up there. Sits
+   behind the SVG/HUD chips (a ::before is the first child, painted before
+   its later siblings, so no z-index is needed). Blurred and static, same
+   "never-animate a blur" rule the aurora blobs follow. */
+:root[data-theme="light"] .hero-visual::before {
+  content: "";
+  position: absolute;
+  inset: -15%;
+  background: var(--face-mesh-glow);
+  filter: blur(30px);
+  pointer-events: none;
 }
 
 /* The element that actually animates - both the one-time entrance (scale
@@ -166,6 +188,24 @@
 }
 .mesh-nodes {
   opacity: 0.9;
+}
+/* Light mode only: thinner, fainter edges and smaller, softer nodes - the
+   dark theme's values read as a "dense dark web" against a light
+   background; this, combined with removing teal from the mesh gradient
+   itself (see --mesh-grad-3 in index.css) and the frosted glow backdrop
+   below, is the fix for the "creepy face mesh" feedback. `r` is an SVG
+   geometry property, which (like width/height on <rect>) is stylable via
+   CSS in every browser this app targets - no change to FaceMeshHero.jsx
+   needed. */
+:root[data-theme="light"] .mesh-edges {
+  stroke-width: 0.8;
+  opacity: 0.4;
+}
+:root[data-theme="light"] .mesh-nodes {
+  opacity: 0.55;
+}
+:root[data-theme="light"] .mesh-nodes circle {
+  r: 1.4;
 }
 
 /* The "brighten as the scan line passes" effect - every edge/node shares
@@ -222,11 +262,11 @@
   transform-origin: center;
   animation: face-eyes-blink 5s ease-in-out infinite;
 }
-/* Light mode: a smaller, fainter glow - the brief's "reduced glow" applied
-   to this element specifically, on top of --mesh-grad-3 already being a
-   deeper, less luminous cyan in light mode. */
+/* Light mode: no glow at all, not just a fainter one - "remove any heavy
+   glow or drop-shadow" - the thinner mesh strokes and softer nodes above
+   already carry the "calmer" look without needing a glow crutch. */
 :root[data-theme="light"] .face-eyes {
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mesh-grad-3) 55%, transparent));
+  filter: none;
 }
 @keyframes face-eyes-blink {
   0%,
@@ -262,6 +302,11 @@
   opacity: 0;
   animation: face-scan-sweep 3.6s ease-in-out infinite alternate;
 }
+/* Light mode: --mesh-grad-3/--mesh-scan-bright (index.css) are already
+   violet-to-blue tones here instead of the dark theme's teal/cyan, so
+   this reads as a quiet violet-to-blue glow with no change needed to the
+   band's own geometry - the soft linear-gradient fade (0 -> bright -> 0,
+   see FaceMeshHero.jsx) already keeps it thin/low-opacity at its edges. */
 @keyframes face-scan-sweep {
   0% {
     transform: translateY(0);
@@ -283,6 +328,12 @@
    never animated beyond opacity. */
 .face-brackets {
   animation: face-brackets-pulse 2.6s ease-in-out infinite;
+}
+/* Light mode: flat violet instead of the 3-stop mesh gradient - "make the
+   corner brackets violet", called out as its own specific ask separate
+   from the mesh's own (now teal-free, but still a gradient) coloring. */
+:root[data-theme="light"] .face-brackets {
+  stroke: var(--color-primary);
 }
 @keyframes face-brackets-pulse {
   0%,
@@ -319,11 +370,12 @@
 }
 /* "Light glass HUD chips": the background already adapts (color-mix tracks
    --bg), but the border/text were hardcoded to colors tuned for a dark
-   backdrop - too pale to read on the light glass. Deeper cyan border, dark
-   readable text. */
+   backdrop - too pale to read on the light glass. Violet border + deep
+   indigo text (matching the rest of the light landing palette - teal has
+   been removed from this redesign entirely, see --mesh-grad-3 above). */
 :root[data-theme="light"] .face-hud-chip {
-  border-color: rgba(8, 145, 178, 0.45);
-  color: #0e4f63;
+  border-color: var(--landing-card-border);
+  color: var(--landing-text-h);
 }
 .face-hud-chip-tl {
   top: 2%;
@@ -440,26 +492,26 @@
   }
 }
 
-/* Light mode: "pastel purple and cyan aurora blobs at lower opacity" -
-   paler, less saturated stops than the dark theme's vivid ones, plus a
-   lower base opacity override so they stay a soft wash behind the hero
-   copy instead of a saturated dark-mode glow sitting oddly on a light
-   background. */
+/* Light mode: pastel lilac/sky/mint/pink blobs at about 50% opacity (see
+   --blob-lilac/-sky/-mint/-pink in index.css) - paler, less saturated
+   stops than the dark theme's vivid ones, with a higher base opacity than
+   you'd guess from "pastel" since these need to actually read against a
+   light background rather than near-black. */
 :root[data-theme="light"] .aurora-blob {
-  opacity: 0.28;
+  opacity: 0.5;
 }
 :root[data-theme="light"] .aurora-blob-1 {
-  background: radial-gradient(circle at 35% 35%, #c4b5fd 0%, transparent 70%);
+  background: radial-gradient(circle at 35% 35%, var(--blob-lilac) 0%, transparent 70%);
 }
 :root[data-theme="light"] .aurora-blob-2 {
-  background: radial-gradient(circle at 60% 40%, #93c5fd 0%, transparent 70%);
+  background: radial-gradient(circle at 60% 40%, var(--blob-sky) 0%, transparent 70%);
 }
 :root[data-theme="light"] .aurora-blob-3 {
-  background: radial-gradient(circle at 45% 55%, #a5f3fc 0%, transparent 70%);
+  background: radial-gradient(circle at 45% 55%, var(--blob-mint) 0%, transparent 70%);
 }
 :root[data-theme="light"] .aurora-blob-4 {
-  background: radial-gradient(circle at 50% 50%, #d8b4fe 0%, #a5f3fc 55%, transparent 75%);
-  opacity: 0.2;
+  background: radial-gradient(circle at 50% 50%, var(--blob-pink) 0%, var(--blob-lilac) 55%, transparent 75%);
+  opacity: 0.4;
 }
 
 /* A faint static grid - no animation at all, just texture. Faded out
@@ -472,13 +524,13 @@
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 100%);
 }
-/* White grid lines are nearly invisible against a light --bg (the whole
-   point of a "faint" line at 0.035 opacity) - a dark-tinted line instead,
-   at the same low opacity, keeps the same subtle texture against a light
-   background. */
+/* White grid lines are nearly invisible against a light background - a
+   violet-tinted line instead (see --landing-grid-line in index.css),
+   clearly visible but still subtle, fading toward the edges via the same
+   radial mask above. */
 :root[data-theme="light"] .aurora-grid {
-  background-image: linear-gradient(to right, rgba(15, 15, 25, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 15, 25, 0.05) 1px, transparent 1px);
+  background-image: linear-gradient(to right, var(--landing-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--landing-grid-line) 1px, transparent 1px);
 }
 
 /* The noise layer (see NoiseOverlay in AuroraBackground.jsx) - a static

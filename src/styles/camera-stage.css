@@ -106,7 +106,12 @@
    itself, which is sized/positioned for a full-bleed hero section and
    would mostly read as one oversized, misplaced smear cropped into a small
    video-frame overlay. Static (never-animated) blur, same rule the real
-   aurora blobs follow - cheap, and nothing to pause under reduced motion. */
+   aurora blobs follow - cheap, and nothing to pause under reduced motion.
+   Dark theme's purple/blue glow is unchanged; light theme swaps to the
+   same frosted lilac-to-sky glow the landing hero's face mesh uses (see
+   --face-mesh-glow in index.css, and .face-mesh-hero::before in
+   landing-hero.css) so the mesh has somewhere light to sit instead of
+   looking harsh floating over the idle panel's own light surface. */
 .camera-idle-face::before {
   content: "";
   position: absolute;
@@ -121,6 +126,9 @@
   z-index: -1;
   pointer-events: none;
 }
+:root[data-theme="light"] .camera-idle-face::before {
+  background: var(--face-mesh-glow);
+}
 
 /* Scaled down to fit the idle video frame - the landing hero's own version
    runs up to 420px wide. A percentage width keeps it proportional to the
@@ -131,13 +139,19 @@
   max-width: 190px;
   min-width: 110px;
   margin: 0 auto;
-  /* Pinned back to the dark-theme mesh colors regardless of the page's own
-     data-theme - this placeholder sits "on top of the video" (well, in
-     place of it, pre-stream), which per the brief stays dark/vivid in both
-     themes same as the rest of the camera overlays. Shadows the page-wide
-     --mesh-grad-1/2/3 / --mesh-scan-bright tokens (see index.css) just
-     within this component's scope; FaceMeshHero.jsx itself reads them
-     unchanged. */
+}
+
+/* Pinned back to the dark-theme mesh colors, but DARK THEME ONLY - this
+   placeholder sits "on top of the video" (well, in place of it,
+   pre-stream); in dark mode it stays the same vivid purple/blue/cyan it
+   always has. In LIGHT mode this is deliberately NOT pinned - it falls
+   through to the normal cascading --mesh-grad-1/2/3 / --mesh-scan-bright
+   (index.css), which are the new violet/blue light-theme values, so the
+   idle camera placeholder gets the same softened, de-tealed mesh look as
+   the landing hero instead of looking creepy/dark-vivid on a light page.
+   Shadows the page-wide tokens just within this component's scope when it
+   does apply; FaceMeshHero.jsx itself reads them unchanged either way. */
+:root[data-theme="dark"] .face-mesh-hero-camera {
   --mesh-grad-1: #8b5cf6;
   --mesh-grad-2: #3b82f6;
   --mesh-grad-3: #4fb6e8;

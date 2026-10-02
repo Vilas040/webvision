@@ -189,7 +189,9 @@ export default function LandingPage({ onLaunch }) {
       <Marquee />
 
       {/* --- Features (bento grid) ------------------------------------------ */}
-      <section className="landing-section">
+      {/* landing-section-tint-a/b/c: light-mode-only alternating lavender/
+          sky/white-to-lilac bands (see landing.css) - no-op in dark mode. */}
+      <section className="landing-section landing-section-tint-a">
         <div className="landing-container">
           <h2>What it watches for</h2>
           <FeatureGrid />
@@ -197,7 +199,7 @@ export default function LandingPage({ onLaunch }) {
       </section>
 
       {/* --- How it works, with a line that draws on scroll ------------------ */}
-      <section className="landing-section" id="how-it-works">
+      <section className="landing-section landing-section-tint-b" id="how-it-works">
         <div className="landing-container">
           <h2>How it works</h2>
           <div className="how-it-works-row">
@@ -239,7 +241,7 @@ export default function LandingPage({ onLaunch }) {
       </section>
 
       {/* --- Privacy ----------------------------------------------------- */}
-      <section className="landing-section" id="privacy">
+      <section className="landing-section landing-section-tint-c" id="privacy">
         <div className="landing-container">
           <h2>Privacy</h2>
           <p>

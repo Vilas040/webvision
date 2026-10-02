@@ -71,6 +71,11 @@
      can't read CSS variables directly. */
   --color-alert: #4ade80;
   --color-mild: #fbbf24;
+  /* Dark theme has no text/fill split (only light mode's --color-mild
+     needed one - see its own comment further down) - same value as
+     --color-mild so any rule that references the fill variant still
+     renders identically to --color-mild here. */
+  --color-mild-fill: #fbbf24;
   --color-high: #f87171;
 
   /* --- Face-mesh illustration colors ---------------------------------------
@@ -87,6 +92,27 @@
   --mesh-grad-2: #3b82f6;
   --mesh-grad-3: #4fb6e8;
   --mesh-scan-bright: #8be9ff;
+
+  /* --- Theme-independent "always dark glass" overlay colors ---------------
+     Used only by elements that must look the SAME regardless of the active
+     page theme - the video frame's overlays (the on-video theme toggle, the
+     mobile gauge-on-video backing disc) and the alert toast. Defined once
+     here on bare :root (never redeclared inside [data-theme="light"] or
+     [data-theme="dark"]), so they resolve to these exact values in both
+     themes - an exact copy of dark theme's own --bg/--surface/--text-h/
+     --muted/--shadow-md/--color-alert/-mild/-high numbers, chosen so any
+     element that switches from a theme-reactive token to one of these is
+     pixel-identical in dark mode to how it already looked, and newly
+     correct (readable against unpredictable video content) in light mode. */
+  --overlay-bg: #0a0a0f;
+  --overlay-surface: #14131f;
+  --overlay-border: rgba(255, 255, 255, 0.18);
+  --overlay-text: #ffffff;
+  --overlay-muted: #9591a8;
+  --overlay-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --overlay-color-alert: #4ade80;
+  --overlay-color-mild: #fbbf24;
+  --overlay-color-high: #f87171;
 
   /* --- Spacing scale (4px steps) ------------------------------------------ */
   --space-1: 4px;
@@ -202,40 +228,87 @@
    see getInitialTheme() in src/utils/theme.js and the bootstrap script in
    index.html, which both resolve to this before anything ever paints. */
 :root[data-theme="light"] {
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --border: #e2e0e6;
-  --text: #55505c;
-  --muted: #79737f;
-  --text-h: #1a1720;
+  /* A clean white app view, not a flat near-white everywhere - the
+     landing page overrides --text-h/--text/--muted (and its own
+     background) further below to a distinct indigo/lavender palette; the
+     values here are what the APP VIEW actually uses. */
+  --bg: #ffffff;
+  --surface: #f7f8fc;
+  --border: #e4e7f0;
+  --text: #3f3f52;
+  --muted: #6b6b80;
+  --text-h: #12142b;
 
-  --color-primary: #9333ea;
+  /* A violet, not the old purple - also the "accent gradient" the whole
+     light redesign is built around (landing blobs, card borders, etc. all
+     derive from this pair). White text on this measures ~5.16:1, clearing
+     the 4.5:1 AA minimum. */
+  --color-primary: #6d4aff;
   --color-primary-contrast: #ffffff;
-  --color-primary-soft: rgba(147, 51, 234, 0.1);
-  --gradient-accent: linear-gradient(135deg, #9333ea, #2563eb);
+  --color-primary-soft: rgba(109, 74, 255, 0.1);
+  --gradient-accent: linear-gradient(135deg, #6d4aff, #3b82f6);
   --gradient-button: linear-gradient(135deg, #7c3aed, #2563eb);
-  --color-accent-from: #9333ea;
-  --color-accent-to: #2563eb;
+  --color-accent-from: #6d4aff;
+  --color-accent-to: #3b82f6;
 
-  /* Deeper + a smaller/fainter glow than dark's versions (see .face-eyes
-     and .face-scan-band's light-theme overrides in landing-hero.css for
-     where the "reduced glow" half of this actually applies). */
-  --mesh-grad-1: #6d28d9;
-  --mesh-grad-2: #1d4ed8;
-  --mesh-grad-3: #0e7490;
-  --mesh-scan-bright: #0891b2;
+  /* Violet-to-blue, no teal - the old 3rd stop (a deep teal/cyan) is what
+     was reading as a solid dark clump near the jaw/mouth where the
+     triangulated mesh is densest, per the "creepy" feedback. Deeper +
+     a smaller/fainter glow than dark's versions (see .face-eyes and the
+     mesh/scan-line light-theme overrides in landing-hero.css for where
+     the "reduced glow" half of this actually applies). */
+  --mesh-grad-1: #6d4aff;
+  --mesh-grad-2: #5b7ff5;
+  --mesh-grad-3: #3b82f6;
+  --mesh-scan-bright: #60a5fa;
 
-  /* Checked to clear WCAG AA (4.5:1) as plain text against --surface
+  /* Checked to clear WCAG AA (4.5:1) as plain TEXT against --surface
      (white) - these are DIFFERENT hex values than dark theme's, not a
      reuse, for exactly that reason (a color that's readable on near-black
      often isn't on near-white, and vice versa). Kept in sync by hand with
-     STATE_COLORS_LIGHT in src/utils/theme.js - see that file's comment. */
+     STATE_COLORS_LIGHT in src/utils/theme.js - see that file's comment.
+     --color-mild-fill is a separate, brighter amber for FILLS (rings,
+     gauge strokes, accent bars) rather than literal text - #b45309 reads
+     clearly as text but a touch dull as a glow/ring; #f59e0b doesn't need
+     to clear the stricter 4.5:1 text threshold (just 3:1, for a non-text
+     UI component), so it can afford to be brighter. */
   --color-alert: #15803d;
   --color-mild: #b45309;
-  --color-high: #b91c1c;
+  --color-mild-fill: #f59e0b;
+  --color-high: #dc2626;
 
   --shadow-sm: 0 1px 2px rgba(20, 15, 25, 0.06), 0 1px 3px rgba(20, 15, 25, 0.08);
   --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
+
+  /* --- Landing-page-only palette --------------------------------------
+     Consumed only by `.landing`-scoped rules (landing.css, landing-
+     features.css, landing-privacy-cta.css, landing-hero.css) - the app
+     view never reads these, so it stays on the clean white/gray-blue
+     palette above. --landing-bg is a full gradient (not a flat color) -
+     applied directly via `.landing { background: var(--landing-bg); }`,
+     deliberately NOT stored in --bg itself, since --bg is read through
+     color-mix() in several places (e.g. the shared header's scrolled
+     background) that require a single solid color, not a gradient. */
+  --landing-bg: radial-gradient(ellipse 80% 40% at 50% 100%, rgba(255, 201, 224, 0.35), transparent 70%),
+    linear-gradient(180deg, #f4f1ff 0%, #eaf3ff 100%);
+  --landing-text-h: #1b1740;
+  --landing-text: #5b5b80;
+  --landing-card-bg: rgba(255, 255, 255, 0.65);
+  --landing-card-border: rgba(109, 74, 255, 0.18);
+  --landing-card-shadow: 0 8px 24px -8px rgba(109, 74, 255, 0.25), 0 2px 10px -2px rgba(59, 130, 246, 0.15);
+  /* Alternating section-band tints (lavender / sky / white-to-lilac) - see
+     .landing-section-tint-a/b/c in landing.css. */
+  --landing-tint-a: rgba(244, 241, 255, 0.9);
+  --landing-tint-b: rgba(234, 243, 255, 0.9);
+  --landing-tint-c: rgba(247, 240, 255, 0.6);
+  --landing-grid-line: rgba(109, 74, 255, 0.16);
+  /* The face-mesh's own frosted backdrop - see .face-mesh-hero::before and
+     .camera-idle-face::before in landing-hero.css/camera-stage.css. */
+  --face-mesh-glow: radial-gradient(circle, #c7b6ff 0%, #9fd3ff 55%, transparent 75%);
+  --blob-lilac: #c7b6ff;
+  --blob-sky: #9fd3ff;
+  --blob-mint: #a8eedd;
+  --blob-pink: #ffc9e0;
 
   /* Tells the BROWSER (not just this page's own CSS) that the active look
      is light - native form controls and scrollbars then render in their
@@ -271,6 +344,7 @@
 
   --color-alert: #4ade80;
   --color-mild: #fbbf24;
+  --color-mild-fill: #fbbf24;
   --color-high: #f87171;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);

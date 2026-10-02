@@ -36,7 +36,7 @@ export function getInitialTheme() {
 // the same reason as everything else in this file that duplicates a CSS
 // value: this updates a <meta> tag attribute, not an element's style, so
 // there's no CSS to inherit from.
-const THEME_COLOR_META = { dark: "#0a0a0f", light: "#fafafa" };
+const THEME_COLOR_META = { dark: "#0a0a0f", light: "#ffffff" };
 
 // Saves the user's choice and applies it to the page. Setting the
 // data-theme attribute is what actually changes the colors - see the
@@ -88,7 +88,7 @@ export function useResolvedTheme() {
 export const STATE_COLORS_LIGHT = {
   Alert: "#15803d",
   "Mild fatigue": "#b45309",
-  "High fatigue": "#b91c1c",
+  "High fatigue": "#dc2626",
 };
 export const STATE_COLORS_DARK = {
   Alert: "#4ade80",

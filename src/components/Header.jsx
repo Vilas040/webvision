@@ -9,8 +9,12 @@ import "../styles/header.css";
 // logo and the theme bulb - the landing page's nav links/mobile menu;
 // the app view passes nothing. `onLogoClick`, when given (the app view,
 // to return to the landing page), turns the logo into a real button
-// instead of a plain mark.
-export default function Header({ center, onLogoClick, scrolled = false }) {
+// instead of a plain mark. `showThemeToggle` defaults on for the landing
+// page's own nav bulb - the app view passes false, since it already has
+// its own theme toggle overlaid on the camera box (see
+// .theme-toggle-on-video in CameraStage.jsx), and showing both at once
+// was a duplicate control.
+export default function Header({ center, onLogoClick, scrolled = false, showThemeToggle = true }) {
   return (
     <header className={scrolled ? "site-header site-header-scrolled" : "site-header"}>
       <div className="landing-container site-header-inner">
@@ -27,7 +31,7 @@ export default function Header({ center, onLogoClick, scrolled = false }) {
           <Logo size="nav" />
         )}
         {center}
-        <ThemeToggle />
+        {showThemeToggle && <ThemeToggle />}
       </div>
     </header>
   );

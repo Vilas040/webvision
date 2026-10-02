@@ -35,6 +35,17 @@
      scan-line color and round out the purple-blue-cyan palette. */
   box-shadow: var(--shadow-sm), 0 0 30px -10px rgba(34, 211, 238, 0.4);
 }
+/* Light mode only: the same white-glass + violet border + soft colored
+   shadow treatment as every other landing card (see .landing .card in
+   landing-features.css - this one isn't included there since it doesn't
+   carry the plain .card class), and a violet/blue glow instead of the
+   dark theme's cyan one, to match the new accent. */
+:root[data-theme="light"] .privacy-counter {
+  background: var(--landing-card-bg);
+  border-color: var(--landing-card-border);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--landing-card-shadow);
+}
 
 /* Everything real (lock icon, value, label) - laid out exactly as
    .privacy-counter itself used to be before the spotlight glow layer
