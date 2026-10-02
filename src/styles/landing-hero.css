@@ -514,7 +514,8 @@
    content naturally is, like before. */
 @media (max-width: 900px) {
   .hero {
-    /* .landing-topbar is position:sticky, not fixed - it still occupies
+    /* The shared .site-header (see styles/header.css) is position:sticky,
+       not fixed - it still occupies
        real space in normal flow (measured ~69-77px across the tested
        widths/orientations), so a plain 100svh/dvh hero would always run
        that much past the actual visible screen, pushing the slide

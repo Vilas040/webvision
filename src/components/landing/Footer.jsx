@@ -1,19 +1,32 @@
+import { motion, useReducedMotion } from "motion/react";
 import Logo from "../Logo.jsx";
+import { SCROLL_REVEAL_VIEWPORT } from "../../utils/motionViewport.js";
 
-// A minimal footer - the small icon-only logo, a thin gradient divider,
-// and a two-line credit block (a muted project line, then the larger
-// gradient-text byline).
+// A minimal footer - a medium, animated logo mark, a thin gradient
+// divider, and a two-line credit block (a muted project line, then the
+// larger gradient-text byline). The whole block fades + rises into view
+// on scroll, replaying every time it re-enters the viewport (see
+// SCROLL_REVEAL_VIEWPORT), same as the other scroll-triggered reveals on
+// this page.
 export default function Footer() {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
     <footer className="landing-footer">
-      <div className="landing-container landing-footer-inner">
-        <Logo size="nav" animated={false} showWordmark={false} />
+      <motion.div
+        className="landing-container landing-footer-inner"
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={SCROLL_REVEAL_VIEWPORT}
+        transition={{ duration: prefersReducedMotion ? 0 : 0.5, ease: "easeOut" }}
+      >
+        <Logo size="footer" showWordmark={false} />
         <hr className="landing-footer-divider" />
         <p className="landing-footer-credit-line">
           An MCA project at Dayananda Sagar College of Engineering.
         </p>
         <p className="landing-footer-credit-name">Built by Vilas G V</p>
-      </div>
+      </motion.div>
     </footer>
   );
 }

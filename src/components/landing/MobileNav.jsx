@@ -61,8 +61,9 @@ export default function MobileNav() {
               portal, "inset: 0" would resolve against that whole tall box
               and the backdrop would scroll away with the page instead of
               staying affixed to the screen. The sheet below does NOT need
-              this - it's position:absolute anchored to .landing-topbar-
-              inner, a normal (non-transformed) ancestor it's still a
+              this - it's position:absolute anchored to .site-header-
+              inner (the shared Header component), a normal
+              (non-transformed) ancestor it's still a
               child of, so that anchoring already works correctly. */}
           {createPortal(
             <button

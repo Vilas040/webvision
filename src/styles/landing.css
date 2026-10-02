@@ -26,49 +26,11 @@
   box-sizing: border-box;
 }
 
-/* --- Top bar ------------------------------------------------------------ */
-/* Sticky, but transparent until the page actually scrolls (see the
-   `scrolled` state in LandingPage.jsx) - so it doesn't compete with the
-   hero visually at the very top, then gains a translucent blurred
-   background once there's real content scrolling underneath it to stay
-   legible against. This is a one-time transition driven by a state
-   change, not a continuous animation - the three properties below only
-   ever move once per scroll/un-scroll, never in a loop. */
-.landing-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  border-bottom: 1px solid transparent;
-  background: transparent;
-  backdrop-filter: none;
-  transition: background var(--duration-base) var(--ease-standard),
-    border-color var(--duration-base) var(--ease-standard),
-    backdrop-filter var(--duration-base) var(--ease-standard);
-}
-/* This is the one place besides the stat chips that uses backdrop-
-   filter, intentionally kept rare per the "used sparingly" guidance from
-   an earlier redesign pass. */
-.landing-topbar-scrolled {
-  border-bottom-color: var(--border);
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  backdrop-filter: blur(10px);
-}
-
-.landing-topbar-inner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  /* min-height (not padding alone) is what reliably hits the asked-for
-     72-80px bar on desktop regardless of the logo's exact rendered
-     height. */
-  min-height: 76px;
-  padding-block: var(--space-2);
-  /* Anchors .mobile-nav-sheet's position:absolute (top:100%) directly
-     below the bar, at whatever height it ends up at any breakpoint,
-     instead of hardcoding a pixel offset that would drift out of sync. */
-  position: relative;
-}
-
+/* --- Top bar ------------------------------------------------------------
+   The bar itself (sticky/scrolled background, height, padding) is now the
+   shared Header component - see styles/header.css (.site-header*). What's
+   left here is just the landing page's own content for that header's
+   `center` slot: the plain nav links and MobileNav's trigger/sheet. */
 .landing-nav {
   display: flex;
   gap: var(--space-4);
@@ -121,7 +83,8 @@
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-standard);
   /* Keeps this above the sheet (z-index: 16) within their shared LOCAL
-     stacking context (.landing-topbar's own) - purely a same-context
+     stacking context (the shared .site-header's own, see header.css) -
+     purely a same-context
      ordering nicety. It does NOT protect this button from the backdrop,
      which is portaled out to document.body and so is compared at a
      different level entirely - see the layout-based fix on
@@ -155,7 +118,7 @@
      which puts it in the ROOT stacking context, competing there against
      .page-enter's OWN z-index (2, see transition.css) - the trigger
      button's local z-index (set below) only orders it among siblings
-     INSIDE .landing-topbar's local stacking context, so it can never
+     INSIDE the shared .site-header's local stacking context, so it can never
      "win" against a portaled element compared at the root level instead,
      however high it's set. Keeping the backdrop out of the topbar's row
      entirely sidesteps that fight rather than chasing z-index numbers
@@ -449,19 +412,9 @@
 }
 
 /* --- Phone-width layout --------------------------------------------------- */
+/* The header bar's own phone-width shrink now lives in styles/header.css
+   (.site-header-inner) - shared with the app view's header. */
 @media (max-width: 430px) {
-  .landing-topbar-inner {
-    /* The 72-80px bar height was a desktop-specific ask - on phones, let
-       it shrink back down to fit the smaller logo instead of forcing
-       the same tall bar. .landing-nav itself needs no rule here any
-       more - it's hidden entirely below 900px (see .mobile-nav above),
-       which is also why the old "wrap the links under the logo" rule
-       that used to live here (and a further one below 380px) is gone -
-       there's nothing left for it to wrap. */
-    min-height: 0;
-    padding-block: var(--space-3);
-    gap: var(--space-2);
-  }
   .landing-section {
     padding-block: var(--space-6);
   }

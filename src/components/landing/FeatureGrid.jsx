@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import SpotlightCard from "./SpotlightCard.jsx";
 import EyeSparkline from "./EyeSparkline.jsx";
 import { CameraIcon, TargetIcon, BellIcon, DownloadIcon, LockIcon } from "../icons/Icons.jsx";
+import { SCROLL_REVEAL_VIEWPORT } from "../../utils/motionViewport.js";
 
 // The 5 features shown in the bento grid - real capabilities this app
 // already has (nothing invented for marketing purposes). `wide` marks the
@@ -68,7 +69,7 @@ export default function FeatureGrid() {
       className="bento-grid"
       initial="hidden"
       whileInView="visible"
-      viewport={{ once: true, amount: 0.2 }}
+      viewport={SCROLL_REVEAL_VIEWPORT}
       transition={{ staggerChildren: prefersReducedMotion ? 0 : isMobile ? 0.05 : 0.08 }}
     >
       {FEATURES.map((feature) => {

@@ -1,0 +1,82 @@
+/* The one shared header (see ../components/Header.jsx) used identically
+   by the landing page and the app view - logo size/position, header
+   height, horizontal padding and sticky behavior all live here exactly
+   once, so the two views can never drift apart and produce a visible
+   jump when switching between them. */
+
+/* Sticky, but transparent until the page actually scrolls (the
+   `scrolled` prop, driven by LandingPage.jsx's own scroll listener; the
+   app view always leaves it at the default false, since its content
+   starts immediately under the header with no transparent hero behind
+   it to protect) - gains a translucent blurred background once there's
+   real content scrolling underneath it to stay legible against. This is
+   a one-time transition driven by a state change, not a continuous
+   animation - the three properties below only ever move once per
+   scroll/un-scroll, never in a loop. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  backdrop-filter: none;
+  transition: background var(--duration-base) var(--ease-standard),
+    border-color var(--duration-base) var(--ease-standard),
+    backdrop-filter var(--duration-base) var(--ease-standard);
+}
+/* One of the few places that uses backdrop-filter, intentionally kept
+   rare per the "used sparingly" guidance from an earlier redesign pass. */
+.site-header-scrolled {
+  border-bottom-color: var(--border);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.site-header-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  /* min-height (not padding alone) is what reliably hits the asked-for
+     72-80px bar on desktop regardless of the logo's exact rendered
+     height. */
+  min-height: 76px;
+  padding-block: var(--space-2);
+  /* Anchors the landing page's mobile nav sheet (position:absolute,
+     top:100%) directly below the bar, at whatever height it ends up at
+     any breakpoint, instead of hardcoding a pixel offset that would
+     drift out of sync. */
+  position: relative;
+}
+
+/* Wraps the app view's <Logo> in a real <button> - clicking it returns
+   to the landing page. Reset to look nothing like a default browser
+   button; Logo.jsx handles its own sizing/color. The landing page's own
+   logo has no onLogoClick, so it renders as a plain (non-button) mark
+   instead - see Header.jsx. */
+.site-header-logo-btn {
+  display: inline-flex;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.site-header-logo-btn:hover {
+  opacity: 0.85;
+}
+.site-header-logo-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* --- Phone-width layout --------------------------------------------------- */
+@media (max-width: 430px) {
+  .site-header-inner {
+    /* The 72-80px bar height was a desktop-specific ask - on phones, let
+       it shrink back down to fit the smaller logo instead of forcing
+       the same tall bar. */
+    min-height: 0;
+    padding-block: var(--space-3);
+    gap: var(--space-2);
+  }
+}

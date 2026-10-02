@@ -1,18 +1,19 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
 import { isTouchDevice } from "../utils/device.js";
+import { useAnimationPause } from "../hooks/useAnimationPause.js";
 import "../styles/logo.css";
 
-// Pixel size of the SVG at each of the places the logo appears - the app
-// view's header (nav), the landing page's own (bigger) top bar
-// (landing-nav), and the landing hero. Same viewBox either way, so it
-// stays crisp when scaled up. landing-nav's actual rendered size is
-// further overridden responsively in logo.css (see .logo-landing-nav) -
-// this is just its baseline/desktop value.
+// Pixel size of the SVG at each of the places the logo appears - the
+// shared header (nav, used identically by both the landing page and the
+// app view), the landing hero, and the medium mark above the footer's
+// credit block. Same viewBox either way, so it stays crisp when scaled
+// up. nav's actual rendered size is further overridden responsively in
+// logo.css (see .logo-nav) - this is just its baseline/desktop value.
 const SIZES = {
-  nav: 28,
-  "landing-nav": 46,
+  nav: 46,
   hero: 72,
+  footer: 56,
 };
 
 // How far (in px) the pupil is allowed to drift off-center while
@@ -40,9 +41,12 @@ const SCAN_DOTS = [
 
 // WebVision's logo: a stylized eye (an almond-shaped outline + iris +
 // pupil) with that ring of scan dots around it, in the app's purple-to-
-// blue gradient, next to a bold wordmark. Used both small (in the nav
-// headers) and large (the landing hero) via the `size` prop.
-export default function Logo({ size = "nav", animated = true, showWordmark = true, className }) {
+// blue gradient, next to a bold wordmark. Used in the shared nav header
+// (identically in both the landing page and the app view), the landing
+// hero, and above the footer's credit block, via the `size` prop. Always
+// animated (blink + rotating scan ring) - see useAnimationPause for the
+// only two conditions that ever freeze it.
+export default function Logo({ size = "nav", showWordmark = true, className }) {
   // useId() gives each <Logo> instance its own unique id suffix, so if
   // more than one logo is ever on the page at once (e.g. during the
   // landing<->app crossfade, briefly), their <linearGradient> ids don't
@@ -55,24 +59,13 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
   const prefersReducedMotion = useReducedMotion();
 
   // The blink/ring loop (CSS, see .logo-eye/.logo-ring in logo.css) pauses
-  // whenever the tab isn't visible - entirely self-contained here so the
-  // logo behaves identically no matter which page mounts it, rather than
-  // depending on a caller-provided `animated` flag for this (that prop
-  // still exists for Footer.jsx's deliberately-static icon mark, see
-  // isPaused below).
-  const [tabHidden, setTabHidden] = useState(() => document.hidden);
-  useEffect(() => {
-    function handleVisibilityChange() {
-      setTabHidden(document.hidden);
-    }
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, []);
+  // whenever the tab isn't visible or prefers-reduced-motion is on - one
+  // shared hook, so every <Logo> anywhere on the page behaves identically.
   // Reduced motion is also already covered app-wide by the blanket CSS
   // rule in index.css (which explicitly calls out "the logo's rotating
   // ring") - checked again here too so the component's own pause state is
   // explicit and doesn't rely solely on that global rule.
-  const isPaused = !animated || tabHidden || prefersReducedMotion;
+  const isPaused = useAnimationPause();
 
   // The pupil's cursor-follow offset - a Motion "motion value" (not
   // React state), so it updates every pointermove without triggering a
@@ -85,10 +78,9 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
 
   useEffect(() => {
     // Desktop/mouse only (same guard as useMagneticHover.js), skipped
-    // entirely when animated={false} (e.g. Footer.jsx's static icon mark)
-    // or under prefers-reduced-motion - never attaches a listener in any
-    // of those cases, rather than attaching one that just does nothing.
-    if (!animated || prefersReducedMotion) return undefined;
+    // entirely under prefers-reduced-motion - never attaches a listener in
+    // that case, rather than attaching one that just does nothing.
+    if (prefersReducedMotion) return undefined;
     if (isTouchDevice()) return undefined;
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return undefined;
 
@@ -109,7 +101,7 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
 
     window.addEventListener("pointermove", handlePointerMove);
     return () => window.removeEventListener("pointermove", handlePointerMove);
-  }, [animated, prefersReducedMotion, pupilX, pupilY]);
+  }, [prefersReducedMotion, pupilX, pupilY]);
 
   return (
     <span className={`logo logo-${size}${className ? ` ${className}` : ""}`}>

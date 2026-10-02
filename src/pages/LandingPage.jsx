@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import SlideToStart from "../components/SlideToStart.jsx";
 import { LockIcon } from "../components/icons/Icons.jsx";
-import Logo from "../components/Logo.jsx";
+import Header from "../components/Header.jsx";
 import AuroraBackground from "../components/landing/AuroraBackground.jsx";
 import FaceMeshHero from "../components/landing/FaceMeshHero.jsx";
 import Marquee from "../components/landing/Marquee.jsx";
@@ -11,7 +11,7 @@ import SpotlightCard from "../components/landing/SpotlightCard.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
 import MobileNav from "../components/landing/MobileNav.jsx";
-import ThemeToggle from "../components/ThemeToggle.jsx";
+import { SCROLL_REVEAL_VIEWPORT } from "../utils/motionViewport.js";
 import "../styles/landing.css";
 import "../styles/landing-hero.css";
 import "../styles/landing-features.css";
@@ -114,23 +114,22 @@ export default function LandingPage({ onLaunch }) {
 
   return (
     <div className="landing">
-      <header className={scrolled ? "landing-topbar landing-topbar-scrolled" : "landing-topbar"}>
-        <div className="landing-container landing-topbar-inner">
-          <Logo size="landing-nav" />
-          {/* Exactly one of these two is ever visible - CSS (landing.css)
-              shows the plain nav at >=900px and MobileNav below that,
-              rather than swapping which one is in the JSX tree. */}
-          <nav className="landing-nav" aria-label="Page sections">
-            <a href="#how-it-works">How it works</a>
-            <a href="#privacy">Privacy</a>
-          </nav>
-          <MobileNav />
-          {/* The right end of the nav, after the links/menu - visible at
-              every width (unlike landing-nav/MobileNav, which only show
-              one at a time per breakpoint). */}
-          <ThemeToggle />
-        </div>
-      </header>
+      <Header
+        scrolled={scrolled}
+        center={
+          <>
+            {/* Exactly one of these two is ever visible - CSS
+                (landing.css) shows the plain nav at >=900px and
+                MobileNav below that, rather than swapping which one is
+                in the JSX tree. */}
+            <nav className="landing-nav" aria-label="Page sections">
+              <a href="#how-it-works">How it works</a>
+              <a href="#privacy">Privacy</a>
+            </nav>
+            <MobileNav />
+          </>
+        }
+      />
 
       {/* --- Hero ------------------------------------------------------- */}
       <section className="hero">
@@ -210,7 +209,7 @@ export default function LandingPage({ onLaunch }) {
               className="how-it-works-line"
               initial={{ scaleX: 0 }}
               whileInView={{ scaleX: 1 }}
-              viewport={{ once: true, amount: 0.5 }}
+              viewport={SCROLL_REVEAL_VIEWPORT}
               transition={{ duration: prefersReducedMotion ? 0 : 1, ease: "easeInOut" }}
               style={{ originX: 0 }}
               aria-hidden="true"
@@ -221,7 +220,7 @@ export default function LandingPage({ onLaunch }) {
                   key={step.title}
                   initial={prefersReducedMotion ? false : { opacity: 0, y: isMobile ? 10 : 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.4 }}
+                  viewport={SCROLL_REVEAL_VIEWPORT}
                   transition={{
                     duration: prefersReducedMotion ? 0 : isMobile ? 0.35 : 0.5,
                     delay: prefersReducedMotion ? 0 : index * (isMobile ? 0.08 : 0.15),

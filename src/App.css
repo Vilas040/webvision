@@ -13,40 +13,17 @@
    borderless background (.landing-container follows the same max-width +
    margin:auto shape, no border) instead of looking like a separate,
    boxed-in page. */
+/* The header itself now lives outside this wrapper, as its own sticky
+   bar shared with the landing page (see components/Header.jsx,
+   styles/header.css) - rendered directly by AppView.jsx, not nested in
+   here, so both views get an identical header height/position with no
+   visible jump when switching between them. */
 .app {
   max-width: 1126px;
   margin: 0 auto;
   box-sizing: border-box;
   text-align: center;
   padding: var(--space-5);
-}
-
-/* --- Header: logo + settings gear -------------------------------------- */
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-/* Wraps a <Logo> (see components/Logo.jsx) in a real <button> - clicking
-   it returns to the landing page. Reset to look nothing like a default
-   browser button; the Logo component handles its own sizing/color. */
-.app-logo {
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-  min-height: 44px;
-  border-radius: var(--radius-sm);
-}
-.app-logo:hover {
-  opacity: 0.85;
-}
-.app-logo:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
 }
 
 /* --- Video area ---------------------------------------------------------- */

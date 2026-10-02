@@ -49,7 +49,7 @@ import {
   isPermissionDeniedError,
   requestWakeLock,
 } from "../utils/device.js";
-import Logo from "./Logo.jsx";
+import Header from "./Header.jsx";
 import { CameraIcon, ClockIcon, CloseIcon } from "./icons/Icons.jsx";
 import CameraStage from "./CameraStage.jsx";
 import AnalyticsPanel from "./AnalyticsPanel.jsx";
@@ -1461,22 +1461,18 @@ export default function AppView({ onExit }) {
   );
 
   return (
-    <div className="app">
-      <header className="app-header">
-        {/* Looks like a plain logo, but is a real button - clicking it
-            returns to the landing page (see App.jsx's onExit). Same,
-            fully-animated Logo as the landing header - it keeps its own
-            blink/scan-ring going here too, self-pausing only when the tab
-            is hidden or under prefers-reduced-motion (see Logo.jsx). */}
-        <button type="button" className="app-logo" onClick={onExit} aria-label="Back to landing page">
-          <Logo size="nav" />
-        </button>
-      </header>
-
-      {/* Hidden on mobile (dashboard.css, <900px) - MobileActionBar's own
-          two tab buttons near the bottom of this file replace it there,
-          rather than showing the switch in two places at once. */}
-      <div className="tabs">
+    <>
+      {/* Same shared Header as the landing page (components/Header.jsx) -
+          identical logo size, bar height, padding and sticky position, so
+          there's no visible jump when switching between the two views.
+          Passing onLogoClick turns the logo into a real button that
+          returns to the landing page (see App.jsx's onExit). */}
+      <Header onLogoClick={onExit} />
+      <div className="app">
+        {/* Hidden on mobile (dashboard.css, <900px) - MobileActionBar's own
+            two tab buttons near the bottom of this file replace it there,
+            rather than showing the switch in two places at once. */}
+        <div className="tabs">
         <button
           type="button"
           className={activeTab === "live" ? "tab-button tab-button-active" : "tab-button"}
@@ -1596,6 +1592,7 @@ export default function AppView({ onExit }) {
         isAnalyticsOpen={isAnalyticsOpen}
         onToggleAnalytics={handleToggleAnalytics}
       />
-    </div>
+      </div>
+    </>
   );
 }

@@ -35,17 +35,29 @@
   font-size: 36px;
 }
 
-/* The landing page's own (bigger, more noticeable) top-bar logo - see
-   the landingNav entry in Logo.jsx's SIZES. The SVG's width/height
-   ATTRIBUTES (set from SIZES.landingNav = 46) are just the baseline; the
-   CSS width/height below is what actually wins and what the phone media
-   query further down can override down to a 36px floor. */
-.logo-landing-nav .logo-mark {
+/* The shared header logo - identical in the landing page's top bar and
+   the app view's header (see components/Header.jsx), so switching
+   between the two views never produces a visible size/position jump.
+   The SVG's width/height ATTRIBUTES (set from SIZES.nav = 46 in
+   Logo.jsx) are just the baseline; the CSS width/height below is what
+   actually wins and what the phone media query further down can
+   override down to a 36px floor. */
+.logo-nav .logo-mark {
   width: 46px;
   height: 46px;
 }
-.logo-landing-nav .logo-wordmark {
-  font-size: 24px;
+.logo-nav .logo-wordmark {
+  font-size: 30px;
+}
+
+/* The medium mark above the landing page's footer credit block (see
+   components/landing/Footer.jsx) - bigger than the header's icon-only
+   footer usage used to be, so it reads as an intentional centerpiece
+   rather than a shrunken nav icon. No wordmark at this size (Footer.jsx
+   passes showWordmark={false}), so only the mark's own size matters. */
+.logo-footer .logo-mark {
+  width: 56px;
+  height: 56px;
 }
 
 /* The blinking eye - pinches the whole eye group (outline + iris +
@@ -91,26 +103,24 @@
 }
 
 /* Freezes both loops (rather than removing them) - applied whenever
-   Logo.jsx's own isPaused is true: the tab is hidden, prefers-reduced-
-   motion is on (also already covered app-wide by the blanket rule further
-   down this file's own stylesheet chain - see index.css - this is just
-   belt-and-suspenders), or a caller explicitly passes animated={false}
-   (e.g. Footer.jsx's static icon-only mark - the only remaining use of
-   that prop; both header logos now animate identically). */
+   Logo.jsx's own isPaused (see hooks/useAnimationPause.js) is true: the
+   tab is hidden, or prefers-reduced-motion is on (also already covered
+   app-wide by the blanket rule further down this file's own stylesheet
+   chain - see index.css - this is just belt-and-suspenders). */
 .logo-mark-paused .logo-ring,
 .logo-mark-paused .logo-eye {
   animation-play-state: paused;
 }
 
-/* The landing-nav logo shrinks on phones along with the rest of the top
-   bar, but never past a 36px mark - smaller than that and the eye detail
+/* The header logo shrinks on phones along with the rest of the top bar,
+   but never past a 36px mark - smaller than that and the eye detail
    (outline + iris + pupil + 8 scan dots) starts looking muddy. */
 @media (max-width: 430px) {
-  .logo-landing-nav .logo-mark {
+  .logo-nav .logo-mark {
     width: 36px;
     height: 36px;
   }
-  .logo-landing-nav .logo-wordmark {
+  .logo-nav .logo-wordmark {
     font-size: 16px;
   }
 }
