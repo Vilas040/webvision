@@ -154,18 +154,26 @@ export default function FaceMeshHero({ className }) {
       >
       <svg viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="face-mesh-svg">
         <defs>
+          {/* stopColor via inline style (not the plain attribute) so these
+              read the theme's --mesh-grad-1/2/3 / --mesh-scan-bright
+              variables (index.css) - lets the mesh go "deeper blue and
+              violet, reduced glow" in light mode. This component is also
+              reused, scaled down, as the camera's idle placeholder, which
+              pins those same variables back to fixed dark values in its own
+              scope (see .face-mesh-hero-camera in camera-stage.css) so it
+              stays dark/vivid there regardless of the page theme. */}
           <linearGradient id={gradientId} x1="0" y1="0" x2={viewWidth} y2={viewHeight} gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#8b5cf6" />
-            <stop offset="0.55" stopColor="#3b82f6" />
-            <stop offset="1" stopColor="#4fb6e8" />
+            <stop offset="0" style={{ stopColor: "var(--mesh-grad-1)" }} />
+            <stop offset="0.55" style={{ stopColor: "var(--mesh-grad-2)" }} />
+            <stop offset="1" style={{ stopColor: "var(--mesh-grad-3)" }} />
           </linearGradient>
           {/* The scan band's own soft vertical gradient - bright in the
               middle, fading to transparent at both edges, so it reads as
               a glowing line rather than a hard-edged bar. */}
           <linearGradient id={`${clipId}-scan`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#4fb6e8" stopOpacity="0" />
-            <stop offset="0.5" stopColor="#8be9ff" stopOpacity="0.95" />
-            <stop offset="1" stopColor="#4fb6e8" stopOpacity="0" />
+            <stop offset="0" style={{ stopColor: "var(--mesh-grad-3)" }} stopOpacity="0" />
+            <stop offset="0.5" style={{ stopColor: "var(--mesh-scan-bright)" }} stopOpacity="0.95" />
+            <stop offset="1" style={{ stopColor: "var(--mesh-grad-3)" }} stopOpacity="0" />
           </linearGradient>
           {/* Traces the SAME outline points used to filter triangles in
               the generator script - clipping the scan band to this is

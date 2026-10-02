@@ -36,8 +36,23 @@
   font-size: var(--text-xs);
   font-weight: 600;
   background: var(--color-high);
-  color: #fff;
+  color: var(--color-primary-contrast);
   white-space: nowrap;
+}
+
+/* The theme bulb - a stable sibling in CameraStage.jsx's video-wrapper, so
+   it shows in every cameraState rather than being repeated per branch.
+   z-index clears both the alert toast (3, live-alert.css) and the compact
+   gauge overlay (2, live-layout.css) - set explicitly rather than relying
+   on DOM order, so it stays on top regardless of future reordering. The
+   idle/requesting/loading/denied/error .camera-overlay screens behind it
+   have no z-index of their own, so default stacking already puts a later
+   sibling like this above them too. */
+.video-theme-toggle {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 6;
 }
 
 /* Covers the video area for every state that isn't "live" (idle,
@@ -116,6 +131,17 @@
   max-width: 190px;
   min-width: 110px;
   margin: 0 auto;
+  /* Pinned back to the dark-theme mesh colors regardless of the page's own
+     data-theme - this placeholder sits "on top of the video" (well, in
+     place of it, pre-stream), which per the brief stays dark/vivid in both
+     themes same as the rest of the camera overlays. Shadows the page-wide
+     --mesh-grad-1/2/3 / --mesh-scan-bright tokens (see index.css) just
+     within this component's scope; FaceMeshHero.jsx itself reads them
+     unchanged. */
+  --mesh-grad-1: #8b5cf6;
+  --mesh-grad-2: #3b82f6;
+  --mesh-grad-3: #4fb6e8;
+  --mesh-scan-bright: #8be9ff;
 }
 
 /* Calmer pace than the landing hero - this is a quiet "waiting" moment,
@@ -260,7 +286,7 @@
   background: var(--surface);
   border: 1px solid var(--color-primary);
   /* A static glow, same idea as the buttons/video ring - never animated. */
-  box-shadow: var(--shadow-sm), 0 0 20px -8px rgba(139, 92, 246, 0.6);
+  box-shadow: var(--shadow-sm), 0 0 20px -8px color-mix(in srgb, var(--color-primary) 60%, transparent);
   text-align: center;
 }
 

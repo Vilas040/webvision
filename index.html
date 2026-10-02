@@ -8,23 +8,34 @@
          env(safe-area-inset-*) values used throughout the CSS (see
          src/index.css) to actually report nonzero insets instead of 0. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Tints the browser's own UI chrome (e.g. a phone's status bar) to
+         match the current theme - the bootstrap script below sets the
+         right starting value, and src/utils/theme.js's applyTheme() keeps
+         it in sync whenever the user toggles afterward. -->
+    <meta name="theme-color" content="#0a0a0f" />
     <title>webvision</title>
     <!-- Sets the light/dark theme BEFORE the page's CSS paints anything.
          If this ran later (e.g. inside a React component), the page would
          flash the wrong theme for a split second every time it loads,
          because the stylesheet is already applied before React even
-         starts. This only reads a saved choice from localStorage - it
-         never writes anything, that happens later in theme.js. -->
+         starts. This only READS (a saved choice, or failing that the
+         visitor's own OS/browser preference) - it never writes anything,
+         that happens later in theme.js, once the user actually toggles.
+         Mirrors getStoredTheme()/getPreferredTheme() in src/utils/
+         theme.js BY HAND - this can't import that module, since it has to
+         run before any JS module loads. Keep both in sync if either ever
+         changes. -->
     <script>
       (function () {
         var saved = localStorage.getItem("webvision.theme");
-        if (saved === "light" || saved === "dark") {
-          document.documentElement.dataset.theme = saved;
-        }
-        // If nothing is saved yet, we leave the attribute unset on purpose
-        // - that's exactly what makes index.css's bare :root (dark, the
-        // app's default look) apply, regardless of the visitor's own
-        // OS/browser theme setting.
+        var theme =
+          saved === "light" || saved === "dark"
+            ? saved
+            : window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
+            ? "light"
+            : "dark";
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", theme === "light" ? "#fafafa" : "#0a0a0f");
       })();
     </script>
   </head>

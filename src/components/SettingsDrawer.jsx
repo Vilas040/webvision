@@ -3,8 +3,9 @@ import { GearIcon, BellIcon, SpeakerIcon } from "./icons/Icons.jsx";
 import "../styles/settings-drawer.css";
 
 // A gear button that opens a small popover holding every "preference"
-// control (sound, notifications, volume, theme, the debug performance
-// panel) that used to be spread across the main page. This component only
+// control (sound, notifications, volume, the debug performance panel) that
+// used to be spread across the main page. Theme now lives on its own (see
+// ThemeToggle.jsx) rather than as a row in here. This component only
 // owns whether the popover is open/closed - every setting's actual value
 // and change handler still lives in AppView (unchanged), just passed down
 // as props, the same as before.
@@ -18,8 +19,6 @@ export default function SettingsDrawer({
   alertVolume,
   onVolumeChange,
   onTestSound,
-  theme,
-  onToggleTheme,
   showPerformancePanel,
   onToggleShowPerformancePanel,
 }) {
@@ -146,14 +145,6 @@ export default function SettingsDrawer({
                 Test sound
               </button>
             </div>
-
-            <label className="settings-item">
-              <input type="checkbox" className="switch-input" checked={theme === "dark"} onChange={onToggleTheme} />
-              <span className="switch-track" aria-hidden="true">
-                <span className="switch-thumb" />
-              </span>
-              Dark theme
-            </label>
 
             {/* This one stays a plain checkbox - it's a debug-only toggle,
                 not a user-facing preference like the three switches

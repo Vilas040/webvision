@@ -142,7 +142,7 @@
 .stepper-item-done .stepper-dot {
   border-color: var(--color-alert);
   background: var(--color-alert);
-  color: #ffffff;
+  color: var(--color-primary-contrast);
 }
 
 .stepper-item-label {

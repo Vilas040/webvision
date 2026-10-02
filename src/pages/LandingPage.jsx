@@ -10,6 +10,7 @@ import FeatureGrid from "../components/landing/FeatureGrid.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
 import MobileNav from "../components/landing/MobileNav.jsx";
+import ThemeToggle from "../components/ThemeToggle.jsx";
 import "../styles/landing.css";
 import "../styles/landing-hero.css";
 import "../styles/landing-features.css";
@@ -123,6 +124,10 @@ export default function LandingPage({ onLaunch }) {
             <a href="#privacy">Privacy</a>
           </nav>
           <MobileNav />
+          {/* The right end of the nav, after the links/menu - visible at
+              every width (unlike landing-nav/MobileNav, which only show
+              one at a time per breakpoint). */}
+          <ThemeToggle />
         </div>
       </header>
 

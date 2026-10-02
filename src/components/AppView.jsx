@@ -51,7 +51,6 @@ import {
   isPermissionDeniedError,
   requestWakeLock,
 } from "../utils/device.js";
-import { getStoredTheme, DEFAULT_THEME, applyTheme } from "../utils/theme.js";
 import Logo from "./Logo.jsx";
 import { CameraIcon, ClockIcon, CloseIcon } from "./icons/Icons.jsx";
 import CameraStage from "./CameraStage.jsx";
@@ -157,14 +156,6 @@ async function openCamera(videoElement, { onSuccess, onFailure }) {
 export default function AppView({ onExit }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-
-  // --- Theme (light/dark) state ---
-  // Starts from the user's saved choice, or DEFAULT_THEME ("dark") if
-  // they've never toggled it - this app's look is designed dark-first.
-  // Note this does NOT write anything to the page or localStorage by
-  // itself - see handleToggleTheme below, which calls applyTheme() only
-  // once the user actually clicks the toggle.
-  const [theme, setTheme] = useState(() => getStoredTheme() ?? DEFAULT_THEME);
 
   // --- Camera consent / lifecycle state ---
   // 0 = camera off/idle. Incrementing this (see handleTurnOnCamera and
@@ -1253,18 +1244,6 @@ export default function AppView({ onExit }) {
     });
   }
 
-  // Flips between light and dark. Unlike the other toggles above, this one
-  // both updates React state (so SettingsDrawer's checkbox reflects it)
-  // AND calls applyTheme() (so the page's colors actually change, and the
-  // choice is remembered for next time - see theme.js).
-  function handleToggleTheme() {
-    setTheme((prev) => {
-      const next = prev === "dark" ? "light" : "dark";
-      applyTheme(next);
-      return next;
-    });
-  }
-
   // Shows/hides the Performance debug panel. Not saved to localStorage
   // (unlike the toggles above) - it's a one-off debug view, so it's fine
   // for it to reset back to hidden on the next page load.
@@ -1331,8 +1310,6 @@ export default function AppView({ onExit }) {
     alertVolume,
     onVolumeChange: handleVolumeChange,
     onTestSound: handleTestSound,
-    theme,
-    onToggleTheme: handleToggleTheme,
     showPerformancePanel,
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
   };

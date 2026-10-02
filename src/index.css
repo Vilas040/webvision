@@ -50,9 +50,16 @@
      easily. --gradient-button is a darker pair used as the primary
      button's fill, because WHITE TEXT on the vivid gradient only measures
      ~3.7-4.0:1 at its ends (fails the 4.5:1 text minimum) - this darker
-     pair measures ~5.2-5.7:1 at both ends (passes with real margin). */
+     pair measures ~5.2-5.7:1 at both ends (passes with real margin).
+     --color-accent-from/-to are --gradient-accent's own two stops, broken
+     back out as plain colors - SVG <stop> elements can't read a
+     linear-gradient() shorthand, only a single color, so anything that
+     needs this exact gradient inside an SVG (Logo.jsx, HeroArtwork.jsx)
+     uses these two instead of hardcoding the hex twice over. */
   --gradient-accent: linear-gradient(135deg, #a855f7, #3b82f6);
   --gradient-button: linear-gradient(135deg, #7c3aed, #2563eb);
+  --color-accent-from: #a855f7;
+  --color-accent-to: #3b82f6;
 
   /* --- Fatigue state colors -----------------------------------------------
      Used for the fatigue text/bar, the alert banners, and the video status
@@ -65,6 +72,21 @@
   --color-alert: #4ade80;
   --color-mild: #fbbf24;
   --color-high: #f87171;
+
+  /* --- Face-mesh illustration colors ---------------------------------------
+     Used by FaceMeshHero.jsx (the landing hero's face-mesh AND, scaled
+     down, the camera's idle placeholder) for its mesh gradient (3 stops)
+     and scan-line glow. Separate from --gradient-accent/--color-primary on
+     purpose - this illustration gets its OWN light-theme treatment
+     (deeper, less glowing) rather than just following the brand accent,
+     per the explicit ask. The camera's idle placeholder pins these back to
+     the dark values regardless of theme (see .face-mesh-hero-camera in
+     camera-stage.css) - the overlays on top of the video stay dark glass
+     in both themes, only the LANDING hero adapts. */
+  --mesh-grad-1: #8b5cf6;
+  --mesh-grad-2: #3b82f6;
+  --mesh-grad-3: #4fb6e8;
+  --mesh-scan-bright: #8be9ff;
 
   /* --- Spacing scale (4px steps) ------------------------------------------ */
   --space-1: 4px;
@@ -163,15 +185,17 @@
   }
 }
 
-/* --- Light theme: explicit toggle choice only ----------------------------
-   Unlike the previous design pass, there is deliberately NO
-   prefers-color-scheme fallback to light here - "dark as the default"
-   means dark unconditionally, for every visitor, until they explicitly
-   flip the toggle (which sets data-theme="light" and is what this
-   selector matches). The glow/gradient look in this app is designed for
-   a dark backdrop, so light theme intentionally stays the simpler,
-   flatter palette from the previous design pass rather than trying to
-   redo glowing shadows on a white background. */
+/* --- Light theme ------------------------------------------------------------
+   A real, fully-designed alternative (not an afterthought): soft off-white
+   background, white surfaces with subtle borders/shadows, near-black
+   headings, muted gray secondary text, and the same purple-blue accent
+   family in deeper shades (a vivid purple/blue reads fine on near-black but
+   loses contrast on near-white, so light theme uses darker points on the
+   same hue instead of literally the same hex values). data-theme="light" is
+   set either by an explicit toggle (see ThemeToggle.jsx) or, on a visitor's
+   very first visit with nothing saved yet, by their OS/browser preference -
+   see getInitialTheme() in src/utils/theme.js and the bootstrap script in
+   index.html, which both resolve to this before anything ever paints. */
 :root[data-theme="light"] {
   --bg: #fafafa;
   --surface: #ffffff;
@@ -185,13 +209,33 @@
   --color-primary-soft: rgba(147, 51, 234, 0.1);
   --gradient-accent: linear-gradient(135deg, #9333ea, #2563eb);
   --gradient-button: linear-gradient(135deg, #7c3aed, #2563eb);
+  --color-accent-from: #9333ea;
+  --color-accent-to: #2563eb;
 
+  /* Deeper + a smaller/fainter glow than dark's versions (see .face-eyes
+     and .face-scan-band's light-theme overrides in landing-hero.css for
+     where the "reduced glow" half of this actually applies). */
+  --mesh-grad-1: #6d28d9;
+  --mesh-grad-2: #1d4ed8;
+  --mesh-grad-3: #0e7490;
+  --mesh-scan-bright: #0891b2;
+
+  /* Checked to clear WCAG AA (4.5:1) as plain text against --surface
+     (white) - these are DIFFERENT hex values than dark theme's, not a
+     reuse, for exactly that reason (a color that's readable on near-black
+     often isn't on near-white, and vice versa). Kept in sync by hand with
+     STATE_COLORS_LIGHT in src/utils/theme.js - see that file's comment. */
   --color-alert: #15803d;
   --color-mild: #b45309;
   --color-high: #b91c1c;
 
   --shadow-sm: 0 1px 2px rgba(20, 15, 25, 0.06), 0 1px 3px rgba(20, 15, 25, 0.08);
   --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
+
+  /* Tells the BROWSER (not just this page's own CSS) that the active look
+     is light - native form controls and scrollbars then render in their
+     own light variants to match, with no scrollbar CSS of our own needed. */
+  color-scheme: light;
 }
 
 /* Someone whose OS is light but who explicitly chose dark mode in-app -
@@ -212,6 +256,13 @@
   --color-primary-soft: rgba(139, 92, 246, 0.16);
   --gradient-accent: linear-gradient(135deg, #a855f7, #3b82f6);
   --gradient-button: linear-gradient(135deg, #7c3aed, #2563eb);
+  --color-accent-from: #a855f7;
+  --color-accent-to: #3b82f6;
+
+  --mesh-grad-1: #8b5cf6;
+  --mesh-grad-2: #3b82f6;
+  --mesh-grad-3: #4fb6e8;
+  --mesh-scan-bright: #8be9ff;
 
   --color-alert: #4ade80;
   --color-mild: #fbbf24;
@@ -219,6 +270,47 @@
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+
+  color-scheme: dark;
+}
+
+/* --- Theme toggle transition -----------------------------------------------
+   See ThemeToggle.jsx: on click, it feature-detects document.
+   startViewTransition and checks prefers-reduced-motion itself in JS
+   (not left to chance here) before ever calling it, so everything below
+   only ever runs for a browser that supports it AND a visitor who hasn't
+   asked for reduced motion.
+
+   The circular-reveal effect: ThemeToggle.jsx sets --theme-toggle-x/-y (the
+   button's own center, in viewport px) and --theme-toggle-radius (the
+   distance to the farthest corner, so the circle always fully covers the
+   screen by the time it finishes) right before calling
+   startViewTransition(). A view transition's default behavior is a
+   cross-fade between the old and new page snapshots - the rules below
+   turn that off (animation: none on both snapshots) and instead clip-path
+   the NEW snapshot with a circle growing from that point, so what's
+   visible is the new theme "revealing" outward from the bulb instead of a
+   plain fade. The OLD snapshot needs no animation of its own - it stays
+   static and simply shows through wherever the growing circle hasn't
+   reached yet. */
+::view-transition-group(root) {
+  animation-duration: 500ms;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: theme-reveal 500ms var(--ease-standard);
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0px at var(--theme-toggle-x, 50%) var(--theme-toggle-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--theme-toggle-radius, 150%) at var(--theme-toggle-x, 50%) var(--theme-toggle-y, 50%));
+  }
 }
 
 /* --- Reduced motion --------------------------------------------------------
@@ -250,6 +342,15 @@ html {
 
 body {
   margin: 0;
+  /* The fallback for a browser without startViewTransition support (only
+     ever reached then - ThemeToggle.jsx skips straight to applyTheme()
+     with no transition at all under prefers-reduced-motion, same as it
+     skips the view-transition branch above): a quick, simple cross-fade on
+     the two properties that actually change color on most elements.
+     Already covered by the reduced-motion override below (transition-
+     duration collapses to ~0 there), so this doesn't need its own media
+     query. */
+  transition: background-color 250ms ease, color 250ms ease;
 }
 
 /* Form controls don't inherit the page font by default (the browser gives

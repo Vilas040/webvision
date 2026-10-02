@@ -289,7 +289,7 @@
      (darker) gradient pair, not the decorative one (see the contrast
      note on --gradient-accent/--gradient-button in index.css). */
   background: var(--gradient-button);
-  color: #ffffff;
+  color: var(--color-primary-contrast);
   font-weight: 700;
   font-size: var(--text-sm);
   margin-bottom: var(--space-3);

@@ -106,9 +106,13 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
           {/* One shared gradient definition, reused by every stroked/filled
               part below via url(#...) - this is how a gradient (not just
               a flat color) gets applied to an SVG outline. */}
+          {/* stopColor set via inline style (not the plain attribute) so it
+              can read the theme's CSS variables - --color-accent-from/-to
+              are the same two stops as --gradient-accent, defined per-theme
+              in index.css, which an SVG presentation attribute can't see. */}
           <linearGradient id={gradientId} x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#a855f7" />
-            <stop offset="1" stopColor="#3b82f6" />
+            <stop offset="0" style={{ stopColor: "var(--color-accent-from)" }} />
+            <stop offset="1" style={{ stopColor: "var(--color-accent-to)" }} />
           </linearGradient>
         </defs>
 

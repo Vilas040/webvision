@@ -8,7 +8,10 @@
   position: absolute;
   top: var(--space-3);
   left: var(--space-3);
-  right: var(--space-3);
+  /* Stops short of the theme bulb (44px wide, pinned top-right - see
+     .video-theme-toggle in camera-stage.css) instead of running edge-to-
+     edge under it. */
+  right: calc(var(--space-3) + 44px + var(--space-2));
   z-index: 3;
   display: flex;
   align-items: flex-start;
@@ -128,13 +131,13 @@
 .alert-toast-microsleep .alert-toast-icon,
 .alert-toast-microsleep .alert-toast-title,
 .alert-toast-microsleep .alert-toast-tip {
-  color: #ffffff;
+  color: var(--color-primary-contrast);
 }
 .alert-toast-microsleep .alert-toast-dismiss {
-  color: rgba(255, 255, 255, 0.85);
+  color: color-mix(in srgb, var(--color-primary-contrast) 85%, transparent);
 }
 .alert-toast-microsleep .alert-toast-dismiss:hover {
-  color: #ffffff;
+  color: var(--color-primary-contrast);
 }
 
 /* --- High-alert pulsing ring around the video ------------------------------

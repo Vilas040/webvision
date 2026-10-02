@@ -312,7 +312,10 @@
    gradient's color, not an animated one. */
 .btn-primary:hover:not(:disabled) {
   filter: brightness(1.1);
-  box-shadow: 0 0 20px -4px rgba(139, 92, 246, 0.7);
+  /* color-mix instead of a literal rgba so this glow always matches
+     whichever --color-primary the active theme defines, rather than
+     staying dark theme's purple hue once light mode has a different one. */
+  box-shadow: 0 0 20px -4px color-mix(in srgb, var(--color-primary) 70%, transparent);
 }
 
 /* Secondary: outlined pill, the default neutral look for most actions
@@ -483,7 +486,7 @@ input[type="checkbox"],
    (transitioned) background change above. */
 .switch-input:checked + .switch-track {
   background: var(--gradient-button);
-  box-shadow: 0 0 12px -2px rgba(139, 92, 246, 0.8);
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--color-primary) 80%, transparent);
 }
 .switch-input:checked + .switch-track .switch-thumb {
   transform: translateX(20px);

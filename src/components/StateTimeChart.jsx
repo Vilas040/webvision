@@ -8,6 +8,13 @@ import { useResolvedTheme, getStateColors } from "../utils/theme.js";
 // (same reason theme.js's STATE_COLORS_LIGHT/DARK are duplicated instead
 // of read from CSS).
 const AXIS_COLOR = { light: "#79737f", dark: "#8b8592" };
+// Matching --surface/--text-h/--border per theme - the doughnut's slice
+// border (so segments separate cleanly against either card background
+// instead of relying on Chart.js's own default border color) and the
+// tooltip (otherwise entirely Chart.js defaults, which don't adapt).
+const SURFACE_COLOR = { light: "#ffffff", dark: "#14131f" };
+const TEXT_H_COLOR = { light: "#1a1720", dark: "#ffffff" };
+const BORDER_COLOR = { light: "#e2e0e6", dark: "#27253a" };
 
 // Doughnut chart of how many seconds were spent in each fatigue state.
 // Used on both tabs: the Live tab passes the current session's running
@@ -18,6 +25,9 @@ export default function StateTimeChart({ secondsAlert, secondsMild, secondsHigh 
   const theme = useResolvedTheme();
   const stateColors = getStateColors(theme);
   const axisColor = AXIS_COLOR[theme];
+  const surfaceColor = SURFACE_COLOR[theme];
+  const textHColor = TEXT_H_COLOR[theme];
+  const borderColorValue = BORDER_COLOR[theme];
 
   const total = secondsAlert + secondsMild + secondsHigh;
 
@@ -28,11 +38,12 @@ export default function StateTimeChart({ secondsAlert, secondsMild, secondsHigh 
         {
           data: [secondsAlert, secondsMild, secondsHigh],
           backgroundColor: [stateColors.Alert, stateColors["Mild fatigue"], stateColors["High fatigue"]],
+          borderColor: surfaceColor,
           borderWidth: 1,
         },
       ],
     }),
-    [secondsAlert, secondsMild, secondsHigh, stateColors]
+    [secondsAlert, secondsMild, secondsHigh, stateColors, surfaceColor]
   );
 
   const options = useMemo(
@@ -46,6 +57,11 @@ export default function StateTimeChart({ secondsAlert, secondsMild, secondsHigh 
       plugins: {
         legend: { position: "bottom", labels: { color: axisColor } },
         tooltip: {
+          backgroundColor: surfaceColor,
+          titleColor: textHColor,
+          bodyColor: textHColor,
+          borderColor: borderColorValue,
+          borderWidth: 1,
           callbacks: {
             // Show minutes:seconds instead of raw seconds in the tooltip.
             label(context) {
@@ -58,7 +74,7 @@ export default function StateTimeChart({ secondsAlert, secondsMild, secondsHigh 
         },
       },
     }),
-    [axisColor]
+    [axisColor, surfaceColor, textHColor, borderColorValue]
   );
 
   // The empty state gets the same card treatment as the real chart (see

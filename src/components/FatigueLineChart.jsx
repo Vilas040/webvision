@@ -15,6 +15,11 @@ const MAX_X_AXIS_TICKS = 8;
 // are duplicated instead of read from CSS).
 const AXIS_COLOR = { light: "#79737f", dark: "#8b8592" };
 const GRID_COLOR = { light: "#e2e0e6", dark: "#33323d" };
+// Matching --surface/--text-h/--border per theme, for the tooltip below -
+// Chart.js's own tooltip defaults don't adapt to the page theme at all.
+const SURFACE_COLOR = { light: "#ffffff", dark: "#14131f" };
+const TEXT_H_COLOR = { light: "#1a1720", dark: "#ffffff" };
+const BORDER_COLOR = { light: "#e2e0e6", dark: "#27253a" };
 
 // Line chart of fatigue score + PERCLOS over time. Used two places:
 //  - the Live tab, fed the trailing 5-minute rolling window of samples
@@ -30,6 +35,9 @@ export default function FatigueLineChart({ samples, startTime }) {
   const stateColors = getStateColors(theme);
   const axisColor = AXIS_COLOR[theme];
   const gridColor = GRID_COLOR[theme];
+  const surfaceColor = SURFACE_COLOR[theme];
+  const textHColor = TEXT_H_COLOR[theme];
+  const borderColor = BORDER_COLOR[theme];
 
   // useMemo avoids rebuilding these objects on every render for no reason -
   // they only need to change when the underlying samples, or the theme
@@ -94,9 +102,16 @@ export default function FatigueLineChart({ samples, startTime }) {
       },
       plugins: {
         legend: { position: "top", labels: { color: axisColor } },
+        tooltip: {
+          backgroundColor: surfaceColor,
+          titleColor: textHColor,
+          bodyColor: textHColor,
+          borderColor,
+          borderWidth: 1,
+        },
       },
     }),
-    [axisColor, gridColor]
+    [axisColor, gridColor, surfaceColor, textHColor, borderColor]
   );
 
   // The empty state gets the same card treatment as the real chart (see

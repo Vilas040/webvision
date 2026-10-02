@@ -12,9 +12,12 @@ export default function HeroArtwork({ className }) {
       aria-hidden="true"
     >
       <defs>
+        {/* stopColor via inline style, not the plain attribute, so it reads
+            the theme's --color-accent-from/-to (see Logo.jsx for the same
+            fix and the full reasoning). */}
         <linearGradient id="hero-artwork-gradient" x1="0" y1="0" x2="600" y2="600" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#a855f7" />
-          <stop offset="1" stopColor="#3b82f6" />
+          <stop offset="0" style={{ stopColor: "var(--color-accent-from)" }} />
+          <stop offset="1" style={{ stopColor: "var(--color-accent-to)" }} />
         </linearGradient>
       </defs>
       {/* One <g> so all three lines drift together as a single slow

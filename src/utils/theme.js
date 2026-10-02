@@ -7,39 +7,61 @@ import { useEffect, useState } from "react";
 const THEME_STORAGE_KEY = "webvision.theme";
 
 // Reads the user's saved choice, or null if they've never toggled it (in
-// which case the app defaults to dark - see DEFAULT_THEME below).
+// which case the app falls back to their OS/browser preference - see
+// getPreferredTheme() below).
 export function getStoredTheme() {
   const raw = localStorage.getItem(THEME_STORAGE_KEY);
   return raw === "light" || raw === "dark" ? raw : null;
 }
 
-// The look of this app (near-black + a purple/blue glow) is designed
-// dark-first, so that's the default before anyone has made an explicit
-// choice - not "whatever the visitor's OS happens to be set to". Light
-// mode is still there as a real, working alternative (see index.css's
-// [data-theme="light"] block) - it's just no longer the automatic
-// fallback.
-export const DEFAULT_THEME = "dark";
+// What to use before the visitor has ever made an explicit in-app choice -
+// their own system preference, falling back to dark only if matchMedia
+// itself isn't available at all. Must be kept in sync BY HAND with the
+// equivalent check in index.html's inline bootstrap script, which can't
+// import this module (it deliberately runs before any JS module loads, to
+// avoid a flash of the wrong theme on first paint) - same constraint
+// that file's own comment already documents for the storage key.
+export function getPreferredTheme() {
+  if (typeof window === "undefined" || !window.matchMedia) return "dark";
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
+// The theme to actually start the app in: the visitor's own saved choice
+// if they've ever toggled it, otherwise their system preference.
+export function getInitialTheme() {
+  return getStoredTheme() ?? getPreferredTheme();
+}
+
+// Matches each theme's --bg (index.css) - kept here (not read from CSS) for
+// the same reason as everything else in this file that duplicates a CSS
+// value: this updates a <meta> tag attribute, not an element's style, so
+// there's no CSS to inherit from.
+const THEME_COLOR_META = { dark: "#0a0a0f", light: "#fafafa" };
 
 // Saves the user's choice and applies it to the page. Setting the
 // data-theme attribute is what actually changes the colors - see the
 // :root[data-theme="dark"]/[data-theme="light"] blocks in index.css.
-// Dispatching a window event lets OTHER components (the charts, which
-// draw on a <canvas> and can't read CSS variables directly) know the
-// theme just changed, without needing the theme passed down as a prop
-// through every layer in between - see useResolvedTheme() below.
+// Also updates the <meta name="theme-color"> tag, which is what tints the
+// browser's own UI chrome (e.g. a phone's status bar) to match. Dispatching
+// a window event lets OTHER components (the charts, which draw on a
+// <canvas> and can't read CSS variables directly) know the theme just
+// changed, without needing the theme passed down as a prop through every
+// layer in between - see useResolvedTheme() below.
 export function applyTheme(theme) {
   localStorage.setItem(THEME_STORAGE_KEY, theme);
   document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", THEME_COLOR_META[theme]);
   window.dispatchEvent(new CustomEvent("webvision:themechange", { detail: theme }));
 }
 
 // A small hook so any component can know (and re-render on) the current
 // theme, without it being passed down as a prop. Used by the chart
 // components, which are nested a few layers deep (History tab -> session
-// detail -> chart) and only need the theme for picking canvas colors.
+// detail -> chart) and only need the theme for picking canvas colors - and
+// by ThemeToggle.jsx, which is otherwise fully self-contained.
 export function useResolvedTheme() {
-  const [theme, setTheme] = useState(() => getStoredTheme() ?? DEFAULT_THEME);
+  const [theme, setTheme] = useState(getInitialTheme);
   useEffect(() => {
     function handleThemeChange(event) {
       setTheme(event.detail);

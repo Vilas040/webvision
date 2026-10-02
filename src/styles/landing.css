@@ -316,7 +316,7 @@
   overflow: hidden;
   display: flex;
   align-items: center;
-  box-shadow: var(--shadow-sm), 0 0 24px -8px rgba(139, 92, 246, 0.6);
+  box-shadow: var(--shadow-sm), 0 0 24px -8px color-mix(in srgb, var(--color-primary) 60%, transparent);
 }
 
 .slide-to-start-fill {
@@ -398,7 +398,8 @@
   justify-content: center;
   /* A static glow around the handle itself - brighter than the track's,
      since this is the focal point of the control. */
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 18px -2px rgba(168, 85, 247, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 0 18px -2px color-mix(in srgb, var(--color-primary) 85%, transparent);
   transform: translateX(var(--handle-offset, 0px));
   transition: transform var(--duration-base) var(--ease-standard);
   /* Stops the browser's own touch-scroll/pan gesture from competing with

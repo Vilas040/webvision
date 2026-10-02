@@ -15,6 +15,7 @@ import AlertToast from "./live/AlertToast.jsx";
 import Stepper from "./live/Stepper.jsx";
 import FaceMeshHero from "./landing/FaceMeshHero.jsx";
 import ControlBar from "./live/ControlBar.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon, ChevronDownIcon } from "./icons/Icons.jsx";
 
 // The video area and everything tied to "is the camera on right now" -
@@ -99,6 +100,15 @@ export default function CameraStage({
           {/* The canvas is drawn on top of the video, mirrored the same
               way, so the green dots line up with the face in the video. */}
           <canvas ref={canvasRef} className="canvas-overlay" />
+
+          {/* A stable sibling here (not inside any cameraState branch
+              below) is what keeps it showing in EVERY state - idle,
+              requesting, loading, live, denied, error, no-face - rather
+              than needing to be repeated in each one. theme-toggle-on-
+              video pins it to dark glass regardless of the page theme, so
+              it (like everything else overlaid on the video) stays
+              readable against the feed either way. */}
+          <ThemeToggle className="theme-toggle-on-video video-theme-toggle" />
 
           {/* Reuses the landing hero's own face-mesh visual (see
               FaceMeshHero.jsx) instead of a separate placeholder, scaled

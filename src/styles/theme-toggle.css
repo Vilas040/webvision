@@ -1,0 +1,83 @@
+/* The one light/dark control in the app - see ../components/
+   ThemeToggle.jsx. Used in two places (the landing nav, the camera panel),
+   both sharing this same base style; the camera-panel instance gets the
+   .theme-toggle-on-video modifier on top (see below) to stay dark glass
+   regardless of theme, per "overlays on top of the video stay dark glass
+   in both themes." */
+
+.theme-toggle-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  /* The "glass" look: a translucent surface tint + blur, so it reads as a
+     frosted circle over whatever's behind it rather than a flat filled
+     button - theme-reactive by default (color-mix tracks whichever
+     --surface is currently active). */
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  color: var(--text-h);
+  transition: border-color var(--duration-fast) var(--ease-standard),
+    background var(--duration-fast) var(--ease-standard);
+}
+.theme-toggle-btn:hover {
+  border-color: var(--color-primary);
+}
+/* Same focus-ring treatment used on every other icon button in this app
+   (.icon-btn in live-layout.css, .mobile-nav-trigger in landing.css, etc.)
+   - kept visually consistent rather than inventing a new one here. */
+.theme-toggle-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.theme-toggle-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Forces a fixed dark-glass look regardless of the active theme - used
+   only on the camera-panel instance (see .video-theme-toggle in
+   camera-stage.css for its positioning), since everything overlaid on the
+   live video needs to stay readable against it either way. */
+.theme-toggle-on-video {
+  background: color-mix(in srgb, #0a0a0f 55%, transparent);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+.theme-toggle-on-video:hover {
+  border-color: var(--color-primary);
+}
+
+/* --- The bulb icon's two looks ----------------------------------------------
+   One icon (LightbulbIcon in Icons.jsx), not two swapped components - the
+   rays are always in the markup, CSS just fades/scales them in. Both
+   properties here are transform/opacity only, per the "small animation on
+   toggle" ask, and are automatically covered by the blanket prefers-
+   reduced-motion override in index.css (transition-duration collapses to
+   ~0 there), so nothing extra is needed for that. */
+.lightbulb-rays {
+  opacity: 0;
+  transform: scale(0.6);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity var(--duration-base) var(--ease-standard),
+    transform var(--duration-base) var(--ease-standard);
+}
+.theme-toggle-lit .lightbulb-rays {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Lit (light mode): a warm amber glow, deliberately NOT the app's purple
+   brand accent - this is meant to read literally as "a lit bulb," not a
+   branded state. Overriding `color` re-tints the whole icon (stroke=
+   currentColor) to the same warm hue as the glow, not just the rays. */
+.theme-toggle-lit svg {
+  color: #fde047;
+  filter: drop-shadow(0 0 5px rgba(253, 224, 71, 0.85));
+}

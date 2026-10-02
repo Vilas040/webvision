@@ -200,10 +200,19 @@
    "static drop-shadow/glow" performance rule) - only the blink
    (transform: scaleY) loop below actually moves. */
 .face-eyes {
-  filter: drop-shadow(0 0 5px rgba(79, 182, 232, 0.9));
+  /* Tracks --mesh-grad-3 (the mesh's own cyan stop) via color-mix rather
+     than a literal rgba, so this follows the same theme swap the mesh
+     gradient itself gets (see FaceMeshHero.jsx). */
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--mesh-grad-3) 90%, transparent));
   transform-box: fill-box;
   transform-origin: center;
   animation: face-eyes-blink 5s ease-in-out infinite;
+}
+/* Light mode: a smaller, fainter glow - the brief's "reduced glow" applied
+   to this element specifically, on top of --mesh-grad-3 already being a
+   deeper, less luminous cyan in light mode. */
+:root[data-theme="light"] .face-eyes {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mesh-grad-3) 55%, transparent));
 }
 @keyframes face-eyes-blink {
   0%,
@@ -288,6 +297,14 @@
   white-space: nowrap;
   letter-spacing: 0.02em;
   pointer-events: none;
+}
+/* "Light glass HUD chips": the background already adapts (color-mix tracks
+   --bg), but the border/text were hardcoded to colors tuned for a dark
+   backdrop - too pale to read on the light glass. Deeper cyan border, dark
+   readable text. */
+:root[data-theme="light"] .face-hud-chip {
+  border-color: rgba(8, 145, 178, 0.45);
+  color: #0e4f63;
 }
 .face-hud-chip-tl {
   top: 2%;
@@ -404,6 +421,28 @@
   }
 }
 
+/* Light mode: "pastel purple and cyan aurora blobs at lower opacity" -
+   paler, less saturated stops than the dark theme's vivid ones, plus a
+   lower base opacity override so they stay a soft wash behind the hero
+   copy instead of a saturated dark-mode glow sitting oddly on a light
+   background. */
+:root[data-theme="light"] .aurora-blob {
+  opacity: 0.28;
+}
+:root[data-theme="light"] .aurora-blob-1 {
+  background: radial-gradient(circle at 35% 35%, #c4b5fd 0%, transparent 70%);
+}
+:root[data-theme="light"] .aurora-blob-2 {
+  background: radial-gradient(circle at 60% 40%, #93c5fd 0%, transparent 70%);
+}
+:root[data-theme="light"] .aurora-blob-3 {
+  background: radial-gradient(circle at 45% 55%, #a5f3fc 0%, transparent 70%);
+}
+:root[data-theme="light"] .aurora-blob-4 {
+  background: radial-gradient(circle at 50% 50%, #d8b4fe 0%, #a5f3fc 55%, transparent 75%);
+  opacity: 0.2;
+}
+
 /* A faint static grid - no animation at all, just texture. Faded out
    toward the edges with a mask so it doesn't end in a hard rectangle. */
 .aurora-grid {
@@ -413,6 +452,14 @@
     linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 40%, transparent 100%);
+}
+/* White grid lines are nearly invisible against a light --bg (the whole
+   point of a "faint" line at 0.035 opacity) - a dark-tinted line instead,
+   at the same low opacity, keeps the same subtle texture against a light
+   background. */
+:root[data-theme="light"] .aurora-grid {
+  background-image: linear-gradient(to right, rgba(15, 15, 25, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 15, 25, 0.05) 1px, transparent 1px);
 }
 
 /* The noise layer (see NoiseOverlay in AuroraBackground.jsx) - a static

@@ -239,6 +239,33 @@ export function CloseIcon({ className }) {
   );
 }
 
+// The theme toggle's icon (see ../ThemeToggle.jsx) - one icon, two looks,
+// rather than two separate icons swapped in and out: the bulb glass/base/
+// filament always render, and the short "rays" group around it is always
+// in the markup too, just hidden (opacity: 0) by default - CSS fades/
+// scales it in only under [data-theme="light"] (see .lightbulb-rays in
+// theme-toggle.css), which is what gives the small on/opacity+transform
+// animation when the theme actually changes.
+export function LightbulbIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      {/* Glass + base + a simple filament line - reads as "bulb" on its
+          own (dark mode: unlit). */}
+      <path d="M12 3a6 6 0 0 0-3.5 10.9c.5.36.82.95.84 1.6h5.32c.02-.65.34-1.24.84-1.6A6 6 0 0 0 12 3Z" />
+      <path d="M9.5 18h5M10.3 20.5h3.4" />
+      <path d="M12 7.2v4" />
+      {/* The rays - CSS-only visibility, see the comment above. */}
+      <g className="lightbulb-rays">
+        <path d="M12 1.2v1.6" />
+        <path d="M4.8 3.6l1.3 1.3" />
+        <path d="M19.2 3.6l-1.3 1.3" />
+        <path d="M1.3 9h1.8" />
+        <path d="M20.9 9h1.8" />
+      </g>
+    </svg>
+  );
+}
+
 export function ChartIcon({ className }) {
   return (
     <svg {...commonProps} className={className}>
