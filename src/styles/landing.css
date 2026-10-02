@@ -239,6 +239,22 @@
   text-align: center;
 }
 
+/* Scoped to these 3 landing sections specifically (What it watches for/
+   How it works/Privacy), NOT the bare global h2 rule in index.css - that
+   one is also used by the Settings popover title and the Analytics dock
+   header, which must stay Geist Sans. Literal whole px (not var(--text-*),
+   fractional at the desktop 18px root) in the 8-bit --font-display face. */
+.landing-section h2 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.25;
+}
+@media (max-width: 1024px) {
+  .landing-section h2 {
+    font-size: 20px;
+  }
+}
+
 .landing-section p {
   color: var(--text);
   max-width: 65ch;

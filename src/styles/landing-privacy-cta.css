@@ -40,26 +40,22 @@
   color: var(--color-primary);
 }
 
-/* Establishes the sizing reference for .privacy-counter-value's cqw-based
-   font-size below. A plain, responsive (not content-based) width - min()
-   caps it on a wide screen but lets it shrink to fill whatever the card's
-   actual available space is on a narrow one - which is what makes cqw
-   respond to the real layout. This can't be the SAME element as
-   .privacy-counter-value: that element's width is driven by `ch`, which
-   depends on ITS font-size, which (below) depends on cqw, which depends
-   on the container's width - if this element were also that container,
-   its own width would depend on its own font-size in a circle. Splitting
-   the "I am the container" and "I am ch/cqw-sized" roles across a parent
-   and child breaks that cycle. */
+/* A plain, responsive (not content-based) width - min() caps it on a wide
+   screen but lets it shrink to fill whatever the card's actual available
+   space is on a narrow one. No longer a container-query context (see
+   .privacy-counter-value below) - nothing inside needs cqw any more now
+   that its font-size is a fixed whole-px step per breakpoint instead. */
 .privacy-counter-value-frame {
-  container-type: inline-size;
   width: min(220px, 100%);
 }
 
 .privacy-counter-value {
   display: block;
-  font-family: var(--font-mono);
-  font-weight: 700;
+  /* The 8-bit display face (see --font-display in index.css) - was Geist
+     Mono. font-weight 400: Geist Pixel only ships one weight. */
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.25;
   color: var(--text-h);
   text-align: center;
   /* Numbers only, never meant to wrap - and critically, a comma IS a
@@ -67,21 +63,27 @@
      could wrap right after the comma on a narrow container. */
   white-space: nowrap;
   /* Reserves exactly "482,391"'s width (6 digits + 1 comma = 7
-     characters) at whatever font-size is currently in effect - ch scales
-     WITH font-size, so as the cqw-driven size below shrinks on a narrow
-     frame, this reservation shrinks right along with it, always matching
-     the actual rendered digit width. That's what keeps this box's width
-     constant as the count ticks down from 6 digits to 1, instead of
-     visibly shrinking over the course of the animation. */
+     characters) at whatever font-size is currently in effect - ch
+     automatically tracks whichever font-family/size is active, so this
+     keeps reserving the right width even after the font-family switch
+     above. That's what keeps this box's width constant as the count ticks
+     down from 6 digits to 1, instead of visibly shrinking over the course
+     of the animation. */
   width: 7ch;
   margin: 0 auto;
   overflow: hidden;
-  /* Scales with .privacy-counter-value-frame's own (capped, responsive)
-     width above, not the raw viewport - clamped so the starting
-     ("482,391") value always fits inside the frame at every width from
-     360px up instead of the single fixed size this used to be, which
-     was too big for the box on a narrow phone. */
-  font-size: clamp(1.5rem, 15cqw, 3.25rem);
+  /* A literal whole px per breakpoint (no clamp()/cqw fluid interpolation
+     - a pixel font needs whole pixels to render crisp). Chosen so
+     "482,391" (7ch, reserved above) still fits .privacy-counter-value-
+     frame's capped width at every size down to 360px - checked visually,
+     see the @media (max-width: 430px) step below for the narrow-phone
+     case. */
+  font-size: 28px;
+}
+@media (max-width: 430px) {
+  .privacy-counter-value {
+    font-size: 22px;
+  }
 }
 
 /* Short enough it never strictly needs this, but max-width + centered
@@ -120,9 +122,6 @@
   }
 }
 
-/* No .privacy-counter-value font-size override here any more - the clamp
-   above already covers every width down to 360px; this breakpoint now
-   only tightens the card's own outer padding on the smallest phones. */
 @media (max-width: 430px) {
   .privacy-counter {
     padding: var(--space-4);

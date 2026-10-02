@@ -7,6 +7,10 @@ import { createRoot } from 'react-dom/client'
 // downloaded, instead of leaving text invisible while fonts load.
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
+// Geist Pixel - a single static weight (400/normal only), not a variable
+// font, so this imports just that one weight's CSS rather than the bare
+// package (which the two variable fonts above do instead).
+import '@fontsource/geist-pixel/400.css'
 import './index.css'
 import App from './App.jsx'
 

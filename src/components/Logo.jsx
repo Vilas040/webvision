@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useReducedMotion } from "motion/react";
 import { isTouchDevice } from "../utils/device.js";
 import "../styles/logo.css";
@@ -54,6 +54,26 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
   const svgRef = useRef(null);
   const prefersReducedMotion = useReducedMotion();
 
+  // The blink/ring loop (CSS, see .logo-eye/.logo-ring in logo.css) pauses
+  // whenever the tab isn't visible - entirely self-contained here so the
+  // logo behaves identically no matter which page mounts it, rather than
+  // depending on a caller-provided `animated` flag for this (that prop
+  // still exists for Footer.jsx's deliberately-static icon mark, see
+  // isPaused below).
+  const [tabHidden, setTabHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    function handleVisibilityChange() {
+      setTabHidden(document.hidden);
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, []);
+  // Reduced motion is also already covered app-wide by the blanket CSS
+  // rule in index.css (which explicitly calls out "the logo's rotating
+  // ring") - checked again here too so the component's own pause state is
+  // explicit and doesn't rely solely on that global rule.
+  const isPaused = !animated || tabHidden || prefersReducedMotion;
+
   // The pupil's cursor-follow offset - a Motion "motion value" (not
   // React state), so it updates every pointermove without triggering a
   // re-render; useSpring eases it toward each new target instead of
@@ -65,7 +85,7 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
 
   useEffect(() => {
     // Desktop/mouse only (same guard as useMagneticHover.js), skipped
-    // entirely when animated={false} (the app view's static header logo)
+    // entirely when animated={false} (e.g. Footer.jsx's static icon mark)
     // or under prefers-reduced-motion - never attaches a listener in any
     // of those cases, rather than attaching one that just does nothing.
     if (!animated || prefersReducedMotion) return undefined;
@@ -98,7 +118,7 @@ export default function Logo({ size = "nav", animated = true, showWordmark = tru
         viewBox="0 0 32 32"
         width={px}
         height={px}
-        className={animated ? "logo-mark" : "logo-mark logo-mark-paused"}
+        className={isPaused ? "logo-mark logo-mark-paused" : "logo-mark"}
         role="img"
         aria-label="WebVision logo"
       >

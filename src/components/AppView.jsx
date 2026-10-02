@@ -1464,12 +1464,12 @@ export default function AppView({ onExit }) {
     <div className="app">
       <header className="app-header">
         {/* Looks like a plain logo, but is a real button - clicking it
-            returns to the landing page (see App.jsx's onExit). animated=
-            {false} keeps the scan-ring still here - see Logo.jsx's own
-            comment on why, the app view doesn't need one more continuous
-            animation running alongside the detection loop. */}
+            returns to the landing page (see App.jsx's onExit). Same,
+            fully-animated Logo as the landing header - it keeps its own
+            blink/scan-ring going here too, self-pausing only when the tab
+            is hidden or under prefers-reduced-motion (see Logo.jsx). */}
         <button type="button" className="app-logo" onClick={onExit} aria-label="Back to landing page">
-          <Logo size="nav" animated={false} />
+          <Logo size="nav" />
         </button>
       </header>
 

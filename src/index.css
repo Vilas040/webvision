@@ -126,23 +126,28 @@
   --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
 
   /* --- Typography -----------------------------------------------------------
-     Two real (self-hosted) variable fonts, imported once in main.jsx:
-     Geist for everything (headings AND body - one typeface, just two
-     different weights/letter-spacing, set per-selector where needed), and
-     Geist Mono for numbers (see .tabular-nums below). Each font token
-     falls back to the system stack first, so text still renders instantly
-     before the web font finishes loading (font-display: swap, set inside
-     the fontsource packages themselves) and never breaks if a font ever
-     fails to load at all. Exactly two font tokens on purpose - every
-     font-family declaration in this codebase goes through one of these
-     two, nothing hardcodes "Geist" (fontsource registers the family as
-     "Geist Variable"/"Geist Mono Variable", never bare "Geist") or names
-     a different font. The one unavoidable exception is
+     Three real (self-hosted) fonts, imported once in main.jsx: Geist for
+     everything (headings AND body - one typeface, just two different
+     weights/letter-spacing, set per-selector where needed), Geist Mono for
+     numbers (see .tabular-nums below), and Geist Pixel - an 8-bit/pixel
+     display face used ONLY on a short, explicit list of elements (the
+     wordmark, hero headline, landing section headings, the gauge's score/
+     label, the privacy counter, and the landing HUD chips - see --font-
+     display's own call sites) to give those a retro feel without touching
+     regular text anywhere. Each font token falls back to the system/sans
+     stack first, so text still renders instantly before the web font
+     finishes loading (font-display: swap, set inside the fontsource
+     packages themselves) and never breaks if a font ever fails to load at
+     all. Every font-family declaration in this codebase goes through one
+     of these three, nothing hardcodes "Geist" (fontsource registers the
+     family as "Geist Variable"/"Geist Mono Variable", never bare "Geist")
+     or names a different font. The one unavoidable exception is
      src/utils/chartSetup.js's Chart.defaults.font.family - Chart.js draws
      on a <canvas> and can't read CSS custom properties, so it keeps its
      own literal copy of this exact string by necessity. */
   --font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+  --font-display: "Geist Pixel", var(--font-sans);
 
   --text-xs: 0.75rem; /* 12px - small labels */
   --text-sm: 0.8125rem; /* 13px - secondary readouts */

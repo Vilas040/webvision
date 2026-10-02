@@ -32,20 +32,34 @@
    the comment in LandingPage.jsx's AnimatedHeadline on why this is a
    flex gap rather than literal space characters. flex-wrap lets it break
    onto a new line naturally between words, same as normal text. */
+/* Font-size set here (not left to the global h1 rule in index.css) at
+   every width, in the 8-bit --font-display face - a literal whole px size
+   per breakpoint (no clamp()/vw fluid interpolation: a pixel font needs
+   whole pixels to render crisp, and this class's selector specificity
+   already beats the bare h1 rule regardless, so overriding it completely
+   here is cleaner than partially relying on it). */
 .hero-headline {
   margin: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.28em;
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 1.25;
+}
+
+@media (max-width: 1024px) {
+  .hero-headline {
+    font-size: 48px;
+  }
 }
 
 @media (max-width: 900px) {
   .hero-headline {
     justify-content: center;
-    /* Fluid between 38 and 44px, scaling with the viewport in between -
-       scoped to the hero headline only, doesn't touch the global h1 rule
-       (index.css) other headings rely on. */
-    font-size: clamp(2.375rem, 9vw, 2.75rem);
+    /* Was a fluid clamp(38-44px) - stepped to one fixed size instead, per
+       the pixel font's "no fluid sizing" requirement. */
+    font-size: 40px;
   }
 }
 
@@ -292,8 +306,13 @@
   background: color-mix(in srgb, var(--bg) 55%, transparent);
   border: 1px solid rgba(79, 182, 232, 0.35);
   color: #d6ecfb;
-  font-family: var(--font-mono);
+  /* Decorative only (this is the landing hero's mockup HUD, not a real
+     metric readout - those stay Geist Mono, see .metric-row-value) - the
+     8-bit display face instead, already a whole 10px (immune to the
+     18px/16px root-size switch, no change needed there). */
+  font-family: var(--font-display);
   font-size: 10px;
+  line-height: 1.25;
   white-space: nowrap;
   letter-spacing: 0.02em;
   pointer-events: none;
@@ -645,10 +664,10 @@
   .hero-copy {
     gap: 0;
   }
-  /* The 38-44px fluid range is a portrait-height budget - this is the
-     single tightest case, so it drops below that range rather than
-     forcing a scroll on an otherwise-deliberately-one-screen hero. */
+  /* The 40px default is a portrait-height budget - this is the single
+     tightest case, so it drops below that rather than forcing a scroll on
+     an otherwise-deliberately-one-screen hero. */
   .hero-headline {
-    font-size: 1.75rem;
+    font-size: 28px;
   }
 }

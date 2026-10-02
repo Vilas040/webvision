@@ -102,18 +102,29 @@
   padding: var(--space-2);
 }
 
+/* The 8-bit display face (see --font-display in index.css) - this
+   replaces the Geist Mono it used to get via the sibling .tabular-nums
+   class (same specificity, this rule comes later in the cascade, so it
+   wins). Literal whole px, not var(--text-*) (fractional at the desktop
+   18px root) - size="lg" is unused anywhere in the app any more (every
+   call site uses "md"), so only .fatigue-gauge-md's effective size
+   actually matters in practice; .fatigue-gauge-lg's own override is left
+   as-is (dead code, out of scope here). */
 .fatigue-gauge-value {
-  font-size: var(--text-2xl);
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
   color: var(--text-h);
-  line-height: 1;
+  line-height: 1.25;
 }
 .fatigue-gauge-md .fatigue-gauge-value {
-  font-size: var(--text-lg);
+  font-size: 20px;
 }
 
 .fatigue-gauge-label {
-  font-size: var(--text-xs);
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 1.25;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;

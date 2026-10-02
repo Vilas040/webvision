@@ -1,6 +1,7 @@
 /* WebVision's logo (see ../components/Logo.jsx) - the eye mark's slow
-   rotating scan-ring animation, and the wordmark's sizing at the two
-   places the logo is used (nav headers vs. the landing hero). */
+   rotating scan-ring animation, and the wordmark (set in the 8-bit
+   --font-display face) at the two places the logo is used (nav headers
+   vs. the landing hero). */
 
 .logo {
   display: inline-flex;
@@ -9,10 +10,20 @@
   color: var(--text-h);
 }
 
+/* The wordmark is one of the few places the 8-bit display font is used
+   (see --font-display in index.css) - a literal whole px font-size here
+   instead of the usual var(--text-*) rem tokens, since those are
+   fractional at the desktop (18px) root size and a pixel font needs whole
+   pixels to stay crisp (see index.css's own note on the two root sizes).
+   letter-spacing resets to normal - the -0.3px tracking below was tuned
+   for Geist Sans; a pixel font's glyphs already sit on their own grid, and
+   negative tracking on top of that can blur/overlap pixel edges. */
 .logo-wordmark {
-  font-weight: 800;
-  font-size: var(--text-lg);
-  letter-spacing: -0.3px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: normal;
 }
 
 /* The hero-sized logo gets a bigger wordmark to match its bigger mark -
@@ -21,7 +32,7 @@
   gap: var(--space-3);
 }
 .logo-hero .logo-wordmark {
-  font-size: var(--text-2xl);
+  font-size: 36px;
 }
 
 /* The landing page's own (bigger, more noticeable) top-bar logo - see
@@ -34,8 +45,7 @@
   height: 46px;
 }
 .logo-landing-nav .logo-wordmark {
-  font-size: var(--text-xl);
-  font-weight: 800;
+  font-size: 24px;
 }
 
 /* The blinking eye - pinches the whole eye group (outline + iris +
@@ -80,10 +90,13 @@
   }
 }
 
-/* Freezes both loops (rather than removing them) when a caller passes
-   animated={false} - e.g. the small copy of the logo in the app view's
-   header, kept still so it isn't one more continuous animation running
-   alongside the detection loop. */
+/* Freezes both loops (rather than removing them) - applied whenever
+   Logo.jsx's own isPaused is true: the tab is hidden, prefers-reduced-
+   motion is on (also already covered app-wide by the blanket rule further
+   down this file's own stylesheet chain - see index.css - this is just
+   belt-and-suspenders), or a caller explicitly passes animated={false}
+   (e.g. Footer.jsx's static icon-only mark - the only remaining use of
+   that prop; both header logos now animate identically). */
 .logo-mark-paused .logo-ring,
 .logo-mark-paused .logo-eye {
   animation-play-state: paused;
@@ -98,6 +111,6 @@
     height: 36px;
   }
   .logo-landing-nav .logo-wordmark {
-    font-size: var(--text-md);
+    font-size: 16px;
   }
 }
