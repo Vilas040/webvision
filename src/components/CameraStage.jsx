@@ -74,6 +74,8 @@ export default function CameraStage({
   currentBreakTip,
   onSnooze,
   snoozeSecondsLeft,
+  onSilence,
+  alarmRinging,
 
   // --- Session + settings (control bar) ---
   sessionActive,
@@ -237,6 +239,8 @@ export default function CameraStage({
               currentBreakTip={currentBreakTip}
               onSnooze={onSnooze}
               snoozeSecondsLeft={snoozeSecondsLeft}
+              onSilence={onSilence}
+              alarmRinging={alarmRinging}
             />
           )}
         </div>

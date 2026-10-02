@@ -71,6 +71,42 @@
   flex-shrink: 0;
 }
 
+/* The one way to stop the looping High-fatigue/microsleep alarm without
+   waiting for recovery - see AlertToast.jsx. Visible icon+text (unlike
+   Snooze's icon-only + sr-only label) and a High-colored accent, since this
+   is the primary action while a loud alarm is actively ringing. */
+.alert-toast-silence {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-high);
+  background: color-mix(in srgb, var(--color-high) 12%, transparent);
+  color: var(--color-high);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+.alert-toast-silence svg {
+  width: 14px;
+  height: 14px;
+}
+.alert-toast-silence:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-high) 22%, transparent);
+}
+.alert-toast-silence:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+/* Nothing left to silence right now (not yet ringing, already silenced, or
+   paused at the 2-minute cap) - still visible, just inert. */
+.alert-toast-silence:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .alert-toast-dismiss {
   background: none;
   border: none;
@@ -138,6 +174,17 @@
 }
 .alert-toast-microsleep .alert-toast-dismiss:hover {
   color: var(--color-primary-contrast);
+}
+/* The default High-red accent would blend straight into this toast's own
+   solid-red background - a light, high-contrast treatment instead, same
+   idea as the Dismiss override above. */
+.alert-toast-microsleep .alert-toast-silence {
+  border-color: var(--color-primary-contrast);
+  background: color-mix(in srgb, var(--color-primary-contrast) 18%, transparent);
+  color: var(--color-primary-contrast);
+}
+.alert-toast-microsleep .alert-toast-silence:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-primary-contrast) 28%, transparent);
 }
 
 /* --- High-alert pulsing ring around the video ------------------------------

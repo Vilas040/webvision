@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDelayedUnmount } from "../../utils/useDelayedUnmount.js";
-import { AlertTriangleIcon, MoonIcon } from "../icons/Icons.jsx";
+import { AlertTriangleIcon, MoonIcon, StopIcon } from "../icons/Icons.jsx";
 
 // How long a Mild-fatigue toast stays up before dismissing itself, even
 // if the underlying fatigue state is still "Mild" - this is a purely
@@ -18,7 +18,15 @@ const MILD_AUTO_DISMISS_MS = 6000;
 // can also animate out for the two NEW ways a toast can disappear here -
 // the Mild auto-dismiss timer, and a manual Dismiss click - not just the
 // original "fatigue state changed back to Alert" case.
-export default function AlertToast({ alertBannerOpen, lastAlertContent, currentBreakTip, onSnooze, snoozeSecondsLeft }) {
+export default function AlertToast({
+  alertBannerOpen,
+  lastAlertContent,
+  currentBreakTip,
+  onSnooze,
+  snoozeSecondsLeft,
+  onSilence,
+  alarmRinging,
+}) {
   const [dismissed, setDismissed] = useState(false);
   // Remembers the state+microsleep "signature" of the episode we've
   // already reset `dismissed`/started a timer for, so re-renders during
@@ -80,6 +88,18 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, currentB
         <p className="alert-toast-tip">Take a break: {currentBreakTip}</p>
       </div>
       <div className="alert-toast-actions">
+        {/* High fatigue/microsleep's sound is now a continuous alarm (see
+            utils/alarmController.js) - this is the one way to stop it
+            without waiting for recovery. Mild has nothing to silence (it
+            never loops), so this only renders for High. Visible icon+text,
+            not icon-only like Snooze below - a literal "visible Silence
+            button". */}
+        {isHigh && (
+          <button type="button" className="alert-toast-silence" onClick={onSilence} disabled={!alarmRinging}>
+            <StopIcon />
+            Silence
+          </button>
+        )}
         <button type="button" className="icon-btn alert-toast-btn" onClick={onSnooze} disabled={snoozeSecondsLeft > 0}>
           <MoonIcon />
           <span className="sr-only">{snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}</span>

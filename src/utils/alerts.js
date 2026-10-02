@@ -1,11 +1,13 @@
-// Alert behavior for Milestone 7: banner text, break-suggestion rotation,
-// beep sound (Web Audio API), and cooldown/snooze rate-limiting.
+// Alert behavior: banner text, break-suggestion rotation, Mild fatigue's
+// one-shot chime + the "Test sound" preview (Web Audio API), and
+// cooldown/snooze rate-limiting. High fatigue/microsleep's own sound is a
+// separate, continuous looping alarm - see src/utils/alarmController.js -
+// not a one-shot note like everything in this file.
 //
 // Pure logic only (same style as fatigue.js / fatigueScore.js) except for
-// playBeep(), which is the one function that has to touch the real Web
-// Audio API. Every tunable number lives here as a named constant with a
-// short comment, so it's easy to find and retune without hunting through
-// App.jsx.
+// the functions that have to touch the real Web Audio API. Every tunable
+// number lives here as a named constant with a short comment, so it's easy
+// to find and retune without hunting through App.jsx.
 
 // ---------------------------------------------------------------------------
 // Cooldown / snooze
@@ -42,9 +44,10 @@ export const BREAK_SUGGESTION_ROTATE_SECONDS = 8;
 // the sound (pitch, length, loudness, timing) just by editing a number here
 // - nothing about the sound is hardcoded inside the functions further down.
 
-// The waveform every note uses. "sine" and "triangle" are the two soft,
-// rounded waveforms the Web Audio API offers - no harsh buzzing like
-// "square" or "sawtooth" would give.
+// The waveform Mild fatigue's gentle note uses. "sine" and "triangle" are
+// the two soft, rounded waveforms the Web Audio API offers - no harsh
+// buzzing like "square" or "sawtooth" would give (that's deliberately what
+// the separate looping alarm uses instead - see alarmController.js).
 export const ALERT_WAVEFORM = "sine";
 
 // --- Master output chain (every note passes through this on its way out) ---
@@ -68,40 +71,35 @@ export const NOTE_MIN_GAIN = 0.0001;
 export const MILD_TONE_FREQUENCY_HZ = 660;
 export const MILD_TONE_PEAK_VOLUME = 0.6; // relative loudness (0-1), scaled by the master volume
 
-// --- High fatigue / microsleep: a two-note chime, played a few times ---
-// The chime alternates a higher note then a lower one, e.g. 880Hz -> 660Hz.
-export const CHIME_NOTE_FREQUENCIES_HZ = [880, 660];
-export const CHIME_NOTE_GAP_SECONDS = 0.12; // short gap between the two notes of one chime
-export const CHIME_REPEAT_COUNT = 3; // how many times the whole chime repeats
+// --- High fatigue / microsleep -----------------------------------------
+// These no longer get their own one-shot chime - see
+// src/utils/alarmController.js for the continuous looping alarm that
+// replaced playHighAlert/playMicrosleepAlert.
 
-export const HIGH_CHIME_PEAK_VOLUME = 0.75;
-export const HIGH_CHIME_REPEAT_GAP_SECONDS = 0.3; // pause between repeats for High fatigue
+// How long the "Test sound" button's alarm preview rings for, before
+// stopping itself automatically.
+export const TEST_ALARM_PREVIEW_SECONDS = 1.5;
 
-// Microsleep reuses the same chime, just a little louder and repeating a
-// little faster, so it stands out as more urgent than plain High fatigue.
-export const MICROSLEEP_CHIME_PEAK_VOLUME = 0.9;
-export const MICROSLEEP_CHIME_REPEAT_GAP_SECONDS = 0.15;
-
-// How long one full chime (both notes, one after another) takes to finish
-// playing, used to space out the repeats above.
-const CHIME_DURATION_SECONDS =
-  CHIME_NOTE_GAP_SECONDS + NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS;
-
-// Builds the shared master gain + low-pass filter chain that every alert
-// sound plays through: oscillator -> note gain (envelope) -> masterGain ->
-// lowpassFilter -> speakers. Call this once per AudioContext and reuse the
-// returned nodes (see setMasterVolume for how the volume slider hooks in).
+// Builds the shared master gain + low-pass filter + compressor chain that
+// every alert sound (and the looping alarm) plays through: oscillator ->
+// note gain (envelope) -> masterGain -> lowpassFilter -> compressor ->
+// speakers. Call this once per AudioContext and reuse the returned nodes
+// (see setMasterVolume for how the volume slider hooks in). The compressor
+// is what keeps the whole mix (including the new, louder alarm) from ever
+// clipping, regardless of how many sounds happen to overlap.
 export function createMasterAudioChain(audioContext) {
   const masterGain = audioContext.createGain();
   const lowpassFilter = audioContext.createBiquadFilter();
+  const compressor = audioContext.createDynamicsCompressor();
 
   lowpassFilter.type = "lowpass";
   lowpassFilter.frequency.value = LOWPASS_FREQUENCY_HZ;
 
   masterGain.connect(lowpassFilter);
-  lowpassFilter.connect(audioContext.destination);
+  lowpassFilter.connect(compressor);
+  compressor.connect(audioContext.destination);
 
-  return { masterGain, lowpassFilter };
+  return { masterGain, lowpassFilter, compressor };
 }
 
 // Applies the user's volume slider (a 0-1 fraction) on top of the
@@ -145,64 +143,25 @@ function playNote(audioContext, masterGain, frequencyHz, peakVolume) {
   };
 }
 
-// Plays the two-note chime once (e.g. 880Hz then 660Hz), with a short gap
-// between the notes. `setTimeout` is used (instead of Web Audio's own
-// sample-accurate scheduling) to keep this simple - a beep doesn't need
-// millisecond-perfect timing.
-function playChimeOnce(audioContext, masterGain, peakVolume) {
-  const [firstFrequencyHz, secondFrequencyHz] = CHIME_NOTE_FREQUENCIES_HZ;
-  playNote(audioContext, masterGain, firstFrequencyHz, peakVolume);
-  setTimeout(() => {
-    playNote(audioContext, masterGain, secondFrequencyHz, peakVolume);
-  }, CHIME_NOTE_GAP_SECONDS * 1000);
-}
-
-// Plays the two-note chime CHIME_REPEAT_COUNT times, with `repeatGapSeconds`
-// of silence between each repeat.
-function playChimeRepeated(audioContext, masterGain, peakVolume, repeatGapSeconds) {
-  const repeatIntervalSeconds = CHIME_DURATION_SECONDS + repeatGapSeconds;
-  for (let repeat = 0; repeat < CHIME_REPEAT_COUNT; repeat++) {
-    setTimeout(() => {
-      playChimeOnce(audioContext, masterGain, peakVolume);
-    }, repeat * repeatIntervalSeconds * 1000);
-  }
-}
-
-// --- The three sounds the app actually plays ---
-
-// A single gentle note for Mild fatigue.
+// A single gentle note for Mild fatigue - unchanged, still the only sound
+// Mild ever plays (no loop).
 export function playMildAlert(audioContext, masterGain) {
   playNote(audioContext, masterGain, MILD_TONE_FREQUENCY_HZ, MILD_TONE_PEAK_VOLUME);
 }
 
-// The two-note chime, repeated, for High fatigue.
-export function playHighAlert(audioContext, masterGain) {
-  playChimeRepeated(
-    audioContext,
-    masterGain,
-    HIGH_CHIME_PEAK_VOLUME,
-    HIGH_CHIME_REPEAT_GAP_SECONDS
-  );
-}
-
-// The same chime as High fatigue, but a little louder and repeating a
-// little faster - reserved for an active microsleep.
-export function playMicrosleepAlert(audioContext, masterGain) {
-  playChimeRepeated(
-    audioContext,
-    masterGain,
-    MICROSLEEP_CHIME_PEAK_VOLUME,
-    MICROSLEEP_CHIME_REPEAT_GAP_SECONDS
-  );
-}
-
 // Preview sound for the "Test sound" button: the Mild note, followed
-// shortly after by one iteration of the High-fatigue chime. Short, but
-// demonstrates both tones so the user can judge the volume slider.
-export function playTestSound(audioContext, masterGain) {
+// shortly after by a short preview of the looping alarm (started, then
+// stopped again after TEST_ALARM_PREVIEW_SECONDS) - demonstrates both
+// severity levels so the user can judge the volume slider. Skips the alarm
+// preview if a REAL alarm is already ringing, so a test click can never cut
+// a genuine alert short.
+export function playTestSound(audioContext, masterGain, alarmController) {
   playMildAlert(audioContext, masterGain);
+  if (alarmController.isRinging()) return;
   setTimeout(() => {
-    playChimeOnce(audioContext, masterGain, HIGH_CHIME_PEAK_VOLUME);
+    if (alarmController.isRinging()) return;
+    alarmController.start();
+    setTimeout(() => alarmController.stop(), TEST_ALARM_PREVIEW_SECONDS * 1000);
   }, (NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS + 0.15) * 1000);
 }
 

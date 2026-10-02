@@ -32,10 +32,9 @@ import {
   createMasterAudioChain,
   setMasterVolume,
   playMildAlert,
-  playHighAlert,
-  playMicrosleepAlert,
   playTestSound,
 } from "../utils/alerts.js";
+import { createAlarmController, decideAlarmAction } from "../utils/alarmController.js";
 import {
   createSessionRecorder,
   isSessionWorthSaving,
@@ -119,14 +118,6 @@ const MOBILE_FRAME_INTERVAL_MS = 1000 / MOBILE_TARGET_FPS;
 // trigger it, short enough that it's clearly tied to what just happened.
 const NO_FACE_TIMEOUT_MS = 6_000;
 
-// navigator.vibrate() patterns, in milliseconds, alternating
-// [vibrate, pause, vibrate, pause, ...]. Microsleep gets a busier pattern
-// so it feels more urgent than plain High fatigue by touch alone (useful
-// since a phone that's face-down or in a pocket can't be seen or heard as
-// easily as it can be felt).
-const VIBRATE_PATTERN_HIGH_FATIGUE = [300];
-const VIBRATE_PATTERN_MICROSLEEP = [200, 100, 200, 100, 200];
-
 // Opens the front camera and reports the result back through callbacks,
 // instead of setting any React state itself. Kept as a plain top-level
 // function (not something declared inside the component) so it's obviously
@@ -192,6 +183,11 @@ export default function AppView({ onExit }) {
   const [faceDetected, setFaceDetected] = useState(false);
   const [perclos, setPerclos] = useState(0);
   const [microsleepActive, setMicrosleepActive] = useState(false);
+  // Mirrors alarmControllerRef.current.isRinging() for render - a ref alone
+  // wouldn't re-render the toast's Silence button when the alarm starts/
+  // stops. Only ever set via the startAlarm()/stopAlarm() helpers below, so
+  // it can't drift from the controller's real state.
+  const [alarmRinging, setAlarmRinging] = useState(false);
   const [fatigueScore, setFatigueScore] = useState(0);
   const [fatigueState, setFatigueState] = useState("Alert");
   // 'idle' -> 'running' -> 'done'. Kept in state purely to re-render the
@@ -386,6 +382,23 @@ export default function AppView({ onExit }) {
   // The master gain node every note plays through (see createMasterAudioChain
   // in utils/alerts.js). Its level is set from the volume slider.
   const masterGainRef = useRef(null);
+  // The looping High-fatigue/microsleep alarm (see utils/alarmController.js)
+  // - created once, alongside masterGain, inside unlockAudio(). Exactly one
+  // instance ever exists, which is part of what makes "only one alarm can
+  // ring at a time" hold.
+  const alarmControllerRef = useRef(null);
+  // Sticky, per-episode bookkeeping for the alarm's own start/stop decision
+  // (see decideAlarmAction) - whether a microsleep was ever part of the
+  // CURRENT ring, and whether the user/app explicitly silenced it. Both
+  // reset automatically once the episode ends (fatigueState drops below
+  // High).
+  const ringingForMicrosleepRef = useRef(false);
+  const alarmSilencedRef = useRef(false);
+  // Timestamp the eyes most recently became continuously open, or null
+  // while closed - feeds decideAlarmAction's microsleep-recovery condition
+  // (a 1-continuous-second confirmation, separate from the microsleep
+  // tracker's own instant isClosed flip - see its update site below).
+  const eyesOpenSinceRef = useRef(null);
   // Decides whether a Mild/High fatigue alert is allowed to fire right now,
   // enforcing ALERT_COOLDOWN_SECONDS and the snooze window.
   const alertCooldownTrackerRef = useRef(createAlertCooldownTracker());
@@ -557,6 +570,8 @@ export default function AppView({ onExit }) {
   // Keep the alert refs in sync whenever the user flips a settings toggle.
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
+    // Takes effect immediately, mid-ring, not just for the next alert.
+    if (!soundEnabled) stopAlarm();
   }, [soundEnabled]);
   useEffect(() => {
     notificationsEnabledRef.current = notificationsEnabled;
@@ -961,6 +976,21 @@ export default function AppView({ onExit }) {
 
           const isClosed = avgEAR < earThresholdRef.current;
           perclosTrackerRef.current.update(isClosed, now);
+
+          // How long the eyes have been continuously OPEN - feeds the
+          // looping alarm's own microsleep-recovery condition below (a full
+          // continuous second, deliberately slower than the microsleep
+          // tracker's instant isClosed flip, so one noisy frame right as
+          // someone wakes up can't prematurely cut the alarm). Scoped
+          // inside this same !isPaused guard as isClosed itself, for the
+          // same reason the microsleep tracker's own update is - EAR is
+          // untrusted while paused, so this shouldn't advance then either.
+          if (isClosed) {
+            eyesOpenSinceRef.current = null;
+          } else if (eyesOpenSinceRef.current === null) {
+            eyesOpenSinceRef.current = now;
+          }
+
           // Read the previous frame's flag before overwriting it, so a
           // microsleep event is logged once per episode (the moment it
           // starts), not on every frame it continues. microsleepJustStarted
@@ -1019,29 +1049,16 @@ export default function AppView({ onExit }) {
           if (alertAllowed) {
             sessionRecorderRef.current.recordEvent("alert", Date.now());
 
-            if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
-              if (currentFatigueState === "High fatigue" && microsleepActiveRef.current) {
-                playMicrosleepAlert(audioContextRef.current, masterGainRef.current);
-              } else if (currentFatigueState === "High fatigue") {
-                playHighAlert(audioContextRef.current, masterGainRef.current);
-              } else {
+            // Mild still plays its own one-shot note here, exactly as
+            // before. High fatigue/microsleep's sound is the continuous
+            // alarm below instead - it must not wait for this cooldown
+            // (otherwise a sustained danger would stay silent for up to a
+            // minute at a time), so it's handled separately, unconditionally,
+            // every frame.
+            if (currentFatigueState === "Mild fatigue") {
+              if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
                 playMildAlert(audioContextRef.current, masterGainRef.current);
               }
-            }
-
-            // Vibration is its own alert channel, separate from sound/
-            // notifications - it works even when sound is muted or
-            // notifications are unsupported/blocked, which matters most on
-            // a phone that might be face-down or in a pocket. Not every
-            // browser/device supports navigator.vibrate, so this is
-            // checked before calling it (it's simply undefined where
-            // unsupported, e.g. desktop Safari).
-            if (currentFatigueState === "High fatigue" && navigator.vibrate) {
-              navigator.vibrate(
-                microsleepActiveRef.current
-                  ? VIBRATE_PATTERN_MICROSLEEP
-                  : VIBRATE_PATTERN_HIGH_FATIGUE
-              );
             }
 
             const canNotify =
@@ -1059,6 +1076,36 @@ export default function AppView({ onExit }) {
               });
             }
           }
+        }
+
+        // --- The looping alarm (High fatigue / microsleep) ------------------
+        // Independent of the cooldown tracker above (which still only
+        // throttles session recording/notifications to once per 60s) - a
+        // continuous danger alarm must start the instant High fatigue
+        // begins and keep ringing through it, not wait for a cooldown
+        // window. See decideAlarmAction's own comment for the exact rules;
+        // this just stores its returned sticky flags back into their refs
+        // and acts on its decision. navigator.vibrate is handled entirely
+        // inside the alarm controller now (repeating while it rings,
+        // cancelled when it stops), not here.
+        const eyesOpenDurationMs =
+          eyesOpenSinceRef.current === null ? 0 : now - eyesOpenSinceRef.current;
+        const alarmDecision = decideAlarmAction({
+          fatigueState: currentFatigueState,
+          microsleepActive: microsleepActiveRef.current,
+          eyesOpenDurationMs,
+          isRinging: alarmControllerRef.current?.isRinging() ?? false,
+          ringingForMicrosleep: ringingForMicrosleepRef.current,
+          silenced: alarmSilencedRef.current,
+          soundEnabled: soundEnabledRef.current,
+          isSnoozed: alertCooldownTrackerRef.current.isSnoozed(now),
+        });
+        ringingForMicrosleepRef.current = alarmDecision.ringingForMicrosleep;
+        alarmSilencedRef.current = alarmDecision.silenced;
+        if (alarmDecision.action === "start") {
+          startAlarm();
+        } else if (alarmDecision.action === "stop") {
+          stopAlarm();
         }
 
         // --- Session recording: cheap every frame; only touches chart
@@ -1105,6 +1152,11 @@ export default function AppView({ onExit }) {
     // (which includes leaving the app view - see App.jsx).
     return () => {
       cancelled = true;
+      // Forces the alarm off on every unmount, Retry, AND React StrictMode's
+      // synthetic double-invoke of this effect in dev - stop() is a safe
+      // no-op if nothing is ringing, so this never fails even when the
+      // alarm was never started this generation.
+      alarmControllerRef.current?.stop();
       if (animationFrameId) cancelAnimationFrame(animationFrameId);
       if (faceLandmarker) faceLandmarker.close();
       if (streamRef.current) {
@@ -1131,10 +1183,34 @@ export default function AppView({ onExit }) {
       const { masterGain } = createMasterAudioChain(audioContextRef.current);
       masterGainRef.current = masterGain;
       setMasterVolume(masterGainRef.current, alertVolume);
+      alarmControllerRef.current = createAlarmController(audioContextRef.current, masterGainRef.current);
     }
     if (audioContextRef.current.state === "suspended") {
       audioContextRef.current.resume();
     }
+  }
+
+  // The only two places anything should touch alarmControllerRef's
+  // start/stop - keeping the alarmRinging state mirror (read by the toast's
+  // Silence button) from ever drifting out of sync with the controller's
+  // real isRinging().
+  function startAlarm() {
+    if (!alarmControllerRef.current || alarmControllerRef.current.isRinging()) return;
+    alarmControllerRef.current.start({
+      onMaxDurationReached: () => {
+        // The 2-minute cap ended the ring on its own - without this, the
+        // very next frame would see "not ringing, still High fatigue" and
+        // immediately start it right back up.
+        alarmSilencedRef.current = true;
+        setAlarmRinging(false);
+      },
+    });
+    setAlarmRinging(true);
+  }
+  function stopAlarm() {
+    if (!alarmControllerRef.current?.isRinging()) return;
+    alarmControllerRef.current.stop();
+    setAlarmRinging(false);
   }
 
   // Turning on the camera is already a user gesture (a click), so this is
@@ -1162,6 +1238,13 @@ export default function AppView({ onExit }) {
   // behavior either way; handleTurnOffCamera below still calls this too,
   // so turning the camera off always safely closes out a session first).
   function handleStopSession() {
+    // Stopping the session doesn't turn off the camera/detection loop, so
+    // without this the alarm would just restart on the very next frame if
+    // fatigue is still High - silence it for the rest of this episode, same
+    // as the explicit Silence button.
+    stopAlarm();
+    alarmSilencedRef.current = true;
+
     if (!sessionActiveRef.current) return;
     const nowMs = Date.now();
     sessionRecorderRef.current.stop(nowMs);
@@ -1192,6 +1275,8 @@ export default function AppView({ onExit }) {
     perclosTrackerRef.current = createPerclosTracker();
     microsleepTrackerRef.current = createMicrosleepTracker();
     fatigueScoreRef.current = 0;
+    ringingForMicrosleepRef.current = false;
+    eyesOpenSinceRef.current = null;
 
     // Reset the live readouts too, so going idle then live again doesn't
     // briefly flash stale numbers left over from the previous camera session.
@@ -1223,6 +1308,19 @@ export default function AppView({ onExit }) {
 
   function handleSnooze() {
     alertCooldownTrackerRef.current.snooze(performance.now());
+    // Quiets it immediately - the snooze window itself (checked via
+    // isSnoozed in decideAlarmAction) already prevents it restarting for
+    // the next 5 minutes, so alarmSilencedRef doesn't need to be touched
+    // here too.
+    stopAlarm();
+  }
+
+  // The toast's visible "Silence" button - stops the alarm right away and
+  // suppresses it for the rest of THIS episode (re-arms automatically once
+  // fatigueState drops below High - see decideAlarmAction).
+  function handleSilence() {
+    stopAlarm();
+    alarmSilencedRef.current = true;
   }
 
   // Plays a short preview so the user can judge the volume slider. Also
@@ -1230,7 +1328,7 @@ export default function AppView({ onExit }) {
   // unlocked yet - a button click is a user gesture too.
   function handleTestSound() {
     unlockAudio();
-    playTestSound(audioContextRef.current, masterGainRef.current);
+    playTestSound(audioContextRef.current, masterGainRef.current, alarmControllerRef.current);
   }
 
   function handleVolumeChange(event) {
@@ -1270,6 +1368,8 @@ export default function AppView({ onExit }) {
   // Resets the in-progress session's stats/chart back to empty without
   // touching the camera or calibration - for resetting mid-monitoring.
   function handleRestartSession() {
+    // A fresh session starts with a clean slate for the alarm too.
+    alarmSilencedRef.current = false;
     beginSessionRecording(Date.now());
   }
 
@@ -1443,6 +1543,8 @@ export default function AppView({ onExit }) {
           currentBreakTip={currentBreakTip}
           onSnooze={handleSnooze}
           snoozeSecondsLeft={snoozeSecondsLeft}
+          onSilence={handleSilence}
+          alarmRinging={alarmRinging}
           sessionActive={sessionActive}
           onStopSession={handleStopSession}
           settingsProps={settingsProps}
