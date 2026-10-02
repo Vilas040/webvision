@@ -106,15 +106,21 @@
   /* --- Typography -----------------------------------------------------------
      Two real (self-hosted) variable fonts, imported once in main.jsx:
      Geist for everything (headings AND body - one typeface, just two
-     different weights/letter-spacing, see the heading rules further
-     down), and Geist Mono for numbers (see .tabular-nums below). Each
-     font token falls back to the system stack first, so text still
-     renders instantly before the web font finishes loading (font-
-     display: swap, set inside the fontsource packages themselves) and
-     never breaks if a font ever fails to load at all. */
-  --font-heading: "Geist Variable", system-ui, -apple-system, sans-serif;
+     different weights/letter-spacing, set per-selector where needed), and
+     Geist Mono for numbers (see .tabular-nums below). Each font token
+     falls back to the system stack first, so text still renders instantly
+     before the web font finishes loading (font-display: swap, set inside
+     the fontsource packages themselves) and never breaks if a font ever
+     fails to load at all. Exactly two font tokens on purpose - every
+     font-family declaration in this codebase goes through one of these
+     two, nothing hardcodes "Geist" (fontsource registers the family as
+     "Geist Variable"/"Geist Mono Variable", never bare "Geist") or names
+     a different font. The one unavoidable exception is
+     src/utils/chartSetup.js's Chart.defaults.font.family - Chart.js draws
+     on a <canvas> and can't read CSS custom properties, so it keeps its
+     own literal copy of this exact string by necessity. */
   --font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+  --font-mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
 
   --text-xs: 0.75rem; /* 12px - small labels */
   --text-sm: 0.8125rem; /* 13px - secondary readouts */
@@ -280,7 +286,7 @@ textarea {
 h1,
 h2,
 h3 {
-  font-family: var(--font-heading);
+  font-family: var(--font-sans);
   font-weight: 700;
   letter-spacing: -0.035em;
   color: var(--text-h);
@@ -323,12 +329,12 @@ p {
 }
 
 /* Used on every numeric readout in the app (fatigue score, stat chips,
-   summary-card values, session-history numbers...) - JetBrains Mono's
-   digits are all the same width, and font-variant-numeric: tabular-nums
+   summary-card values, session-history numbers...) - Geist Mono's digits
+   are all the same width, and font-variant-numeric: tabular-nums
    guarantees that even in fonts where it isn't the default, so a
    changing number never makes its neighboring text visibly shift. */
 .tabular-nums {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -351,7 +357,7 @@ p {
 
 code,
 .counter {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   display: inline-flex;
   border-radius: var(--radius-sm);
   color: var(--text-h);

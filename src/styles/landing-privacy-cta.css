@@ -3,7 +3,24 @@
 
 .privacy-counter {
   margin-top: var(--space-6);
-  display: inline-flex;
+  /* Centers this now that it's a block (see below) instead of shrink-
+     wrapping like the old inline-flex did. */
+  margin-inline: auto;
+  /* A real, viewport-resolvable width - capped on a wide screen, but a
+     plain block (not inline-flex, which was the previous value here)
+     fills 100% of ITS OWN parent by default, shrinking below the cap on
+     a narrow one. This matters beyond just this card's own look: it's
+     what lets .privacy-counter-value-frame's own "width: min(220px,
+     100%)" resolve to something real. An inline-flex (or any shrink-to-
+     fit) container's width comes FROM its children's sizes, so a child
+     asking for "100% of me" while I'm still figuring out my own size
+     from THAT SAME CHILD is circular - browsers fall back to treating it
+     as an arbitrary intrinsic size instead, which is why the frame was
+     measuring the same ~145px at 360, 390 AND 768px (not responding to
+     the viewport at all) before this was a plain block. */
+  width: 100%;
+  max-width: 360px;
+  display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
@@ -11,6 +28,7 @@
   border-radius: var(--radius-lg);
   background: var(--surface);
   border: 1px solid var(--border);
+  box-sizing: border-box;
   /* A static glow (never animated) - cyan, to tie into the face-mesh's
      scan-line color and round out the purple-blue-cyan palette. */
   box-shadow: var(--shadow-sm), 0 0 30px -10px rgba(34, 211, 238, 0.4);
@@ -22,18 +40,63 @@
   color: var(--color-primary);
 }
 
-.privacy-counter-value {
-  font-size: var(--text-3xl);
-  font-weight: 700;
-  color: var(--text-h);
+/* Establishes the sizing reference for .privacy-counter-value's cqw-based
+   font-size below. A plain, responsive (not content-based) width - min()
+   caps it on a wide screen but lets it shrink to fill whatever the card's
+   actual available space is on a narrow one - which is what makes cqw
+   respond to the real layout. This can't be the SAME element as
+   .privacy-counter-value: that element's width is driven by `ch`, which
+   depends on ITS font-size, which (below) depends on cqw, which depends
+   on the container's width - if this element were also that container,
+   its own width would depend on its own font-size in a circle. Splitting
+   the "I am the container" and "I am ch/cqw-sized" roles across a parent
+   and child breaks that cycle. */
+.privacy-counter-value-frame {
+  container-type: inline-size;
+  width: min(220px, 100%);
 }
 
+.privacy-counter-value {
+  display: block;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-h);
+  text-align: center;
+  /* Numbers only, never meant to wrap - and critically, a comma IS a
+     valid line-break opportunity by default, so without this "482,391"
+     could wrap right after the comma on a narrow container. */
+  white-space: nowrap;
+  /* Reserves exactly "482,391"'s width (6 digits + 1 comma = 7
+     characters) at whatever font-size is currently in effect - ch scales
+     WITH font-size, so as the cqw-driven size below shrinks on a narrow
+     frame, this reservation shrinks right along with it, always matching
+     the actual rendered digit width. That's what keeps this box's width
+     constant as the count ticks down from 6 digits to 1, instead of
+     visibly shrinking over the course of the animation. */
+  width: 7ch;
+  margin: 0 auto;
+  overflow: hidden;
+  /* Scales with .privacy-counter-value-frame's own (capped, responsive)
+     width above, not the raw viewport - clamped so the starting
+     ("482,391") value always fits inside the frame at every width from
+     360px up instead of the single fixed size this used to be, which
+     was too big for the box on a narrow phone. */
+  font-size: clamp(1.5rem, 15cqw, 3.25rem);
+}
+
+/* Short enough it never strictly needs this, but max-width + centered
+   wrapping means it still fits cleanly rather than overflowing if the
+   card is ever squeezed narrower than the label's own text. */
 .privacy-counter-label {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
+  max-width: 22ch;
   font-size: var(--text-sm);
   color: var(--muted);
+  text-align: center;
 }
 
 /* A small pulsing dot suggesting "this is a live reading", not animated
@@ -57,11 +120,11 @@
   }
 }
 
+/* No .privacy-counter-value font-size override here any more - the clamp
+   above already covers every width down to 360px; this breakpoint now
+   only tightens the card's own outer padding on the smallest phones. */
 @media (max-width: 430px) {
   .privacy-counter {
     padding: var(--space-4);
-  }
-  .privacy-counter-value {
-    font-size: var(--text-2xl);
   }
 }

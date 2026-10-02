@@ -40,40 +40,49 @@
 }
 
 .marquee-item {
-  font-family: var(--font-heading);
+  font-family: var(--font-sans);
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
 }
 
-/* --- Bento-grid features --------------------------------------------------- */
-/* 4 columns, one "large" cell spanning 2x2 and four "small" cells
-   spanning 2x1 - grid-auto-flow: dense lets the small cells backfill
-   around the large one automatically instead of needing explicit
-   row/column numbers for each card. */
+/* --- Bento-grid features ---------------------------------------------------
+   Column-span only - no row-spans and no fixed row heights anywhere here
+   (every .feature-card/.spotlight-card* sizes to its own content now), so
+   a text-light card never ends up fighting a tall fixed grid cell for
+   space the way the old 2-row "large" cell used to. Three breakpoints,
+   from the plain unprefixed (phone, 1 column) default up:
+     - phone (<600px, matching isSmallScreen()'s own definition in
+       utils/device.js, reused here for consistency): 1 column.
+     - tablet (600-1099px): 2 columns - .bento-cell-wide is NOT given a
+       column-span here, so it's just a plain card like the rest; forcing
+       it to span both tablet columns would isolate it as a lone full-
+       width row before the others, which isn't what was asked for.
+     - desktop (>=1100px, the explicit breakpoint given): 3 columns, and
+       ONLY HERE .bento-cell-wide spans 2 - with the 5 cards in their
+       existing source order (wide, then four plain ones), that alone
+       produces "row 1: wide(2) + Calibrated(1); row 2: three equal
+       cards" through plain flow, no explicit row placement needed. */
 .bento-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-auto-rows: 190px;
-  grid-auto-flow: dense;
+  grid-template-columns: 1fr;
   gap: var(--space-4);
   margin-top: var(--space-6);
   text-align: left;
 }
-
-.bento-cell-large {
-  grid-column: span 2;
-  grid-row: span 2;
+@media (min-width: 600px) {
+  .bento-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
-.bento-cell-small {
-  grid-column: span 2;
-  grid-row: span 1;
-}
-
-.feature-card {
-  height: 100%;
-  box-sizing: border-box;
+@media (min-width: 1100px) {
+  .bento-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .bento-cell-wide {
+    grid-column: span 2;
+  }
 }
 
 .feature-card-icon {
@@ -85,12 +94,12 @@
 
 .feature-card-title {
   margin: 0;
-  font-family: var(--font-heading);
+  font-family: var(--font-sans);
   font-size: var(--text-md);
   color: var(--text-h);
 }
 
-.bento-cell-large .feature-card-title {
+.bento-cell-wide .feature-card-title {
   font-size: var(--text-lg);
 }
 
@@ -104,7 +113,6 @@
 /* --- Spotlight hover effect (see SpotlightCard.jsx) ------------------------ */
 .spotlight-card {
   position: relative;
-  height: 100%;
   overflow: hidden;
 }
 
@@ -139,10 +147,100 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  /* One consistent gap between icon, title and body at every breakpoint -
+     no separate phone/desktop values to keep in sync. */
   gap: var(--space-2);
-  height: 100%;
-  padding: var(--space-5);
+  /* 24px (space-6) everywhere now, in the 24-28px range asked for -
+     replaces the old 20px default + 24px phone-only override, which
+     only existed to compensate for the fixed-height cards above forcing
+     content to stretch; with heights now auto, one value works at every
+     size. */
+  padding: var(--space-6);
   box-sizing: border-box;
+}
+
+/* --- The wide card's text + sparkline row (see EyeSparkline.jsx) -----------
+   Only at >=1100px, where .bento-cell-wide actually spans 2 columns - a
+   side-by-side row crammed into a single narrow column (tablet/phone)
+   would look broken, so below this the sparkline is simply hidden and
+   the card stays a normal stacked column like every other card. */
+.feature-card-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.eye-sparkline {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .feature-card-wide .spotlight-card-content {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .eye-sparkline {
+    display: block;
+    position: relative;
+    /* Fixed, modest size - "a small lightweight visual", not a second
+       focal point - flex-shrink: 0 keeps the text column from squeezing
+       it instead of wrapping its own text first. */
+    width: 110px;
+    flex-shrink: 0;
+  }
+}
+
+.eye-sparkline-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  /* The viewBox (set in EyeSparkline.jsx) already clips the track to
+     exactly one "lap" width - this is just a second guarantee that the
+     scrolling second copy never visually spills past the svg's own box. */
+  overflow: hidden;
+}
+
+/* Scrolls exactly one lap's width (80 of the SVG's own 0-80 viewBox units,
+   matching LAP_WIDTH in EyeSparkline.jsx) to the left on a loop - the
+   instant it finishes, the second (identical) lap is sitting exactly
+   where the first one started, so the loop point is invisible. Transform
+   only, so prefers-reduced-motion's existing global rule (index.css)
+   freezes this for free, no extra code needed here. */
+.eye-sparkline-track {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: eye-sparkline-scroll 2.8s linear infinite;
+}
+@keyframes eye-sparkline-scroll {
+  to {
+    transform: translateX(-80px);
+  }
+}
+
+.eye-sparkline-label {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  pointer-events: none;
+}
+.eye-sparkline-label-ear {
+  top: -2px;
+  left: 0;
+}
+/* Sits just under the blink dip - the dip's own x position (33-38 of the
+   SVG's 80-wide viewBox, see LAP_POINTS in EyeSparkline.jsx) lands at
+   roughly 45% across the box. */
+.eye-sparkline-label-blink {
+  bottom: -2px;
+  left: 45%;
 }
 
 /* --- How it works: steps + the scroll-drawn connecting line ---------------- */
@@ -199,7 +297,7 @@
 
 .landing-step h3 {
   margin: 0 0 var(--space-2);
-  font-family: var(--font-heading);
+  font-family: var(--font-sans);
   font-size: var(--text-md);
   color: var(--text-h);
 }
@@ -210,39 +308,18 @@
   max-width: none;
 }
 
-/* --- Responsive ------------------------------------------------------------ */
-@media (max-width: 900px) {
-  .bento-grid {
-    grid-template-columns: repeat(2, 1fr);
-    grid-auto-rows: 210px;
-  }
-  .bento-cell-large {
-    grid-column: span 2;
-    grid-row: span 1;
-  }
-}
-
+/* --- Responsive --------------------------------------------------------------
+   The bento grid's own column-count breakpoints live up with .bento-grid
+   itself now (there's nothing size-related left to override down here -
+   cards size to content at every width). What's left is unrelated to the
+   grid: the connecting line only the "how it works" steps use, and a
+   phone-only touch-comfort bump for icon size (feature cards already get
+   their 24px padding at every width, so there's no separate phone value
+   to repeat here any more). */
 @media (max-width: 480px) {
-  .bento-grid {
-    grid-template-columns: 1fr;
-    grid-auto-rows: auto;
-  }
-  .bento-cell-large,
-  .bento-cell-small {
-    grid-column: span 1;
-    grid-row: auto;
-  }
-  .feature-card,
-  .spotlight-card-content {
-    height: auto;
-  }
   .how-it-works-line {
     display: none;
   }
-  /* Bigger, more comfortable cards on a phone - roomier padding and a
-     bigger icon so single-column cards feel designed for touch, not just
-     a shrunk desktop grid. */
-  .spotlight-card-content,
   .landing-step {
     padding: var(--space-6);
   }

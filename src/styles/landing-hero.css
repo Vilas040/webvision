@@ -283,7 +283,7 @@
   background: color-mix(in srgb, var(--bg) 55%, transparent);
   border: 1px solid rgba(79, 182, 232, 0.35);
   color: #d6ecfb;
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 10px;
   white-space: nowrap;
   letter-spacing: 0.02em;

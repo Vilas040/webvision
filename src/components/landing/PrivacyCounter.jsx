@@ -43,8 +43,12 @@ export default function PrivacyCounter() {
       viewport={{ once: false, amount: 0.4 }}
     >
       <LockIcon className="privacy-counter-lock" />
-      <div className="privacy-counter-value tabular-nums">
-        <motion.span>{rounded}</motion.span>
+      {/* The frame is what gives the cqw unit inside .privacy-counter-value
+          something non-circular to measure against - see the comment on
+          .privacy-counter-value-frame in landing-privacy-cta.css for why
+          this needs to be two elements, not one. */}
+      <div className="privacy-counter-value-frame">
+        <motion.span className="privacy-counter-value tabular-nums">{rounded}</motion.span>
       </div>
       <div className="privacy-counter-label">
         <span className="privacy-counter-live-dot" aria-hidden="true" />

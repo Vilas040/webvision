@@ -29,7 +29,7 @@
 .metric-group-title {
   margin: 0;
   font-size: var(--text-sm);
-  font-family: var(--font-heading);
+  font-family: var(--font-sans);
   color: var(--text-h);
 }
 

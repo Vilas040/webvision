@@ -1,42 +1,41 @@
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import SpotlightCard from "./SpotlightCard.jsx";
+import EyeSparkline from "./EyeSparkline.jsx";
 import { CameraIcon, TargetIcon, BellIcon, DownloadIcon, LockIcon } from "../icons/Icons.jsx";
 
 // The 5 features shown in the bento grid - real capabilities this app
-// already has (nothing invented for marketing purposes). `size`
-// controls how many grid cells each card spans - see .bento-* classes in
-// landing-features.css.
+// already has (nothing invented for marketing purposes). `wide` marks the
+// one card that spans 2 columns on desktop (see .bento-cell-wide in
+// landing-features.css) and gets the little sparkline visual - every
+// other card is just the plain default (a single column), there's no
+// "small" variant to name any more now that nothing spans rows.
 const FEATURES = [
   {
     icon: CameraIcon,
     title: "Real-time detection",
     body: "Eye aspect ratio, mouth aspect ratio, and PERCLOS are all measured live, every frame, the moment your camera turns on.",
-    size: "large",
+    wide: true,
   },
   {
     icon: TargetIcon,
     title: "Calibrated to you",
     body: "A ~10 second calibration learns your own normal blink and head position, instead of a generic one-size-fits-all threshold.",
-    size: "small",
   },
   {
     icon: BellIcon,
     title: "Smart alerts",
     body: "Sound, vibration, and browser notifications - with cooldowns so a real warning never gets buried in repeats.",
-    size: "small",
   },
   {
     icon: DownloadIcon,
     title: "Session history",
     body: "Every session is saved locally, with trend charts and a one-click CSV export.",
-    size: "small",
   },
   {
     icon: LockIcon,
     title: "100% on-device",
     body: "The face-tracking model runs entirely in your browser. No video frame is ever sent anywhere.",
-    size: "small",
   },
 ];
 
@@ -79,12 +78,31 @@ export default function FeatureGrid() {
             key={feature.title}
             variants={prefersReducedMotion ? undefined : isMobile ? cardVariantsMobile : cardVariants}
             transition={{ duration: isMobile ? 0.35 : 0.5, ease: "easeOut" }}
-            className={`bento-cell bento-cell-${feature.size}`}
+            className={feature.wide ? "bento-cell bento-cell-wide" : "bento-cell"}
           >
-            <SpotlightCard className="card feature-card">
-              <Icon className="feature-card-icon" />
-              <h3 className="feature-card-title">{feature.title}</h3>
-              <p className="feature-card-body">{feature.body}</p>
+            <SpotlightCard className={feature.wide ? "card feature-card feature-card-wide" : "card feature-card"}>
+              {/* The wide card's icon/title/body are grouped into their
+                  own wrapper so CSS can lay them out as a column next to
+                  EyeSparkline (a row, desktop-only - see
+                  .feature-card-wide .spotlight-card-content in
+                  landing-features.css) without affecting the plain
+                  cards, which keep icon/title/body as direct children. */}
+              {feature.wide ? (
+                <>
+                  <div className="feature-card-text">
+                    <Icon className="feature-card-icon" />
+                    <h3 className="feature-card-title">{feature.title}</h3>
+                    <p className="feature-card-body">{feature.body}</p>
+                  </div>
+                  <EyeSparkline />
+                </>
+              ) : (
+                <>
+                  <Icon className="feature-card-icon" />
+                  <h3 className="feature-card-title">{feature.title}</h3>
+                  <p className="feature-card-body">{feature.body}</p>
+                </>
+              )}
             </SpotlightCard>
           </motion.div>
         );

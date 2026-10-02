@@ -120,13 +120,13 @@
   justify-content: center;
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-standard);
-  /* Above both the backdrop (z-index: 15) and the sheet (16) - .landing-
-     topbar is itself a position:sticky stacking context, so without an
-     explicit z-index here higher than both, the backdrop would cover the
-     trigger once open (plain numeric z-index comparison, not DOM order,
-     decides this once every competing element has one set) and tapping
-     the (now ×) icon again to close it would silently hit the backdrop
-     instead. */
+  /* Keeps this above the sheet (z-index: 16) within their shared LOCAL
+     stacking context (.landing-topbar's own) - purely a same-context
+     ordering nicety. It does NOT protect this button from the backdrop,
+     which is portaled out to document.body and so is compared at a
+     different level entirely - see the layout-based fix on
+     .mobile-nav-backdrop's own `top` above for how that's actually
+     handled. */
   position: relative;
   z-index: 20;
 }
@@ -147,7 +147,24 @@
    is a static value. */
 .mobile-nav-backdrop {
   position: fixed;
-  inset: 0;
+  /* Starts below the topbar's own row (80px comfortably clears its
+     measured height - ~69px at <=430px, ~77px above that - at every
+     tested width) instead of a full inset: 0. This is a LAYOUT fix, not
+     a z-index one, for a real stacking problem: this backdrop is
+     portaled to document.body (see the comment on it in MobileNav.jsx),
+     which puts it in the ROOT stacking context, competing there against
+     .page-enter's OWN z-index (2, see transition.css) - the trigger
+     button's local z-index (set below) only orders it among siblings
+     INSIDE .landing-topbar's local stacking context, so it can never
+     "win" against a portaled element compared at the root level instead,
+     however high it's set. Keeping the backdrop out of the topbar's row
+     entirely sidesteps that fight rather than chasing z-index numbers
+     that would just as easily break again the next time something else
+     gets portaled. */
+  top: 80px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   border: none;
   background: rgba(5, 4, 10, 0.55);
   cursor: default;
