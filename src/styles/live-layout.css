@@ -33,6 +33,11 @@
 .live-sidebar {
   display: contents;
 }
+/* Same flattening trick, one layer deeper - see .live-sidebar-inner's
+   desktop-only absolute-positioning override below. */
+.live-sidebar-inner {
+  display: contents;
+}
 
 /* Mobile default: hidden until the >=900px override below re-enables it -
    MobileActionBar renders its own copy of ControlBar below 900px instead
@@ -52,6 +57,15 @@
 .live-layout.live-layout-solo {
   display: flex;
   justify-content: center;
+  /* Without this, the @media(min-width:900px) grid rule's own
+     align-items:stretch (same specificity, later in the file) wins on this
+     property too. Since this panel's width isn't auto (max-width:720px
+     below), stretch falls back to flex-start per the flexbox spec - pinning
+     it to the left edge instead of centering it. Explicitly centering here
+     (one class pair beats one class, so this always wins regardless of
+     source order) is what actually centers the idle/requesting/loading/
+     denied/error panel horizontally. */
+  align-items: center;
 }
 /* Idle/requesting/loading/denied/error all get a bit more width than the
    live two-column layout's own video column (640px) - there's no sidebar
@@ -75,14 +89,32 @@
     gap: var(--space-6);
     text-align: left;
   }
+  /* display:block (overriding the mobile display:contents above) with no
+     height and no in-flow content - just enough of a box for position:
+     relative to apply. Grid sizes an auto row from each item's own CONTENT
+     contribution before stretch alignment is applied, so a percentage/flex
+     height here (the old height:100% flex column) would still let an
+     expanded metric card inflate this row and push .live-footer-controlbar
+     down with it. With no in-flow children, this contributes ~0 to that
+     sizing pass; stretch still gives it the row's real height (set purely
+     by the camera box in column 1) to position .live-sidebar-inner's
+     `inset: 0` against below. */
   .live-sidebar {
+    display: block;
+    position: relative;
+  }
+  /* The actual gauge+cards content, taken out of flow so it can't affect
+     this row's height (see .live-sidebar above) - inset:0 fills whatever
+     height stretch gave the relative parent, and .metrics-group-list's own
+     flex:1 1 auto; min-height:0; overflow-y:auto (live-metrics.css) then
+     has a genuinely fixed height to scroll within instead of one that
+     grows with it. */
+  .live-sidebar-inner {
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    /* Without this, a flex column only grows to its own content's height
-       even inside a stretched grid cell - this is what actually makes the
-       gauge+cards column fill that full, camera-box-matched height. */
-    height: 100%;
   }
   .gauge-wrapper {
     display: flex;
@@ -110,7 +142,12 @@
      bottom of the screen), so without this the two would be visible at
      once below 900px. */
   .live-footer-controlbar {
-    display: block;
+    display: flex;
+    justify-content: center;
+    /* Guarantees room before whatever renders next (PerformancePanel /
+       Analytics dock in AppView.jsx) - var(--space-8) is this project's
+       32px token. */
+    margin-bottom: var(--space-8);
   }
 }
 
@@ -292,11 +329,11 @@
 
 /* One compact pill, sized to its own content (not stretched across the
    full camera-box width like the old space-between layout) - inline-flex
-   shrink-to-fit is what lets .live-footer-controlbar's block-level box
-   just left-align it under the camera box with no extra alignment rule
-   needed. The glass look matches .theme-toggle-btn's own recipe
-   (theme-toggle.css) for visual consistency with the only other floating
-   icon-button chrome in the app. */
+   shrink-to-fit is what lets .live-footer-controlbar's `justify-content:
+   center` center it under the camera box instead of stretching it. The
+   glass look matches .theme-toggle-btn's own recipe (theme-toggle.css) for
+   visual consistency with the only other floating icon-button chrome in
+   the app. */
 .control-bar {
   display: inline-flex;
   align-items: center;

@@ -466,56 +466,66 @@ export default function CameraStage({
               animate="show"
               exit="hidden"
             >
-              <motion.div className="gauge-wrapper" variants={sidebarItemVariants}>
-                <FatigueGauge
-                  value={scorePercent}
-                  valueText={scorePercent}
-                  label={fatigueState}
-                  stateClass={fatigueStateClass}
-                  size="md"
-                />
-              </motion.div>
+              {/* Taken out of the stagger-animated motion.div tree as a plain
+                  wrapper - see .live-sidebar-inner in live-layout.css: at
+                  desktop widths it's absolutely positioned so this content
+                  can never inflate the grid row (and push the toolbar down)
+                  when a metric card expands. Variant propagation to the two
+                  motion.div children below goes through React context, not
+                  DOM adjacency, so this plain div doesn't affect their
+                  stagger animation. */}
+              <div className="live-sidebar-inner">
+                <motion.div className="gauge-wrapper" variants={sidebarItemVariants}>
+                  <FatigueGauge
+                    value={scorePercent}
+                    valueText={scorePercent}
+                    label={fatigueState}
+                    stateClass={fatigueStateClass}
+                    size="md"
+                  />
+                </motion.div>
 
-              <motion.div className="metrics-group-list" variants={sidebarItemVariants}>
-                <MetricGroup
-                  icon={EyeIcon}
-                  title="Eyes"
-                  primaryRows={[
-                    { label: "PERCLOS", value: `${perclos.toFixed(1)}%` },
-                    { label: "Blinks/min", value: blinksPerMinute },
-                  ]}
-                  secondaryRows={[
-                    { label: "EAR", value: ear.toFixed(3) },
-                    { label: "Total blinks", value: blinkCount },
-                    { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
-                  ]}
-                  expanded={eyesExpanded}
-                  onToggleExpanded={() => setEyesExpanded((prev) => !prev)}
-                />
-                <MetricGroup
-                  icon={MouthIcon}
-                  title="Mouth"
-                  primaryRows={[{ label: "Yawns", value: yawnCount }]}
-                  secondaryRows={[
-                    { label: "MAR", value: mar.toFixed(3) },
-                    { label: "Yawn state", value: isYawning ? "Yawning" : "Normal" },
-                  ]}
-                  expanded={mouthExpanded}
-                  onToggleExpanded={() => setMouthExpanded((prev) => !prev)}
-                />
-                <MetricGroup
-                  icon={HeadIcon}
-                  title="Head"
-                  primaryRows={[{ label: "Nods", value: nodCount }]}
-                  secondaryRows={[
-                    { label: "Pitch", value: `${pitch.toFixed(1)}°` },
-                    { label: "Baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
-                    { label: "Nods", value: nodCount },
-                  ]}
-                  expanded={headExpanded}
-                  onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
-                />
-              </motion.div>
+                <motion.div className="metrics-group-list" variants={sidebarItemVariants}>
+                  <MetricGroup
+                    icon={EyeIcon}
+                    title="Eyes"
+                    primaryRows={[
+                      { label: "PERCLOS", value: `${perclos.toFixed(1)}%` },
+                      { label: "Blinks/min", value: blinksPerMinute },
+                    ]}
+                    secondaryRows={[
+                      { label: "EAR", value: ear.toFixed(3) },
+                      { label: "Total blinks", value: blinkCount },
+                      { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
+                    ]}
+                    expanded={eyesExpanded}
+                    onToggleExpanded={() => setEyesExpanded((prev) => !prev)}
+                  />
+                  <MetricGroup
+                    icon={MouthIcon}
+                    title="Mouth"
+                    primaryRows={[{ label: "Yawns", value: yawnCount }]}
+                    secondaryRows={[
+                      { label: "MAR", value: mar.toFixed(3) },
+                      { label: "Yawn state", value: isYawning ? "Yawning" : "Normal" },
+                    ]}
+                    expanded={mouthExpanded}
+                    onToggleExpanded={() => setMouthExpanded((prev) => !prev)}
+                  />
+                  <MetricGroup
+                    icon={HeadIcon}
+                    title="Head"
+                    primaryRows={[{ label: "Nods", value: nodCount }]}
+                    secondaryRows={[
+                      { label: "Pitch", value: `${pitch.toFixed(1)}°` },
+                      { label: "Baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
+                      { label: "Nods", value: nodCount },
+                    ]}
+                    expanded={headExpanded}
+                    onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
+                  />
+                </motion.div>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
