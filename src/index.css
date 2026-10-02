@@ -152,38 +152,51 @@
   --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
 
   /* --- Typography -----------------------------------------------------------
-     Three real (self-hosted) fonts, imported once in main.jsx: Geist for
-     everything (headings AND body - one typeface, just two different
-     weights/letter-spacing, set per-selector where needed), Geist Mono for
-     numbers (see .tabular-nums below), and Geist Pixel - an 8-bit/pixel
-     display face used ONLY on a short, explicit list of elements (the
-     wordmark, hero headline, landing section headings, the gauge's score/
-     label, the privacy counter, and the landing HUD chips - see --font-
-     display's own call sites) to give those a retro feel without touching
-     regular text anywhere. Each font token falls back to the system/sans
-     stack first, so text still renders instantly before the web font
-     finishes loading (font-display: swap, set inside the fontsource
-     packages themselves) and never breaks if a font ever fails to load at
-     all. Every font-family declaration in this codebase goes through one
-     of these three, nothing hardcodes "Geist" (fontsource registers the
-     family as "Geist Variable"/"Geist Mono Variable", never bare "Geist")
-     or names a different font. The one unavoidable exception is
+     Three real (self-hosted) fonts, imported once in main.jsx: Geist Pixel -
+     an 8-bit/pixel display face - is now the PRIMARY face everywhere on the
+     site (every heading, button, tab, tooltip, toast, form control, Chart.js
+     label, the lot), not just the short list of elements it used to be
+     limited to. Geist (sans) and Geist Mono are demoted to pure in-stack
+     FALLBACKS: text renders in them only for the brief instant before the
+     pixel font finishes loading (font-display: swap, set inside the
+     fontsource packages themselves), or in the unlikely case it fails to
+     load at all - never as the primary visible face. Every font-family
+     declaration in this codebase goes through one of these three tokens,
+     nothing hardcodes "Geist" (fontsource registers the family as "Geist
+     Variable"/"Geist Mono Variable", never bare "Geist") or names a
+     different font. The one unavoidable exception is
      src/utils/chartSetup.js's Chart.defaults.font.family - Chart.js draws
-     on a <canvas> and can't read CSS custom properties, so it keeps its
-     own literal copy of this exact string by necessity. */
-  --font-sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+     on a <canvas> and can't read CSS custom properties, so it keeps its own
+     literal copy of this exact string by necessity.
+     Weight note: Geist Pixel ships a single static 400 weight, and
+     font-synthesis: none (below) is intentional - faking bold on a pixel
+     font blurs its edges. So a heading/button that declares font-weight:
+     600/700/800 keeps that CSS (correct for the Geist Sans fallback, and
+     still semantically meaningful) but renders visually at the pixel font's
+     one real weight regardless - visual hierarchy for headings now comes
+     from size and color, not boldness. This isn't a bug to "fix" later. */
+  --font-sans: "Geist Pixel", "Geist Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Pixel", "Geist Mono Variable", ui-monospace, Consolas, monospace;
   --font-display: "Geist Pixel", var(--font-sans);
 
-  --text-xs: 0.75rem; /* 12px - small labels */
-  --text-sm: 0.8125rem; /* 13px - secondary readouts */
-  --text-base: 1rem; /* body text */
-  --text-md: 1.125rem; /* 18px */
-  --text-lg: 1.375rem; /* 22px */
-  --text-xl: 1.75rem; /* 28px - h2 */
-  --text-2xl: 2.25rem; /* 36px */
-  --text-3xl: 3.25rem; /* 52px */
-  --text-4xl: 4.5rem; /* 72px - the landing hero headline */
+  /* Whole-pixel scale only (no rem/fractional sizes) - a pixel font needs
+     whole pixels at every size to stay crisp; a fractional size blurs/
+     anti-aliases its edges. Split only where the @media(max-width:1024px)
+     block further down (which used to just shrink the rem root) now
+     overrides every one of these to its own smaller whole-px step instead.
+     14px is the floor for any real, readable text anywhere on the site. */
+  --text-xs: 14px; /* smallest labels - the 14px floor */
+  --text-sm: 16px; /* secondary readouts, buttons, tabs */
+  --text-base: 18px; /* body text */
+  --text-md: 20px;
+  --text-lg: 24px;
+  --text-xl: 32px; /* h2 */
+  --text-2xl: 40px;
+  --text-3xl: 56px;
+  --text-4xl: 80px; /* the landing hero headline - one step above the plain
+                        14/16/18/20/24/32/40/56/72 scale, kept wide on purpose
+                        so the hero headline doesn't shrink from its current
+                        size */
 
   /* --- Motion -----------------------------------------------------------------
      Three durations cover everything animated in this app - buttons/hovers
@@ -200,9 +213,17 @@
   /* Geist Variable supports in-between weights since it's a variable
      font, not just the fixed 400/700 a static font would offer - 450 is
      a touch heavier than plain "normal" (400), which reads better at
-     body-text sizes without looking bold. */
+     body-text sizes without looking bold. Only matters for the Geist Sans
+     fallback itself - Geist Pixel (the primary face now) ignores this and
+     always renders at its one real weight, see the typography comment
+     above. */
   font-weight: 450;
-  letter-spacing: 0.18px;
+  /* Slightly positive, a touch more than before (was 0.18px) - small
+     (14px-floor) pixel-font text reads a little tight without the extra
+     breathing room. Anything that needs its own tuned tracking (the logo
+     wordmark, the gauge value/label, the privacy counter, the HUD chips)
+     sets letter-spacing explicitly and is unaffected by this. */
+  letter-spacing: 0.3px;
   color-scheme: dark light;
   color: var(--text);
   background: var(--bg);
@@ -211,8 +232,20 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
+  /* Below 1024px, every --text-* token above steps down to its own
+     smaller whole-px value (not a shrunk rem root any more) - see the
+     scale's own comment for the full desktop/mobile table. */
   @media (max-width: 1024px) {
     font-size: 16px;
+    --text-xs: 14px;
+    --text-sm: 14px;
+    --text-base: 16px;
+    --text-md: 18px;
+    --text-lg: 20px;
+    --text-xl: 24px;
+    --text-2xl: 32px;
+    --text-3xl: 40px;
+    --text-4xl: 56px;
   }
 }
 
@@ -310,10 +343,56 @@
   --blob-mint: #a8eedd;
   --blob-pink: #ffc9e0;
 
+  /* --- App-view background pattern (light mode only) ----------------------
+     The app view's own wrapper (.app, App.css) has no background of its
+     own, which is exactly why it's been rendering as flat --bg (pitch
+     white) - these two tokens are the dot-grid/line-grid tint, reused below
+     in this same block's background-image. Violet (--color-primary), at an
+     alpha low enough to stay a subtle texture rather than a pattern. */
+  --app-bg-dot: rgba(109, 74, 255, 0.18);
+  --app-bg-line: rgba(109, 74, 255, 0.07);
+
   /* Tells the BROWSER (not just this page's own CSS) that the active look
      is light - native form controls and scrollbars then render in their
      own light variants to match, with no scrollbar CSS of our own needed. */
   color-scheme: light;
+
+  /* --- App-view background pattern, continued ------------------------------
+     Painted on :root itself, not on .app - this is deliberate: .landing's
+     own full-bleed, opaque background (--landing-bg, above) already paints
+     over every bit of this on the landing page, so it only ever becomes
+     visible wherever NEITHER view has painted its own opaque surface on
+     top - which today is exactly the app view's empty page gutters. That
+     means no extra class, no JS, and the landing page/dark theme can't be
+     affected by this even by accident.
+     Layers below are listed topmost-first:
+       1) a radial "fade to the edges" vignette, fully transparent at the
+          center fading out to fully opaque --bg near the edges - this is
+          what gives the "masked so it fades toward the edges" look WITHOUT
+          a literal CSS mask-image. A real mask on :root would also mask
+          every descendant element painted through it (i.e. all real page
+          content), risking exactly the contrast problem this is supposed
+          to avoid - a background-image layer only ever affects :root's own
+          background paint, never foreground text, so real content's
+          contrast is untouched by construction.
+       2) two soft corner glows (lilac top-left, sky bottom-right), reusing
+          the --blob-lilac/--blob-sky tokens above mixed down to ~13% alpha
+          via color-mix (under the 0.15 ceiling asked for).
+       3) a line grid - two 1px hairlines (vertical + horizontal), repeating
+          every 96px.
+       4) a dot grid - ~1.5px dots, repeating every 24px.
+     Never animated, never interactive (it's a background-image, not an
+     element - there's nothing to set pointer-events on). */
+  background-image:
+    radial-gradient(circle at 50% 45%, transparent 0%, transparent 45%, var(--bg) 85%),
+    radial-gradient(circle 420px at 8% 6%, color-mix(in srgb, var(--blob-lilac) 13%, transparent), transparent 70%),
+    radial-gradient(circle 420px at 92% 94%, color-mix(in srgb, var(--blob-sky) 13%, transparent), transparent 70%),
+    linear-gradient(to right, var(--app-bg-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-bg-line) 1px, transparent 1px),
+    radial-gradient(circle, var(--app-bg-dot) 1.5px, transparent 1.6px);
+  background-size: auto, auto, auto, 96px 96px, 96px 96px, 24px 24px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat;
+  background-attachment: fixed;
 }
 
 /* Someone whose OS is light but who explicitly chose dark mode in-app -
@@ -457,18 +536,20 @@ textarea {
   box-sizing: border-box;
 }
 
-/* Every heading shares the same tight, bold "Geist at large sizes" look -
-   letter-spacing in em (not px) so it scales correctly with each
-   heading's own font-size instead of needing a per-breakpoint override
-   (a fixed px value would look increasingly loose as the heading shrinks
-   on a phone - em recalculates automatically). -0.035em sits in the
-   middle of the "-0.03em to -0.04em" range asked for. */
+/* Headings used to get a tight NEGATIVE tracking tuned for "Geist Sans at
+   large sizes" - now that every heading renders in the 8-bit Geist Pixel
+   face (--font-sans leads with it, see the typography comment up top),
+   that tight tracking would overlap/blur adjacent pixel-font glyphs
+   instead. `normal` (the pixel font's own natural, already-generous glyph
+   spacing) replaces it. font-weight: 700 is kept for the Geist Sans
+   fallback and for semantic correctness - Geist Pixel itself only has one
+   real weight and ignores this (see the weight note up top). */
 h1,
 h2,
 h3 {
   font-family: var(--font-sans);
   font-weight: 700;
-  letter-spacing: -0.035em;
+  letter-spacing: normal;
   color: var(--text-h);
 }
 

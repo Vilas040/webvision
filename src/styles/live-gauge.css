@@ -139,29 +139,44 @@
 /* The 8-bit display face (see --font-display in index.css) - this
    replaces the Geist Mono it used to get via the sibling .tabular-nums
    class (same specificity, this rule comes later in the cascade, so it
-   wins). Literal whole px, not var(--text-*) (fractional at the desktop
-   18px root) - size="lg" is unused anywhere in the app any more (every
-   call site uses "md"), so only .fatigue-gauge-md's effective size
-   actually matters in practice; .fatigue-gauge-lg's own override is left
-   as-is (dead code, out of scope here). */
+   wins). A literal whole px rather than var(--text-*) - size="lg" is
+   unused anywhere in the app any more (every call site uses "md"), so
+   only .fatigue-gauge-md's effective size actually matters in practice;
+   .fatigue-gauge-lg's own override is left as-is (dead code, out of scope
+   here). */
 .fatigue-gauge-value {
   font-family: var(--font-display);
   font-size: 24px;
   font-weight: 400;
   color: var(--text-h);
   line-height: 1.25;
+  /* The score (0-100) or a countdown ("7s") changes every frame - nowrap +
+     a fixed min-width (reserving "100", the widest plausible value) keeps
+     the centered text from jiggling horizontally as its digit count
+     changes. */
+  white-space: nowrap;
+  min-width: 3ch;
+  text-align: center;
 }
 .fatigue-gauge-md .fatigue-gauge-value {
   font-size: 20px;
 }
 
+/* 14px is the site-wide floor for readable text - up from the 12px this
+   used to be. The longest labels here are two words ("MILD FATIGUE"/"HIGH
+   FATIGUE"), which already wrapped onto two lines inside the gauge's own
+   centered flex column even at the old size (no white-space:nowrap here),
+   so the extra 2px just needs slightly tighter tracking to keep wrapping
+   the same way instead of spilling to a third line on the smallest
+   (96px) "md" gauge. */
 .fatigue-gauge-label {
   font-family: var(--font-display);
-  font-size: 12px;
-  line-height: 1.25;
+  font-size: 14px;
+  line-height: 1.2;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  max-width: 100%;
 }
 
 /* --- Indeterminate (loading) spinner -------------------------------------- */

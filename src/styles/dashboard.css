@@ -127,11 +127,14 @@
 /* --- Summary cards ------------------------------------------------------ */
 .cards-grid {
   display: grid;
-  /* Wide enough that "Average score"/"Peak score" (the label) and values
-     like "1m 10s" (duration) never have to break mid-phrase onto a second
-     line - see .card-value/.card-label's own white-space:nowrap below,
-     which this width is what actually makes safe to rely on. */
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  /* Widened from 132px - the pixel font's glyphs run wider per-character
+     than Geist Sans's did, so the floor needs to grow too for values like
+     "1m 10s" (duration) to keep fitting on one line (see .card-value's own
+     white-space:nowrap below). The longest label ("Average score") is
+     allowed to wrap onto a second line now instead (see .card-label) -
+     it's static text, not a live-changing number, so wrapping there costs
+     nothing visually unlike it would on the value above it. */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-3);
   max-width: 720px;
   margin: 0 auto var(--space-5);
@@ -153,14 +156,23 @@
   font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text-h);
+  /* Centered (inherited text-align: center from .app) and live-updating
+     (Duration ticks every second while a session is active) - nowrap +
+     a reserved min-width is what stops the centered text from visibly
+     re-centering as its digit count changes. "12m 34s" is roughly the
+     widest value shown anywhere here. */
   white-space: nowrap;
+  min-width: 7ch;
 }
 
 .card-label {
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
   color: var(--muted);
-  white-space: nowrap;
+  /* Static text, not a live value - allowed to wrap onto a second line
+     (unlike .card-value above) rather than forcing nowrap, since the
+     pixel font's wider glyphs can push the longest label ("Average
+     score") past a narrow card's width. */
 }
 
 /* --- Charts -------------------------------------------------------------- */

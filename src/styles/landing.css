@@ -269,9 +269,11 @@
 
 /* Scoped to these 3 landing sections specifically (What it watches for/
    How it works/Privacy), NOT the bare global h2 rule in index.css - that
-   one is also used by the Settings popover title and the Analytics dock
-   header, which must stay Geist Sans. Literal whole px (not var(--text-*),
-   fractional at the desktop 18px root) in the 8-bit --font-display face. */
+   one now also renders in the pixel face (--font-sans leads with Geist
+   Pixel site-wide), so this scoped override isn't about which FONT the
+   Settings popover/Analytics dock header get any more, just that these 3
+   sections want a bigger, display-sized step than the plain global h2's
+   --text-xl. */
 .landing-section h2 {
   font-family: var(--font-display);
   font-size: 28px;

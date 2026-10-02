@@ -394,7 +394,15 @@
     flex-direction: column;
     gap: 2px;
     height: auto;
-    padding: 6px 4px;
+    /* Wider than the shared 44px square, and no longer a fixed width at
+       all - a 14px pixel-font label (below) needs more room than the old
+       10px one did, and the longest labels ("Recalibrate", "Stop
+       session", "Turn off camera") no longer fit on one line at any
+       reasonable width, so this now sizes to whatever its (now
+       up-to-2-line) label needs instead of clipping/overflowing it. */
+    width: auto;
+    min-width: 64px;
+    padding: 6px 6px;
   }
   .icon-btn-touch-label {
     position: static;
@@ -403,9 +411,16 @@
     margin: 0;
     overflow: visible;
     clip: auto;
-    font-size: 10px;
+    /* 14px floor (was 10px) - no longer forced to one line (the base
+       .icon-btn-touch-label rule's white-space: nowrap, needed for its
+       sr-only clip-rect trick when hidden, is overridden back to normal
+       here so a long label wraps to 2 lines under the icon instead of
+       overflowing the button). */
+    font-size: 14px;
     font-weight: 600;
-    line-height: 1.1;
+    line-height: 1.15;
+    white-space: normal;
+    text-align: center;
   }
 }
 
@@ -425,7 +440,10 @@
   flex-direction: column;
   gap: 2px;
   width: max-content;
-  max-width: 220px;
+  /* Widened from 220px - --text-xs is now a 14px floor (was ~12px), so
+     the longest tooltip copy needs a bit more room to keep wrapping the
+     same number of lines instead of growing taller. */
+  max-width: 250px;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -454,22 +472,27 @@
 /* On the narrowest phones, 3 dots + 2 labels + 2 connectors at full size
    can run a couple pixels past the viewport - shrink the dot and the
    dot-to-label gap too (not just the connector) so the whole row reliably
-   fits down to 360px wide with room to spare. */
+   fits down to 360px wide with room to spare. Dot/connector shrunk a
+   further notch from their original sizes (was 28px/14px) to make room
+   for --text-xs's 14px floor on the labels themselves - the longest
+   label ("Monitoring") at the site-wide pixel font needs more width than
+   it used to at the old ~12px Geist Sans size, so the chrome around it
+   has to give back the difference. */
 @media (max-width: 430px) {
   .stepper-item {
     gap: var(--space-1);
   }
   .stepper-dot {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
   }
   .stepper-dot svg {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
   }
   .stepper-connector {
-    width: 14px;
-    margin: 0 4px;
+    width: 10px;
+    margin: 0 2px;
   }
   .stepper-item-label {
     font-size: var(--text-xs);

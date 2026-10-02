@@ -88,9 +88,15 @@
 .metric-row-label {
   color: var(--muted);
 }
+/* Right-aligned by the row's own space-between (not centered), so a
+   changing digit count doesn't shift its neighbor - still nowrap + a
+   small reserved min-width, so a long reading never wraps the row onto a
+   second line either. */
 .metric-row-value {
   color: var(--text-h);
   font-weight: 600;
+  white-space: nowrap;
+  min-width: 3ch;
 }
 
 /* Secondary (Details) rows stay in the DOM either way - a class toggles

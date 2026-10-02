@@ -58,14 +58,24 @@
 }
 
 /* flex: 1 + min-width: 0 is what lets the label actually truncate with an
-   ellipsis instead of forcing the bar to overflow when the step's text
-   ("Calibrating... 10s") is the longest one shown. */
+   ellipsis instead of forcing the bar to overflow when the longest label
+   ("Requesting camera…") doesn't fit. text-overflow: ellipsis only ever
+   shows the "…" when the overflowing content is aligned to the START of
+   the box - .btn's own default justify-content: center (it's a flex
+   container) instead clips the SAME amount off both ends with no ellipsis
+   at all, which the pixel font's wider glyphs made visible for the first
+   time (the old Geist Sans label was narrow enough to never actually
+   overflow here). Left-aligning this one instance restores the ellipsis
+   the comment above always assumed was working; the reduced left padding
+   keeps the icon-free text from looking off-center once it isn't. */
 .mobile-action-bar-main {
   flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  justify-content: flex-start;
+  padding-left: var(--space-3);
 }
 
 /* Once calibration is done, MobileActionBar renders the same ControlBar

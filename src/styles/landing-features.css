@@ -192,7 +192,10 @@ button.marquee-word:focus-visible {
 .marquee-card-title {
   margin: 0 0 4px;
   font-family: var(--font-display);
-  font-size: 13px;
+  /* 14px floor (was 13px) - still comfortably inside the card's own
+     260px max-width (see CARD_MAX_WIDTH in Marquee.jsx) alongside the
+     body text below it. */
+  font-size: 14px;
   color: var(--text-h);
 }
 .marquee-card-body {
