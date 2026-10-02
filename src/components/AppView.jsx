@@ -1446,12 +1446,27 @@ export default function AppView({ onExit }) {
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
   };
 
+  // Mirrors CameraStage.jsx's own `isLive` derivation (cameraState is
+  // "live" or "no-face") - needed here too because the dock below is a
+  // SIBLING of CameraStage, not something it renders itself, so it can't
+  // just ask CameraStage for this. Before the camera is live, CameraStage
+  // renders its "solo" centered panel (see live-layout-solo in
+  // live-layout.css) instead of the full two-column row - the dock needs
+  // to know which one it's sitting under so it can match the right width
+  // (see .analytics-dock-solo in dashboard.css).
+  const isLiveView = cameraState === "live" || cameraState === "no-face";
+
   // Entirely absent from the DOM while closed (no heading, no empty space)
   // - rendered in-flow right after CameraStage on every breakpoint, no
   // portal needed since it's no longer a position:fixed overlay (that
   // machinery only ever existed for the old mobile bottom-sheet look).
+  // isAnalyticsOpen is persisted (see ANALYTICS_OPEN_STORAGE_KEY above), so
+  // this can render even before the camera is on (e.g. a reload right
+  // after a session) - .analytics-dock-solo is what keeps it from looking
+  // stretched edge-to-edge under the narrower, centered idle/pre-live
+  // camera panel in that case.
   const analyticsDockRendered = isAnalyticsOpen && (
-    <div className="analytics-dock">
+    <div className={isLiveView ? "analytics-dock" : "analytics-dock analytics-dock-solo"}>
       <div className="analytics-dock-header">
         <h2>Analytics</h2>
         <button type="button" className="analytics-dock-close" onClick={handleToggleAnalytics} aria-label="Close analytics">
@@ -1562,6 +1577,7 @@ export default function AppView({ onExit }) {
           settingsProps={settingsProps}
           isAnalyticsOpen={isAnalyticsOpen}
           onToggleAnalytics={handleToggleAnalytics}
+          onPanelMoveEnd={syncCanvasSize}
         />
 
         {/* Performance debug panel - hidden unless the checkbox in

@@ -109,8 +109,11 @@ export function TrashIcon({ className }) {
 export function GearIcon({ className }) {
   return (
     <svg {...commonProps} className={className}>
+      {/* A real toothed gear ring (lucide's "Settings" glyph), not thin
+          radiating rays - those used to read as a sun/brightness icon
+          right next to the light-mode bulb (ThemeToggle/LightbulbIcon). */}
+      <path d="M12.2 2h-.4a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.5a2 2 0 0 1-1 1.74l-.15.1a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
       <circle cx="12" cy="12" r="3" />
-      <path d="M12 3.8v1.7M12 18.5v1.7M20.2 12h-1.7M5.5 12H3.8M17.5 6.5l-1.2 1.2M7.7 16.3l-1.2 1.2M17.5 17.5l-1.2-1.2M7.7 7.7 6.5 6.5" />
     </svg>
   );
 }

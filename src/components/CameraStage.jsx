@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from "motion/react";
 import { CALIBRATION_DURATION_MS } from "../utils/fatigueScore.js";
 import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
 import "../styles/camera-stage.css";
@@ -83,6 +84,15 @@ export default function CameraStage({
   settingsProps,
   isAnalyticsOpen,
   onToggleAnalytics,
+
+  // --- Panel move (center <-> two-column) ---
+  // Called once the camera panel's layout-move animation (see
+  // .live-video-column's `layout="position"` below) finishes, so the
+  // canvas gets one extra re-measure right when the move settles instead
+  // of only ever on the next detection frame (which already happens up to
+  // ~30-60 times a second regardless - this is a belt-and-suspenders
+  // nicety, not something correctness depends on).
+  onPanelMoveEnd,
 }) {
   // Each metric card owns its own expand/collapse state independently -
   // see MetricGroup.jsx's own comment on why this replaced one shared
@@ -90,6 +100,26 @@ export default function CameraStage({
   const [eyesExpanded, setEyesExpanded] = useState(false);
   const [mouthExpanded, setMouthExpanded] = useState(false);
   const [headExpanded, setHeadExpanded] = useState(false);
+
+  // Every Framer Motion animation below (never the plain CSS
+  // transitions/animations elsewhere in this file, which already go
+  // through index.css's blanket prefers-reduced-motion rule) checks this
+  // first - same pattern ThemeToggle.jsx/FaceMeshHero.jsx already use.
+  const shouldReduceMotion = useReducedMotion();
+  // The camera panel's center -> two-column glide, and back.
+  const panelTransition = { duration: shouldReduceMotion ? 0 : 0.6, ease: "easeOut" };
+  // The idle/loading/error overlay crossfade, and the footer's mount/exit
+  // fade (camera turned on/off).
+  const fadeTransition = { duration: shouldReduceMotion ? 0 : 0.3, ease: "easeOut" };
+  // The metrics column's entrance: gauge, then the card group, staggered
+  // a little apart, each sliding in from the right as it fades in.
+  const sidebarVariants = {
+    hidden: {},
+    show: { transition: { staggerChildren: shouldReduceMotion ? 0 : 0.08, delayChildren: shouldReduceMotion ? 0 : 0.1 } },
+  };
+  const sidebarItemVariants = shouldReduceMotion
+    ? { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0 } } }
+    : { hidden: { opacity: 0, x: 24 }, show: { opacity: 1, x: 0, transition: { duration: 0.45, ease: "easeOut" } } };
 
   // The video's "status ring" color - neutral until a face is actually
   // being read, then it follows the current fatigue state.
@@ -111,7 +141,7 @@ export default function CameraStage({
   // two-column layouts below, so the video/canvas markup never has to be
   // duplicated between them.
   const videoColumn = (
-    <div className="live-video-column">
+    <motion.div className="live-video-column" layout="position" transition={panelTransition} onLayoutAnimationComplete={onPanelMoveEnd}>
       <div className={highAlertActive ? "video-frame video-frame-alert-pulse" : "video-frame"}>
         <div className={`video-wrapper ${ringClass}`}>
           <video ref={videoRef} autoPlay playsInline muted className="video-el" />
@@ -128,76 +158,118 @@ export default function CameraStage({
               readable against the feed either way. */}
           <ThemeToggle className="theme-toggle-on-video video-theme-toggle" />
 
-          {/* Reuses the landing hero's own face-mesh visual (see
-              FaceMeshHero.jsx) instead of a separate placeholder, scaled
-              down and calmed down via the face-mesh-hero-camera modifier
-              class (camera-stage.css) - same component, no changes made to
-              it. Staying inside this cameraState === "idle" branch is what
-              unmounts it (and stops its parallax listener/HUD interval)
-              the instant the camera turns on - no extra cleanup needed. */}
-          {cameraState === "idle" && (
-            <div className="camera-overlay camera-overlay-idle">
-              <div className="camera-idle-face">
-                <FaceMeshHero className="face-mesh-hero-camera" />
-              </div>
-              <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
-                <CameraIcon />
-                Turn on camera
-              </button>
-              <p className="camera-privacy-note">Your video never leaves this device.</p>
-            </div>
-          )}
+          {/* The idle/requesting/loading-model/denied/error/no-face
+              overlays are mutually exclusive (exactly one cameraState is
+              ever true at once) - AnimatePresence crossfades whichever
+              was showing into whichever's next, instead of one vanishing
+              and the next popping in on the very next render. */}
+          <AnimatePresence>
+            {/* Reuses the landing hero's own face-mesh visual (see
+                FaceMeshHero.jsx) instead of a separate placeholder, scaled
+                down and calmed down via the face-mesh-hero-camera modifier
+                class (camera-stage.css) - same component, no changes made
+                to it. Staying inside this cameraState === "idle" branch is
+                what unmounts it (and stops its parallax listener/HUD
+                interval) the instant the camera turns on - no extra
+                cleanup needed. */}
+            {cameraState === "idle" && (
+              <motion.div
+                key="idle"
+                className="camera-overlay camera-overlay-idle"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={fadeTransition}
+              >
+                <div className="camera-idle-face">
+                  <FaceMeshHero className="face-mesh-hero-camera" />
+                </div>
+                <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
+                  <CameraIcon />
+                  Turn on camera
+                </button>
+                <p className="camera-privacy-note">Your video never leaves this device.</p>
+              </motion.div>
+            )}
 
-          {cameraState === "requesting" && (
-            <div className="camera-overlay">
-              <FatigueGauge indeterminate size="md" />
-              <p>Requesting camera permission...</p>
-            </div>
-          )}
-
-          {cameraState === "loading-model" && (
-            <>
-              <div className="video-skeleton" aria-hidden="true" />
-              <div className="camera-overlay">
+            {cameraState === "requesting" && (
+              <motion.div
+                key="requesting"
+                className="camera-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={fadeTransition}
+              >
                 <FatigueGauge indeterminate size="md" />
-                <p>Loading detection model...</p>
-              </div>
-            </>
-          )}
+                <p>Starting camera…</p>
+              </motion.div>
+            )}
 
-          {(cameraState === "denied" || cameraState === "error") && (
-            <div className="camera-overlay">
-              <p className="camera-error-message">{cameraErrorMessage}</p>
-              {isPermissionDenied && (
-                <ol className="camera-error-steps">
-                  <li>Click the camera/lock icon in your browser's address bar</li>
-                  <li>Set Camera to "Allow" for this site</li>
-                  <li>Click Retry below</li>
-                </ol>
-              )}
-              <button type="button" className="btn btn-primary" onClick={onRetryCamera}>
-                <RefreshIcon />
-                Retry
-              </button>
-            </div>
-          )}
+            {cameraState === "loading-model" && (
+              <motion.div
+                key="loading-model"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={fadeTransition}
+              >
+                <div className="video-skeleton" aria-hidden="true" />
+                <div className="camera-overlay">
+                  <FatigueGauge indeterminate size="md" />
+                  <p>Loading face model…</p>
+                </div>
+              </motion.div>
+            )}
 
-          {/* Shown once no face has been found for a few seconds straight -
-              detection keeps running underneath (see noFaceSinceRef in
-              AppView), so this clears itself the moment a face is found
-              again. Retry is still offered for the case where the camera
-              itself is the problem (covered lens, wrong camera picked). */}
-          {cameraState === "no-face" && (
-            <div className="camera-overlay">
-              <p className="camera-error-message">
-                Can't see your face. Move into the light and make sure your face is in frame.
-              </p>
-              <button type="button" className="btn btn-primary" onClick={onRetryCamera}>
-                <RefreshIcon />
-                Retry
-              </button>
-            </div>
-          )}
+            {(cameraState === "denied" || cameraState === "error") && (
+              <motion.div
+                key="error"
+                className="camera-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={fadeTransition}
+              >
+                <p className="camera-error-message">{cameraErrorMessage}</p>
+                {isPermissionDenied && (
+                  <ol className="camera-error-steps">
+                    <li>Click the camera/lock icon in your browser's address bar</li>
+                    <li>Set Camera to "Allow" for this site</li>
+                    <li>Click Retry below</li>
+                  </ol>
+                )}
+                <button type="button" className="btn btn-primary" onClick={onRetryCamera}>
+                  <RefreshIcon />
+                  Retry
+                </button>
+              </motion.div>
+            )}
+
+            {/* Shown once no face has been found for a few seconds straight -
+                detection keeps running underneath (see noFaceSinceRef in
+                AppView), so this clears itself the moment a face is found
+                again. Retry is still offered for the case where the camera
+                itself is the problem (covered lens, wrong camera picked). */}
+            {cameraState === "no-face" && (
+              <motion.div
+                key="no-face"
+                className="camera-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={fadeTransition}
+              >
+                <p className="camera-error-message">
+                  Can't see your face. Move into the light and make sure your face is in frame.
+                </p>
+                <button type="button" className="btn btn-primary" onClick={onRetryCamera}>
+                  <RefreshIcon />
+                  Retry
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* A thin bright line sweeping top-to-bottom while calibration is
               actively running - purely decorative, a visual cue that
@@ -271,7 +343,7 @@ export default function CameraStage({
       )}
 
       {sessionDiscardedNotice && <p className="session-discarded-notice">{sessionDiscardedNotice}</p>}
-    </div>
+    </motion.div>
   );
 
   // The calibration prompt keeps rendering for a short moment after
@@ -288,7 +360,14 @@ export default function CameraStage({
   // full row instead (see .live-footer-prompt/.live-footer-controlbar in
   // live-layout.css).
   const liveFooter = (
-    <div className={calibrationDone ? "live-footer live-footer-controlbar" : "live-footer live-footer-prompt"}>
+    <motion.div
+      key="footer"
+      className={calibrationDone ? "live-footer live-footer-controlbar" : "live-footer live-footer-prompt"}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={fadeTransition}
+    >
       {showCalibrationPrompt && (
         // A clear, hard-to-miss prompt - calibration is the obvious next
         // step once the camera is live, not one button lost among several.
@@ -337,7 +416,7 @@ export default function CameraStage({
           onToggleAnalytics={onToggleAnalytics}
         />
       )}
-    </div>
+    </motion.div>
   );
 
   // IMPORTANT: this always returns the SAME tree shape (a Fragment holding
@@ -355,76 +434,100 @@ export default function CameraStage({
   // remounted <video> never got its srcObject set again and detection
   // could never see a ready frame), so don't reintroduce it.
   return (
-    <>
+    <LayoutGroup>
       {isLive && <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />}
       <div className={isLive ? "live-layout" : "live-layout live-layout-solo"}>
         {videoColumn}
 
-        {isLive && (
-          // display: contents on mobile - see live-layout.css - so these
-          // children flow directly into the same single column right after
-          // the video, giving "video, then gauge, then groups" with no
-          // extra mobile-specific markup. The footer (calibration prompt /
-          // control bar) is now a SIBLING of this sidebar, not nested
-          // inside it - see live-layout.css for why (equal-height grid row
-          // + the footer needing to match the camera box's width, not the
-          // sidebar's).
-          <div className="live-sidebar">
-            <div className="gauge-wrapper">
-              <FatigueGauge
-                value={scorePercent}
-                valueText={scorePercent}
-                label={fatigueState}
-                stateClass={fatigueStateClass}
-                size="md"
-              />
-            </div>
+        {/* AnimatePresence plays the sidebar's exit (fade+slide back out)
+            when isLive flips false (camera turned off) instead of it just
+            disappearing on the spot - the mirror image of its entrance
+            below. */}
+        <AnimatePresence>
+          {isLive && (
+            // display: contents on mobile - see live-layout.css - so these
+            // children flow directly into the same single column right
+            // after the video, giving "video, then gauge, then groups"
+            // with no extra mobile-specific markup. display:contents also
+            // means THIS element's own opacity/transform can't paint
+            // anything there - the fade/slide instead plays on its two
+            // real children (.gauge-wrapper/.metrics-group-list) below,
+            // via the variants/stagger propagated from here, so mobile
+            // still animates even though this particular box is invisible
+            // to layout. The footer (calibration prompt / control bar) is
+            // now a SIBLING of this sidebar, not nested inside it - see
+            // live-layout.css for why (equal-height grid row + the footer
+            // needing to match the camera box's width, not the sidebar's).
+            <motion.div
+              key="sidebar"
+              className="live-sidebar"
+              variants={sidebarVariants}
+              initial="hidden"
+              animate="show"
+              exit="hidden"
+            >
+              <motion.div className="gauge-wrapper" variants={sidebarItemVariants}>
+                <FatigueGauge
+                  value={scorePercent}
+                  valueText={scorePercent}
+                  label={fatigueState}
+                  stateClass={fatigueStateClass}
+                  size="md"
+                />
+              </motion.div>
 
-            <div className="metrics-group-list">
-              <MetricGroup
-                icon={EyeIcon}
-                title="Eyes"
-                primaryRows={[
-                  { label: "PERCLOS", value: `${perclos.toFixed(1)}%` },
-                  { label: "Blinks/min", value: blinksPerMinute },
-                ]}
-                secondaryRows={[
-                  { label: "EAR", value: ear.toFixed(3) },
-                  { label: "Total blinks", value: blinkCount },
-                  { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
-                ]}
-                expanded={eyesExpanded}
-                onToggleExpanded={() => setEyesExpanded((prev) => !prev)}
-              />
-              <MetricGroup
-                icon={MouthIcon}
-                title="Mouth"
-                primaryRows={[{ label: "Yawns", value: yawnCount }]}
-                secondaryRows={[
-                  { label: "MAR", value: mar.toFixed(3) },
-                  { label: "Yawn state", value: isYawning ? "Yawning" : "Normal" },
-                ]}
-                expanded={mouthExpanded}
-                onToggleExpanded={() => setMouthExpanded((prev) => !prev)}
-              />
-              <MetricGroup
-                icon={HeadIcon}
-                title="Head"
-                primaryRows={[{ label: "Nods", value: nodCount }]}
-                secondaryRows={[
-                  { label: "Pitch", value: `${pitch.toFixed(1)}°` },
-                  { label: "Baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
-                  { label: "Nods", value: nodCount },
-                ]}
-                expanded={headExpanded}
-                onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
-              />
-            </div>
-          </div>
-        )}
+              <motion.div className="metrics-group-list" variants={sidebarItemVariants}>
+                <MetricGroup
+                  icon={EyeIcon}
+                  title="Eyes"
+                  primaryRows={[
+                    { label: "PERCLOS", value: `${perclos.toFixed(1)}%` },
+                    { label: "Blinks/min", value: blinksPerMinute },
+                  ]}
+                  secondaryRows={[
+                    { label: "EAR", value: ear.toFixed(3) },
+                    { label: "Total blinks", value: blinkCount },
+                    { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
+                  ]}
+                  expanded={eyesExpanded}
+                  onToggleExpanded={() => setEyesExpanded((prev) => !prev)}
+                />
+                <MetricGroup
+                  icon={MouthIcon}
+                  title="Mouth"
+                  primaryRows={[{ label: "Yawns", value: yawnCount }]}
+                  secondaryRows={[
+                    { label: "MAR", value: mar.toFixed(3) },
+                    { label: "Yawn state", value: isYawning ? "Yawning" : "Normal" },
+                  ]}
+                  expanded={mouthExpanded}
+                  onToggleExpanded={() => setMouthExpanded((prev) => !prev)}
+                />
+                <MetricGroup
+                  icon={HeadIcon}
+                  title="Head"
+                  primaryRows={[{ label: "Nods", value: nodCount }]}
+                  secondaryRows={[
+                    { label: "Pitch", value: `${pitch.toFixed(1)}°` },
+                    { label: "Baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
+                    { label: "Nods", value: nodCount },
+                  ]}
+                  expanded={headExpanded}
+                  onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
+                />
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {isLive && liveFooter}
+        {/* The footer's own mount/exit fade (camera on/off) - see
+            liveFooter's definition above for why it's built as a
+            motion.div rather than wrapped in an extra one here (an extra
+            wrapper would break the CSS grid's auto-placement, which
+            targets .live-footer-prompt/.live-footer-controlbar directly
+            as a grid child). */}
+        <AnimatePresence>{isLive && liveFooter}</AnimatePresence>
       </div>
-    </>
+    </LayoutGroup>
   );
 }

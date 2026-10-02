@@ -72,11 +72,34 @@
    used on desktop instead of its tabs/main-button/utils (see
    MobileActionBar.jsx) - stretch it to fill the whole sticky bar, and let
    its 5 buttons spread evenly across the full width rather than staying
-   intrinsically sized. */
+   intrinsically sized. The desktop toolbar is now a glass pill grouped
+   into 3 sections with dividers (live-layout.css) - that chrome and
+   grouping only makes sense sitting under the camera box, so it's
+   stripped back out here: the groups collapse via display:contents so
+   their buttons become direct flex children of .control-bar again (same
+   flat row this bar always had), and the dividers are hidden outright. */
 .mobile-action-bar .control-bar {
   flex: 1 1 auto;
+  width: auto;
+  padding: 0;
+  gap: var(--space-1);
+  background: none;
+  backdrop-filter: none;
+  border: none;
 }
-.mobile-action-bar .control-bar > * {
+.mobile-action-bar .control-bar-group {
+  display: contents;
+}
+.mobile-action-bar .control-bar-divider {
+  display: none;
+}
+/* Targets the buttons by class directly (rather than ">  *") since they
+   now sit one level deeper, inside .control-bar-group - display:contents
+   above makes them direct flex ITEMS of .control-bar for layout purposes,
+   but the ">" combinator still only matches direct DOM children, so this
+   has to reach past the (now boxless) group wrapper explicitly. */
+.mobile-action-bar .control-bar .control-btn-wrap,
+.mobile-action-bar .control-bar .settings-drawer-wrapper {
   flex: 1 1 0;
   justify-content: center;
 }

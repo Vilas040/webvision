@@ -21,40 +21,55 @@ export default function ControlBar({
 }) {
   return (
     <div className="control-bar">
-      <ControlButton
-        icon={TargetIcon}
-        label="Recalibrate"
-        description="Re-learn your normal eyes and head position"
-        onClick={onRecalibrate}
-      />
+      {/* Three groups, separated by thin dividers, instead of 5 icons
+          spread edge-to-edge across the whole camera-box width - see
+          .control-bar/.control-bar-group/.control-bar-divider in
+          live-layout.css for the compact glass-pill treatment this
+          grouping is for. */}
+      <div className="control-bar-group">
+        <ControlButton
+          icon={TargetIcon}
+          label="Recalibrate"
+          description="Re-learn your normal eyes and head position"
+          onClick={onRecalibrate}
+        />
 
-      <ControlButton
-        icon={sessionActive ? StopIcon : PlayIcon}
-        label={sessionActive ? "Stop session" : "Start new session"}
-        description={sessionActive ? "Stop recording this session" : "Start a new recording session"}
-        onClick={sessionActive ? onStopSession : onStartNewSession}
-      />
+        <ControlButton
+          icon={sessionActive ? StopIcon : PlayIcon}
+          label={sessionActive ? "Stop session" : "Start new session"}
+          description={sessionActive ? "Stop recording this session" : "Start a new recording session"}
+          onClick={sessionActive ? onStopSession : onStartNewSession}
+        />
+      </div>
 
-      <ControlButton
-        icon={CameraOffIcon}
-        label="Turn off camera"
-        description="Turn off the camera and end monitoring"
-        onClick={onTurnOffCamera}
-        danger
-      />
+      <span className="control-bar-divider" aria-hidden="true" />
 
-      {/* Settings opens a popover rather than firing one action, so it
-          keeps its own button markup - but gets the same tooltip/touch-
-          label treatment (see SettingsDrawer.jsx's own gear button). */}
-      <SettingsDrawer {...settingsProps} />
+      <div className="control-bar-group">
+        <ControlButton
+          icon={CameraOffIcon}
+          label="Turn off camera"
+          description="Turn off the camera and end monitoring"
+          onClick={onTurnOffCamera}
+          danger
+        />
+      </div>
 
-      <ControlButton
-        icon={ChartIcon}
-        label="Analytics"
-        description="View live charts and session summary"
-        onClick={onToggleAnalytics}
-        active={isAnalyticsOpen}
-      />
+      <span className="control-bar-divider" aria-hidden="true" />
+
+      <div className="control-bar-group">
+        {/* Settings opens a popover rather than firing one action, so it
+            keeps its own button markup - but gets the same tooltip/touch-
+            label treatment (see SettingsDrawer.jsx's own gear button). */}
+        <SettingsDrawer {...settingsProps} />
+
+        <ControlButton
+          icon={ChartIcon}
+          label="Analytics"
+          description="View live charts and session summary"
+          onClick={onToggleAnalytics}
+          active={isAnalyticsOpen}
+        />
+      </div>
     </div>
   );
 }

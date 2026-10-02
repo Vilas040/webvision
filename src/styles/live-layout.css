@@ -53,6 +53,13 @@
   display: flex;
   justify-content: center;
 }
+/* Idle/requesting/loading/denied/error all get a bit more width than the
+   live two-column layout's own video column (640px) - there's no sidebar
+   competing for space yet, so the panel can afford to be a little larger
+   while centered. */
+.live-layout-solo .live-video-column {
+  max-width: 720px;
+}
 
 @media (min-width: 900px) {
   .live-layout {
@@ -104,6 +111,26 @@
      once below 900px. */
   .live-footer-controlbar {
     display: block;
+  }
+}
+
+/* A short rise on mount, mirroring .calibration-prompt-in's own entrance
+   (camera-stage.css) - the toolbar settles into the same spot the instant
+   calibration finishes, instead of just popping in. Transform only (not
+   opacity) - CameraStage.jsx's own motion.div already owns this element's
+   opacity for its mount/exit fade (camera on/off); a CSS keyframe
+   animating that SAME property here, with animation-fill-mode:both
+   holding its end value, would fight that fade's "forwards" transition
+   back to 0 on exit. */
+.live-footer-controlbar {
+  animation: control-bar-in var(--duration-base) var(--ease-standard) both;
+}
+@keyframes control-bar-in {
+  from {
+    transform: translateY(6px);
+  }
+  to {
+    transform: translateY(0);
   }
 }
 
@@ -242,6 +269,14 @@
 .icon-btn:active {
   transform: scale(0.92);
 }
+/* A resting tint (not just on hover) - this is the one destructive
+   action in the bar ("Turn off camera"), so it should read as a danger
+   action in its own group at a glance, not only once hovered. */
+.icon-btn-danger {
+  color: var(--color-high);
+  background: color-mix(in srgb, var(--color-high) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-high) 35%, var(--border));
+}
 .icon-btn-danger:hover {
   border-color: var(--color-high);
   color: var(--color-high);
@@ -255,13 +290,41 @@
   background: var(--color-primary-soft);
 }
 
+/* One compact pill, sized to its own content (not stretched across the
+   full camera-box width like the old space-between layout) - inline-flex
+   shrink-to-fit is what lets .live-footer-controlbar's block-level box
+   just left-align it under the camera box with no extra alignment rule
+   needed. The glass look matches .theme-toggle-btn's own recipe
+   (theme-toggle.css) for visual consistency with the only other floating
+   icon-button chrome in the app. */
 .control-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+}
+
+/* One cluster of related buttons - [Recalibrate, Stop session] |
+   [Turn off camera] | [Settings, Analytics] - separated by
+   .control-bar-divider below instead of one long evenly-spaced row. */
+.control-bar-group {
   display: flex;
   align-items: center;
-  /* space-between (not center) so the 5 buttons spread across the full
-     camera-box width on desktop, instead of clumping in the middle. */
-  justify-content: space-between;
-  gap: var(--space-2);
+  gap: 8px;
+}
+
+/* A thin vertical rule between groups - align-self: stretch makes it
+   match whatever height the 44px buttons give the bar, without needing
+   its own fixed height that could drift out of sync with them. */
+.control-bar-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 6px 4px;
+  background: var(--border);
 }
 
 /* --- Control button wrapper + custom tooltip -------------------------------
