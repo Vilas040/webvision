@@ -34,6 +34,16 @@
   display: contents;
 }
 
+/* Mobile default: hidden until the >=900px override below re-enables it -
+   MobileActionBar renders its own copy of ControlBar below 900px instead
+   (sticky, at the bottom of the screen), so without this the two would be
+   visible at once there. Declared here, before the media query, so the
+   equal-specificity override inside it reliably wins at >=900px regardless
+   of source order elsewhere in this file. */
+.live-footer-controlbar {
+  display: none;
+}
+
 /* The "solo" variant - used for every camera state EXCEPT "live" (idle,
    requesting, loading, denied, error), where there's no sidebar content
    at all yet. Two classes together (.live-layout.live-layout-solo) gives
@@ -48,7 +58,13 @@
   .live-layout {
     display: grid;
     grid-template-columns: 1.3fr 1fr;
-    align-items: start;
+    /* stretch (not start) is what makes the sidebar column exactly as
+       tall as the camera box, top and bottom aligned - the row's height
+       is set by its tallest item (the camera box, via its aspect-ratio),
+       and every OTHER item in that row stretches to match it. .live-footer
+       below is auto-placed into its own second row by the grid's normal
+       flow (it's the 3rd child), so it's unaffected by this. */
+    align-items: stretch;
     gap: var(--space-6);
     text-align: left;
   }
@@ -56,6 +72,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+    /* Without this, a flex column only grows to its own content's height
+       even inside a stretched grid cell - this is what actually makes the
+       gauge+cards column fill that full, camera-box-matched height. */
+    height: 100%;
   }
   .gauge-wrapper {
     display: flex;
@@ -65,6 +85,25 @@
      one - see .video-gauge-overlay below. */
   .video-gauge-overlay {
     display: none;
+  }
+
+  /* --- Footer row (calibration prompt / control bar) ----------------------
+     A third grid child, auto-placed by normal grid flow into row 2 -
+     starting in column 1, the same width as the camera box above it ("same
+     width and left-aligned with it") needs no explicit grid-column at all.
+     The pre-calibration prompt is the one exception - it spans the full
+     row instead ("below the camera-and-metrics row"). */
+  .live-footer-prompt {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
+  }
+  /* Only shown once calibrated, and only here (>=900px) - MobileActionBar
+     renders its own copy of ControlBar below 900px instead (sticky, at the
+     bottom of the screen), so without this the two would be visible at
+     once below 900px. */
+  .live-footer-controlbar {
+    display: block;
   }
 }
 
@@ -207,12 +246,108 @@
   border-color: var(--color-high);
   color: var(--color-high);
 }
+/* Highlights a toggle-style icon button whose panel is currently open
+   (used for the Analytics button) - same look .mobile-action-bar-tab-active
+   already uses for the Live/History tabs, reused here for consistency. */
+.icon-btn-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
 
 .control-bar {
   display: flex;
   align-items: center;
-  justify-content: center;
+  /* space-between (not center) so the 5 buttons spread across the full
+     camera-box width on desktop, instead of clumping in the middle. */
+  justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* --- Control button wrapper + custom tooltip -------------------------------
+   One per control-bar button (ControlButton.jsx, plus SettingsDrawer.jsx's
+   own gear button) - position: relative anchors the floating tooltip/touch
+   label to the BUTTON itself, not the whole bar. */
+.control-btn-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Visually hidden (sr-only sizing, not display:none) by default - the
+   button's own aria-label already gives it an accessible name, so this
+   span only matters once the touch rule below makes it visible as a
+   permanent label under the icon. CSS alone decides which of {hover
+   tooltip, permanent label} applies per device - no JS device detection. */
+.icon-btn-touch-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (hover: none) {
+  .icon-btn {
+    flex-direction: column;
+    gap: 2px;
+    height: auto;
+    padding: 6px 4px;
+  }
+  .icon-btn-touch-label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+}
+
+/* The tooltip bubble itself - shown above the button (see .control-btn-wrap's
+   position: relative), transform+opacity entrance only. Only ever mounted
+   on a (hover: none) === false device in practice (ControlButton/
+   SettingsDrawer only render it while their useTooltip() hook's `open` is
+   true, which needs a mouseenter/focus that a touch device won't normally
+   fire), so it doesn't visually compete with the permanent touch label. */
+.control-btn-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  max-width: 220px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  color: var(--text);
+  pointer-events: none;
+  animation: control-btn-tooltip-in var(--duration-fast) var(--ease-standard) both;
+}
+.control-btn-tooltip strong {
+  color: var(--text-h);
+}
+@keyframes control-btn-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
 /* --- Responsive ------------------------------------------------------------ */

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { GearIcon, BellIcon, SpeakerIcon } from "./icons/Icons.jsx";
+import { useTooltip } from "./live/useTooltip.js";
 import "../styles/settings-drawer.css";
 
 // A gear button that opens a small popover holding every "preference"
@@ -23,6 +24,12 @@ export default function SettingsDrawer({
   onToggleShowPerformancePanel,
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  // Same custom tooltip + touch-label treatment as every other control-bar
+  // button (see ControlButton.jsx) - kept separate from `isOpen` above
+  // since the tooltip (hover/focus affordance) and the popover (click) are
+  // independent concerns, same as any other button in the bar.
+  const { open: tooltipOpen, bind: tooltipBind } = useTooltip();
+  const tooltipId = useId();
 
   // Closes the popover on Escape, a standard expectation for any
   // popover/dialog-like UI.
@@ -37,15 +44,26 @@ export default function SettingsDrawer({
 
   return (
     <div className="settings-drawer-wrapper">
-      <button
-        type="button"
-        className="icon-btn settings-gear-btn"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-label={isOpen ? "Close settings" : "Open settings"}
-        aria-expanded={isOpen}
-      >
-        <GearIcon />
-      </button>
+      <span className="control-btn-wrap">
+        <button
+          type="button"
+          className="icon-btn settings-gear-btn"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-label={isOpen ? "Close settings" : "Open settings"}
+          aria-expanded={isOpen}
+          aria-describedby={tooltipOpen ? tooltipId : undefined}
+          {...tooltipBind}
+        >
+          <GearIcon />
+          <span className="icon-btn-touch-label">Settings</span>
+        </button>
+        {tooltipOpen && (
+          <span role="tooltip" id={tooltipId} className="control-btn-tooltip">
+            <strong>Settings</strong>
+            <span>Sound, notification and volume preferences</span>
+          </span>
+        )}
+      </span>
 
       {isOpen && (
         <>

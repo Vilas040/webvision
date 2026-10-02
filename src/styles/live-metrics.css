@@ -1,10 +1,46 @@
-/* The 3 metric cards (Eyes/Mouth/Head) and the shared Details toggle -
+/* The 3 metric cards (Eyes/Mouth/Head), each with its own expand chevron -
    see ../components/live/MetricGroup.jsx. */
 
 .metrics-group-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+/* Desktop only: lets the card list scroll WITHIN itself (instead of
+   growing the sidebar past the camera box's height) when an expanded
+   card's extra rows don't fit in the space the equal-height grid row
+   leaves it - see .live-sidebar's height: 100% in live-layout.css, which
+   is what gives this a real, finite height to measure "doesn't fit"
+   against in the first place. */
+@media (min-width: 900px) {
+  .metrics-group-list {
+    flex: 1 1 auto;
+    /* A flex child's default min-height is "auto" (≈ its content's natural
+       height), which would silently defeat overflow-y: auto below by
+       never actually letting this shrink - 0 is what makes it possible to
+       scroll instead of just growing taller than its container. */
+    min-height: 0;
+    overflow-y: auto;
+    /* A thin, themed scrollbar (Firefox + WebKit/Chromium) instead of the
+       browser's full-size default, so a scrolling card list doesn't look
+       out of place next to this app's otherwise custom-styled controls. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .metrics-group-list::-webkit-scrollbar {
+    width: 6px;
+  }
+  .metrics-group-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .metrics-group-list::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: var(--radius-full);
+  }
+  .metrics-group-list::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+  }
 }
 
 .metric-group {
@@ -27,6 +63,9 @@
 }
 
 .metric-group-title {
+  /* flex: 1 claims the space between the icon and the per-card chevron
+     button, pushing that chevron to the header's far right. */
+  flex: 1;
   margin: 0;
   font-size: var(--text-sm);
   font-family: var(--font-sans);
@@ -71,48 +110,50 @@
   pointer-events: none;
 }
 
-/* --- The shared "Details" toggle ------------------------------------------ */
-.details-toggle {
+/* --- Per-card expand chevron ------------------------------------------------
+   One of these per MetricGroup, top-right of its own header (see
+   MetricGroup.jsx) - each card's expand/collapse is fully independent, so
+   this is a small round icon button rather than the old shared pill/label
+   button a single global toggle used to need. */
+.metric-expand-btn {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
-  margin: 0 auto;
+  width: 32px;
+  height: 32px;
+  margin: -6px;
   background: none;
   border: none;
+  border-radius: var(--radius-full);
   color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
   cursor: pointer;
-  min-height: 44px;
-  padding: 0 var(--space-2);
 }
-.details-toggle:hover {
+.metric-expand-btn:hover {
   color: var(--text-h);
+  background: var(--color-primary-soft);
 }
-.details-toggle:focus-visible {
+.metric-expand-btn:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
-.details-toggle svg {
+.metric-expand-btn svg {
   width: 14px;
   height: 14px;
   transition: transform var(--duration-fast) var(--ease-standard);
 }
-/* The chevron flips upside-down when Details is open - transform only. */
-.details-toggle-open svg {
+/* The chevron flips upside-down when this card is expanded - transform only. */
+.metric-expand-btn-open svg {
   transform: rotate(180deg);
 }
 
 /* --- Mobile: compact 3-column row ------------------------------------------
-   Three columns instead of one stacked column - the shared .details-toggle
-   already expands/collapses every card's secondary rows at once from one
-   button, which already IS a "Details expander for the rest", so it just
-   needs to span the full row underneath the three cards instead of any new
-   JS. (The alternative offered alongside this - a horizontal-scrolling
-   row - isn't used here: the later "avoid any horizontal scrolling"
-   instruction takes priority over it.) */
+   Three columns instead of one stacked column - each card keeps its own
+   chevron in this layout too (see .metric-group-header above), so no extra
+   markup is needed here beyond the column/sizing tightening below. (The
+   alternative offered alongside this - a horizontal-scrolling row - isn't
+   used here: the later "avoid any horizontal scrolling" instruction takes
+   priority over it.) */
 @media (max-width: 900px) {
   .metrics-group-list {
     display: grid;
@@ -136,8 +177,5 @@
     align-items: flex-start;
     gap: 0;
     font-size: var(--text-xs);
-  }
-  .details-toggle {
-    grid-column: 1 / -1;
   }
 }

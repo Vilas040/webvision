@@ -1,14 +1,14 @@
+import ControlButton from "./ControlButton.jsx";
 import SettingsDrawer from "../SettingsDrawer.jsx";
-import { TargetIcon, StopIcon, PlayIcon, CameraOffIcon } from "../icons/Icons.jsx";
+import { TargetIcon, StopIcon, PlayIcon, CameraOffIcon, ChartIcon } from "../icons/Icons.jsx";
 
-// The compact icon-button row shown once calibration is done - grouping
-// Recalibrate, the session start/stop toggle, Turn off camera, and
-// Settings (moved here from the app header) into one place, per the
-// "group ... into one clear control bar" request. Every button is
-// icon-only with an aria-label/title (see .icon-btn in live-layout.css)
-// instead of icon+text, to stay compact - `settingsProps` is just the
-// same bundle of props SettingsDrawer.jsx already takes, passed through
-// as one object instead of repeating ~13 individual props here.
+// The one control bar used everywhere once calibration is done - rendered
+// inline below the camera box on desktop (see .live-footer-controlbar in
+// CameraStage.jsx/live-layout.css) and reused as-is inside MobileActionBar's
+// sticky bottom bar on mobile (see MobileActionBar.jsx), rather than two
+// diverging implementations. Every button goes through ControlButton (see
+// that file) for its custom tooltip + touch label, except Settings, which
+// keeps its own popover-opening markup in SettingsDrawer.jsx.
 export default function ControlBar({
   onRecalibrate,
   sessionActive,
@@ -16,52 +16,45 @@ export default function ControlBar({
   onStartNewSession,
   onTurnOffCamera,
   settingsProps,
+  isAnalyticsOpen,
+  onToggleAnalytics,
 }) {
   return (
     <div className="control-bar">
-      <button
-        type="button"
-        className="icon-btn"
+      <ControlButton
+        icon={TargetIcon}
+        label="Recalibrate"
+        description="Re-learn your normal eyes and head position"
         onClick={onRecalibrate}
-        title="Recalibrate"
-        aria-label="Recalibrate"
-      >
-        <TargetIcon />
-      </button>
+      />
 
-      {/* control-bar-item-relocated: hidden on mobile (live-layout.css) -
-          the sticky MobileActionBar's main button already covers this
-          exact sessionActive ? stop : start toggle there (see
-          MobileActionBar.jsx, which mirrors this same conditional).
-          Recalibrate and Turn off camera below are NOT relocated, so they
-          keep showing here on mobile too - nothing else gives access to
-          either of those. */}
-      <button
-        type="button"
-        className="icon-btn control-bar-item-relocated"
+      <ControlButton
+        icon={sessionActive ? StopIcon : PlayIcon}
+        label={sessionActive ? "Stop session" : "Start new session"}
+        description={sessionActive ? "Stop recording this session" : "Start a new recording session"}
         onClick={sessionActive ? onStopSession : onStartNewSession}
-        title={sessionActive ? "Stop session" : "Start new session"}
-        aria-label={sessionActive ? "Stop session" : "Start new session"}
-      >
-        {sessionActive ? <StopIcon /> : <PlayIcon />}
-      </button>
+      />
 
-      <button
-        type="button"
-        className="icon-btn icon-btn-danger"
+      <ControlButton
+        icon={CameraOffIcon}
+        label="Turn off camera"
+        description="Turn off the camera and end monitoring"
         onClick={onTurnOffCamera}
-        title="Turn off camera"
-        aria-label="Turn off camera"
-      >
-        <CameraOffIcon />
-      </button>
+        danger
+      />
 
-      {/* Also relocated on mobile - MobileActionBar renders its own
-          independent SettingsDrawer instance there (safe to have two;
-          it owns its own open/closed state). */}
-      <div className="control-bar-item-relocated">
-        <SettingsDrawer {...settingsProps} />
-      </div>
+      {/* Settings opens a popover rather than firing one action, so it
+          keeps its own button markup - but gets the same tooltip/touch-
+          label treatment (see SettingsDrawer.jsx's own gear button). */}
+      <SettingsDrawer {...settingsProps} />
+
+      <ControlButton
+        icon={ChartIcon}
+        label="Analytics"
+        description="View live charts and session summary"
+        onClick={onToggleAnalytics}
+        active={isAnalyticsOpen}
+      />
     </div>
   );
 }

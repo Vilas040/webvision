@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CALIBRATION_DURATION_MS } from "../utils/fatigueScore.js";
+import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
 import "../styles/camera-stage.css";
 import "../styles/live-layout.css";
 import "../styles/live-gauge.css";
@@ -16,7 +17,14 @@ import Stepper from "./live/Stepper.jsx";
 import FaceMeshHero from "./landing/FaceMeshHero.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon, ChevronDownIcon } from "./icons/Icons.jsx";
+import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon } from "./icons/Icons.jsx";
+
+// How long the calibration prompt keeps rendering (with a "leaving" class)
+// after calibration finishes, before actually unmounting - long enough for
+// its fade/scale-out CSS animation to finish playing. Kept here (not a
+// shared constant) since it only needs to match ONE CSS animation's own
+// duration, defined right next to it in camera-stage.css.
+const CALIBRATION_PROMPT_EXIT_MS = 250;
 
 // The video area and everything tied to "is the camera on right now" -
 // the idle/requesting/loading/live/denied/error states, the fatigue
@@ -49,6 +57,9 @@ export default function CameraStage({
   blinksPerMinute,
   yawnCount,
   nodCount,
+  earThreshold,
+  pitchBaseline,
+  isYawning,
 
   // --- Calibration + session controls ---
   calibrationStatus,
@@ -68,10 +79,15 @@ export default function CameraStage({
   sessionActive,
   onStopSession,
   settingsProps,
+  isAnalyticsOpen,
+  onToggleAnalytics,
 }) {
-  // Shared by all three metric cards - a single toggle, not one per card,
-  // per "Hide the less important values behind A Details toggle" (singular).
-  const [showDetails, setShowDetails] = useState(false);
+  // Each metric card owns its own expand/collapse state independently -
+  // see MetricGroup.jsx's own comment on why this replaced one shared
+  // "Show details" toggle.
+  const [eyesExpanded, setEyesExpanded] = useState(false);
+  const [mouthExpanded, setMouthExpanded] = useState(false);
+  const [headExpanded, setHeadExpanded] = useState(false);
 
   // The video's "status ring" color - neutral until a face is actually
   // being read, then it follows the current fatigue state.
@@ -229,12 +245,12 @@ export default function CameraStage({
       {/* Available any time there's no other way to turn the camera off:
           before it's live (requesting/denied/error - so a stuck "Requesting
           permission..." or a denied/error screen can always be backed out
-          of), and once live but still before calibration finishes (the
-          calibration prompt has no turn-off affordance of its own - without
-          this, someone who can't get a face recognized, e.g. "no-face",
-          would have no way to turn the camera off). Once calibration is
+          of). Once live (including "no-face" - the calibration prompt
+          below still applies there), the live-footer calibration prompt's
+          own small ghost "Turn off camera" button covers it instead -
+          !isLive here avoids showing both at once. Once calibration is
           done, the control bar's own "Turn off camera" takes over. */}
-      {cameraState !== "idle" && !calibrationDone && (
+      {cameraState !== "idle" && !calibrationDone && !isLive && (
         <div className="camera-stage-toolbar">
           <button type="button" className="btn btn-secondary" onClick={onTurnOffCamera}>
             <CameraOffIcon />
@@ -254,47 +270,68 @@ export default function CameraStage({
     </div>
   );
 
-  // The calibration prompt (before calibration is done) or the control bar
-  // (once it is) - whichever is current always sits LAST in the sidebar,
-  // after the gauge and metric cards. Keeping it out of videoColumn is
-  // what keeps "video, then gauge, then groups" true on mobile even while
-  // calibrating - the prompt would otherwise push the gauge below the fold.
-  const sidebarFooter = calibrationDone ? (
-    <ControlBar
-      onRecalibrate={onStartCalibration}
-      sessionActive={sessionActive}
-      onStopSession={onStopSession}
-      onStartNewSession={onRestartSession}
-      onTurnOffCamera={onTurnOffCamera}
-      settingsProps={settingsProps}
-    />
-  ) : (
-    // A clear, hard-to-miss prompt - calibration is the obvious next step
-    // once the camera is live, not one button lost among several.
-    <div className="calibration-prompt">
-      <h2 className="calibration-prompt-title">Calibrate to start monitoring</h2>
-      <p className="calibration-prompt-body">
-        A quick ~10 second calibration learns your normal blink and head position. Your session
-        starts automatically once it's done.
-      </p>
-      {calibrationStatus === "running" ? (
-        <div className="calibration-countdown">
-          <FatigueGauge
-            value={((CALIBRATION_DURATION_MS / 1000 - calibrationSecondsLeft) / (CALIBRATION_DURATION_MS / 1000)) * 100}
-            valueText={`${calibrationSecondsLeft}s`}
-            stateClass="gauge-neutral"
-            size="md"
-          />
+  // The calibration prompt keeps rendering for a short moment after
+  // calibrationDone flips true, so it gets a chance to play its "leaving"
+  // exit animation instead of just vanishing - see useDelayedUnmount's own
+  // comment. The ControlBar fades/slides in at the same time calibrationDone
+  // flips, so the two visually cross-fade.
+  const showCalibrationPrompt = useDelayedUnmount(!calibrationDone, CALIBRATION_PROMPT_EXIT_MS);
+
+  // One footer row below the WHOLE camera+sidebar row (a sibling of
+  // videoColumn/.live-sidebar in the return below, not nested inside the
+  // sidebar) - this is what lets the control bar match the camera box's
+  // own width/left edge while the wider pre-calibration prompt spans the
+  // full row instead (see .live-footer-prompt/.live-footer-controlbar in
+  // live-layout.css).
+  const liveFooter = (
+    <div className={calibrationDone ? "live-footer live-footer-controlbar" : "live-footer live-footer-prompt"}>
+      {showCalibrationPrompt && (
+        // A clear, hard-to-miss prompt - calibration is the obvious next
+        // step once the camera is live, not one button lost among several.
+        <div className={calibrationDone ? "calibration-prompt calibration-prompt-leaving" : "calibration-prompt"}>
+          <h2 className="calibration-prompt-title">Calibrate to start monitoring</h2>
+          <p className="calibration-prompt-body">
+            A quick ~10 second calibration learns your normal blink and head position. Your
+            session starts automatically once it's done.
+          </p>
+          {calibrationStatus === "running" ? (
+            <div className="calibration-countdown">
+              <FatigueGauge
+                value={
+                  ((CALIBRATION_DURATION_MS / 1000 - calibrationSecondsLeft) / (CALIBRATION_DURATION_MS / 1000)) * 100
+                }
+                valueText={`${calibrationSecondsLeft}s`}
+                stateClass="gauge-neutral"
+                size="md"
+              />
+            </div>
+          ) : (
+            <button type="button" className="btn btn-primary calibration-start-btn" onClick={onStartCalibration}>
+              <TargetIcon />
+              Start Calibration
+            </button>
+          )}
+          {/* Small and low-emphasis on purpose - Start Calibration is the
+              one action meant to stand out here. Covers the same "back out
+              before calibrating" need the old always-visible toolbar button
+              used to, for this specific state (see its own tightened
+              condition in videoColumn above). */}
+          <button type="button" className="btn btn-ghost calibration-turnoff-btn" onClick={onTurnOffCamera}>
+            Turn off camera
+          </button>
         </div>
-      ) : (
-        // calibration-start-btn: hidden on mobile (live-layout.css) - the
-        // sticky MobileActionBar's main button already covers this action
-        // there. The title/body above and the running-state countdown
-        // above this branch both stay - still useful context either way.
-        <button type="button" className="btn btn-primary calibration-start-btn" onClick={onStartCalibration}>
-          <TargetIcon />
-          Start Calibration
-        </button>
+      )}
+      {calibrationDone && (
+        <ControlBar
+          onRecalibrate={onStartCalibration}
+          sessionActive={sessionActive}
+          onStopSession={onStopSession}
+          onStartNewSession={onRestartSession}
+          onTurnOffCamera={onTurnOffCamera}
+          settingsProps={settingsProps}
+          isAnalyticsOpen={isAnalyticsOpen}
+          onToggleAnalytics={onToggleAnalytics}
+        />
       )}
     </div>
   );
@@ -321,9 +358,13 @@ export default function CameraStage({
 
         {isLive && (
           // display: contents on mobile - see live-layout.css - so these
-          // three children flow directly into the same single column right
-          // after the video, giving "video, then gauge, then groups" with
-          // no extra mobile-specific markup.
+          // children flow directly into the same single column right after
+          // the video, giving "video, then gauge, then groups" with no
+          // extra mobile-specific markup. The footer (calibration prompt /
+          // control bar) is now a SIBLING of this sidebar, not nested
+          // inside it - see live-layout.css for why (equal-height grid row
+          // + the footer needing to match the camera box's width, not the
+          // sidebar's).
           <div className="live-sidebar">
             <div className="gauge-wrapper">
               <FatigueGauge
@@ -331,7 +372,7 @@ export default function CameraStage({
                 valueText={scorePercent}
                 label={fatigueState}
                 stateClass={fatigueStateClass}
-                size="lg"
+                size="md"
               />
             </div>
 
@@ -345,38 +386,40 @@ export default function CameraStage({
                 ]}
                 secondaryRows={[
                   { label: "EAR", value: ear.toFixed(3) },
-                  { label: "Blinks", value: blinkCount },
+                  { label: "Total blinks", value: blinkCount },
+                  { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
                 ]}
-                showDetails={showDetails}
+                expanded={eyesExpanded}
+                onToggleExpanded={() => setEyesExpanded((prev) => !prev)}
               />
               <MetricGroup
                 icon={MouthIcon}
                 title="Mouth"
                 primaryRows={[{ label: "Yawns", value: yawnCount }]}
-                secondaryRows={[{ label: "MAR", value: mar.toFixed(3) }]}
-                showDetails={showDetails}
+                secondaryRows={[
+                  { label: "MAR", value: mar.toFixed(3) },
+                  { label: "Yawn state", value: isYawning ? "Yawning" : "Normal" },
+                ]}
+                expanded={mouthExpanded}
+                onToggleExpanded={() => setMouthExpanded((prev) => !prev)}
               />
               <MetricGroup
                 icon={HeadIcon}
                 title="Head"
                 primaryRows={[{ label: "Nods", value: nodCount }]}
-                secondaryRows={[{ label: "Pitch", value: `${pitch.toFixed(1)}°` }]}
-                showDetails={showDetails}
+                secondaryRows={[
+                  { label: "Pitch", value: `${pitch.toFixed(1)}°` },
+                  { label: "Baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
+                  { label: "Nods", value: nodCount },
+                ]}
+                expanded={headExpanded}
+                onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
               />
-              <button
-                type="button"
-                className={showDetails ? "details-toggle details-toggle-open" : "details-toggle"}
-                onClick={() => setShowDetails((prev) => !prev)}
-                aria-expanded={showDetails}
-              >
-                {showDetails ? "Hide details" : "Show details"}
-                <ChevronDownIcon />
-              </button>
             </div>
-
-            {sidebarFooter}
           </div>
         )}
+
+        {isLive && liveFooter}
       </div>
     </>
   );

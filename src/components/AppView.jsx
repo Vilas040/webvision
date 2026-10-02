@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import "../App.css";
 // Registers the Chart.js building blocks the chart components need - must
@@ -82,6 +81,9 @@ const NOTIFICATIONS_ENABLED_STORAGE_KEY = "webvision.notificationsEnabled";
 const ALERT_VOLUME_STORAGE_KEY = "webvision.alertVolume";
 // Volume slider's starting position (70%) before the user has touched it.
 const DEFAULT_ALERT_VOLUME = 0.7;
+// Whether the Analytics panel is open - persisted so the choice survives a
+// reload, same pattern as the settings toggles above.
+const ANALYTICS_OPEN_STORAGE_KEY = "webvision.analyticsOpen";
 
 // Reads a "true"/"false" string setting back out of localStorage, falling
 // back to `defaultValue` the first time (before the user has touched it).
@@ -176,6 +178,15 @@ export default function AppView({ onExit }) {
   const [yawnCount, setYawnCount] = useState(0);
   const [pitch, setPitch] = useState(0);
   const [nodCount, setNodCount] = useState(0);
+  // Display-only mirrors of earThresholdRef/manualPitchBaselineRef/the
+  // per-frame isYawning check below - read-only, never fed back into
+  // detection/scoring, added purely so the metric cards' per-card details
+  // (section B of the restructure) have something to show. Set at the same
+  // two places the refs themselves are set/reset (the calibration-done
+  // branch and handleTurnOffCamera).
+  const [earThreshold, setEarThreshold] = useState(EAR_THRESHOLD);
+  const [pitchBaseline, setPitchBaseline] = useState(null);
+  const [isYawning, setIsYawning] = useState(false);
 
   // --- Milestone 6 display state ---
   const [faceDetected, setFaceDetected] = useState(false);
@@ -238,12 +249,21 @@ export default function AppView({ onExit }) {
 
   // --- Milestone 8 dashboard/session state ---
   const [activeTab, setActiveTab] = useState("live"); // "live" | "history"
-  // Whether Analytics is showing as a mobile bottom sheet right now - a
-  // purely mobile concept (see .analytics-dock in dashboard.css). On
-  // desktop this just never becomes true (there's no trigger for it
-  // there - MobileActionBar itself is hidden at >=900px), so
-  // AnalyticsPanel keeps rendering inline exactly as before.
-  const [showAnalyticsSheet, setShowAnalyticsSheet] = useState(false);
+  // Whether the Analytics panel (charts + session summary) is open at all -
+  // persisted, same pattern as soundEnabled/notificationsEnabled above.
+  // While false, nothing from Analytics renders (no heading, no empty
+  // space) - see analyticsDock below. Sampling into liveChartSamples/
+  // currentSummary below keeps running regardless of this (see
+  // AnalyticsPanel.jsx's own comment).
+  const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(() => readStoredBoolean(ANALYTICS_OPEN_STORAGE_KEY, false));
+
+  function handleToggleAnalytics() {
+    setIsAnalyticsOpen((prev) => {
+      const next = !prev;
+      localStorage.setItem(ANALYTICS_OPEN_STORAGE_KEY, String(next));
+      return next;
+    });
+  }
   // Only updated ~every SAMPLE_INTERVAL_MS (see recordFrame's return value
   // below), so the Analytics panel's chart/cards re-render on that slow
   // cadence instead of on every detection frame. Kept updating regardless
@@ -635,16 +655,6 @@ export default function AppView({ onExit }) {
     };
   }, []);
 
-  // Closes the mobile Analytics sheet on Escape - same expectation (and
-  // the same pattern) as SettingsDrawer.jsx's own Escape handler.
-  useEffect(() => {
-    if (!showAnalyticsSheet) return undefined;
-    function handleKeyDown(event) {
-      if (event.key === "Escape") setShowAnalyticsSheet(false);
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [showAnalyticsSheet]);
 
   // Ticks the break-suggestion rotation and the snooze countdown on their
   // own timer, independent of the face-detection loop above - otherwise
@@ -898,6 +908,8 @@ export default function AppView({ onExit }) {
 
             earThresholdRef.current = newThreshold;
             manualPitchBaselineRef.current = baselinePitch;
+            setEarThreshold(newThreshold);
+            setPitchBaseline(baselinePitch);
 
             // Rebuild the detectors that depend on the calibrated values.
             blinkDetectorRef.current = createBlinkDetector({ threshold: newThreshold });
@@ -929,6 +941,7 @@ export default function AppView({ onExit }) {
           pitchBaseline !== null &&
           Math.abs(currentPitch - pitchBaseline) > HEAD_PITCH_PAUSE_DEG;
         const isYawning = avgMAR > MAR_THRESHOLD;
+        setIsYawning(isYawning);
         const isPaused = isPitchOff || isYawning;
 
         // Yawn detection always runs (it's what defines isYawning above, and
@@ -1170,6 +1183,9 @@ export default function AppView({ onExit }) {
     setCalibrationStatus("idle");
     earThresholdRef.current = EAR_THRESHOLD;
     manualPitchBaselineRef.current = null;
+    setEarThreshold(EAR_THRESHOLD);
+    setPitchBaseline(null);
+    setIsYawning(false);
     blinkDetectorRef.current = createBlinkDetector();
     yawnDetectorRef.current = createYawnDetector();
     headNodDetectorRef.current = createHeadNodDetector();
@@ -1314,19 +1330,18 @@ export default function AppView({ onExit }) {
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
   };
 
-  // Built once and reused by both branches just below, so the two never
-  // drift apart on props - only whether it's portaled differs between
-  // them.
-  const analyticsDock = (
-    <div className={showAnalyticsSheet ? "analytics-dock analytics-dock-sheet-open" : "analytics-dock"}>
-      <button
-        type="button"
-        className="analytics-sheet-close"
-        onClick={() => setShowAnalyticsSheet(false)}
-        aria-label="Close analytics"
-      >
-        <CloseIcon />
-      </button>
+  // Entirely absent from the DOM while closed (no heading, no empty space)
+  // - rendered in-flow right after CameraStage on every breakpoint, no
+  // portal needed since it's no longer a position:fixed overlay (that
+  // machinery only ever existed for the old mobile bottom-sheet look).
+  const analyticsDockRendered = isAnalyticsOpen && (
+    <div className="analytics-dock">
+      <div className="analytics-dock-header">
+        <h2>Analytics</h2>
+        <button type="button" className="analytics-dock-close" onClick={handleToggleAnalytics} aria-label="Close analytics">
+          <CloseIcon />
+        </button>
+      </div>
       <AnalyticsPanel
         durationSeconds={sessionElapsedSeconds}
         avgScore={currentSummary.avgScore}
@@ -1344,37 +1359,6 @@ export default function AppView({ onExit }) {
       />
     </div>
   );
-  // Closed (or desktop, where showAnalyticsSheet never flips true):
-  // analyticsDock above stays a plain in-flow child, exactly where
-  // AnalyticsPanel always rendered - no portal, since a portal would pull
-  // it out of the normal desktop layout. Open, as a mobile bottom sheet,
-  // it's position:fixed and meant to cover the real viewport, so it's
-  // portaled to document.body instead - same reason MobileActionBar is
-  // (see the comment there and on .page-enter in transition.css):
-  // App.jsx's .page-enter transition wrapper is a containing block for
-  // fixed descendants for the page's whole lifetime, which would
-  // otherwise anchor this sheet (and its backdrop) to .app's own box
-  // instead of the screen. Moving AnalyticsPanel between an in-flow
-  // render and a portal like this does remount it when the sheet opens/
-  // closes - safe here (unlike the camera's <video>, this holds no
-  // external resource), and its one bit of local state (the "Show charts
-  // & summary" toggle) is backed by localStorage, so it reads back the
-  // same value either way.
-  const analyticsDockRendered = showAnalyticsSheet
-    ? createPortal(
-        <>
-          {analyticsDock}
-          <button
-            type="button"
-            className="analytics-sheet-backdrop"
-            aria-label="Close analytics"
-            tabIndex={-1}
-            onClick={() => setShowAnalyticsSheet(false)}
-          />
-        </>,
-        document.body
-      )
-    : analyticsDock;
 
   return (
     <div className="app">
@@ -1446,6 +1430,9 @@ export default function AppView({ onExit }) {
           blinksPerMinute={blinksPerMinute}
           yawnCount={yawnCount}
           nodCount={nodCount}
+          earThreshold={earThreshold}
+          pitchBaseline={pitchBaseline}
+          isYawning={isYawning}
           calibrationStatus={calibrationStatus}
           calibrationSecondsLeft={calibrationSecondsLeft}
           onStartCalibration={handleStartCalibration}
@@ -1459,6 +1446,8 @@ export default function AppView({ onExit }) {
           sessionActive={sessionActive}
           onStopSession={handleStopSession}
           settingsProps={settingsProps}
+          isAnalyticsOpen={isAnalyticsOpen}
+          onToggleAnalytics={handleToggleAnalytics}
         />
 
         {/* Performance debug panel - hidden unless the checkbox in
@@ -1475,12 +1464,8 @@ export default function AppView({ onExit }) {
           />
         )}
 
-        {/* On desktop analyticsDockRendered is just the plain in-flow div,
-            exactly as before. On mobile (dashboard.css, <900px) that div
-            is display:none while closed (so there's no inline block
-            pushing content down there) and becomes a portaled, fixed-
-            position bottom sheet while showAnalyticsSheet is true - see
-            where analyticsDockRendered is built, above, for why. */}
+        {/* Absent entirely while isAnalyticsOpen is false - see where
+            analyticsDockRendered is built, above. */}
         {analyticsDockRendered}
       </div>
 
@@ -1498,15 +1483,16 @@ export default function AppView({ onExit }) {
         onChangeTab={setActiveTab}
         cameraState={cameraState}
         calibrationStatus={calibrationStatus}
-        calibrationSecondsLeft={calibrationSecondsLeft}
         onTurnOnCamera={handleTurnOnCamera}
         onRetryCamera={handleRetryCamera}
-        onStartCalibration={handleStartCalibration}
+        onRecalibrate={handleStartCalibration}
         sessionActive={sessionActive}
         onStopSession={handleStopSession}
         onRestartSession={handleRestartSession}
+        onTurnOffCamera={handleTurnOffCamera}
         settingsProps={settingsProps}
-        onOpenAnalytics={() => setShowAnalyticsSheet(true)}
+        isAnalyticsOpen={isAnalyticsOpen}
+        onToggleAnalytics={handleToggleAnalytics}
       />
     </div>
   );

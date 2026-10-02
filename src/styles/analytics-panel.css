@@ -1,34 +1,10 @@
-/* The Analytics panel: a header with a switch, and (only while the switch
-   is on) the summary cards + charts. Reuses .card/.cards-grid/.charts-row
-   from dashboard.css for the cards/charts, and the shared .switch-input/
-   .switch-track/.switch-thumb classes from App.css for the switch itself
-   (also used by SettingsDrawer.jsx's switches) - this file only has the
-   panel wrapper. */
+/* The Analytics panel: just the summary cards + charts now - the heading
+   and open/close switch live one level up, in AppView.jsx's .analytics-dock
+   wrapper (see dashboard.css). Reuses .card/.cards-grid/.charts-row from
+   dashboard.css for the cards/charts - this file only has the panel's own
+   max-width/margin wrapper. */
 
 .analytics-panel {
   max-width: 900px;
   margin: 0 auto var(--space-6);
-}
-
-.analytics-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.analytics-panel-title {
-  margin: 0;
-}
-
-.analytics-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  color: var(--text);
-  min-height: 44px;
 }

@@ -67,3 +67,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Once calibration is done, MobileActionBar renders the same ControlBar
+   used on desktop instead of its tabs/main-button/utils (see
+   MobileActionBar.jsx) - stretch it to fill the whole sticky bar, and let
+   its 5 buttons spread evenly across the full width rather than staying
+   intrinsically sized. */
+.mobile-action-bar .control-bar {
+  flex: 1 1 auto;
+}
+.mobile-action-bar .control-bar > * {
+  flex: 1 1 0;
+  justify-content: center;
+}
+.mobile-action-bar .control-bar .icon-btn {
+  width: 100%;
+  border-radius: var(--radius-md);
+}

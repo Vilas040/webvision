@@ -280,6 +280,7 @@
 /* --- Calibration prompt ---------------------------------------------------- */
 .calibration-prompt {
   max-width: 480px;
+  width: 100%;
   margin: 0 auto var(--space-4);
   padding: var(--space-4);
   border-radius: var(--radius-md);
@@ -288,6 +289,37 @@
   /* A static glow, same idea as the buttons/video ring - never animated. */
   box-shadow: var(--shadow-sm), 0 0 20px -8px color-mix(in srgb, var(--color-primary) 60%, transparent);
   text-align: center;
+  /* A short "grow in" entrance - transform+opacity only, matching the
+     settings popover's own entrance (settings-drawer.css). */
+  animation: calibration-prompt-in var(--duration-base) var(--ease-standard) both;
+}
+@keyframes calibration-prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+/* Plays while calibrationDone has just flipped true but this element is
+   still kept mounted a little longer by useDelayedUnmount (see
+   CameraStage.jsx) specifically to let this animation finish - "animate
+   the big button away" once calibration completes, while ControlBar fades/
+   slides into the same spot at the same time. */
+.calibration-prompt-leaving {
+  animation: calibration-prompt-out var(--duration-base) var(--ease-standard) both;
+}
+@keyframes calibration-prompt-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 .calibration-prompt-title {
@@ -308,12 +340,18 @@
   justify-content: center;
 }
 
-/* MobileActionBar's main button already covers this exact action on
-   mobile (see CameraStage.jsx's comment on this class) - the title/body
-   above, and the running-state countdown above this rule's target, both
-   stay either way. */
-@media (max-width: 900px) {
-  .calibration-start-btn {
-    display: none;
-  }
+/* Small and low-emphasis (ghost, no fill/border until hovered) - Start
+   Calibration above is the one action meant to stand out here. Shown on
+   every breakpoint now (unlike the old shared toolbar button it replaces
+   for this specific state, which was mobile-hidden in favor of
+   MobileActionBar's old dynamic button - that duplication no longer
+   exists, see MobileActionBar.jsx). */
+.calibration-turnoff-btn {
+  /* .btn's own default is inline-flex, which would sit it side-by-side
+     with the Start Calibration button above instead of on its own line
+     underneath it ("...a small ghost Turn off camera button under it"). */
+  display: flex;
+  margin: var(--space-3) auto 0;
+  font-size: var(--text-xs);
+  padding: 0 var(--space-3);
 }

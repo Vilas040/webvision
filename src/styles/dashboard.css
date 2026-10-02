@@ -297,81 +297,61 @@
   }
 }
 
-/* --- Analytics as a mobile bottom sheet -------------------------------------
-   See AppView.jsx: .analytics-dock wraps the SAME <AnalyticsPanel> instance
-   used on desktop - nothing about that component changes, only this
-   wrapper's own class. On desktop (>=900px) this whole block simply never
-   matches, so the wrapper is inert and AnalyticsPanel renders exactly like
-   a plain inline block, as before. */
-.analytics-sheet-close {
-  display: none;
+/* --- Analytics dock ---------------------------------------------------------
+   See AppView.jsx: .analytics-dock wraps <AnalyticsPanel> together with its
+   own heading + close button, mounted only while isAnalyticsOpen is true -
+   there's no closed-but-present state to hide via CSS any more (the old
+   mobile-bottom-sheet/portal/backdrop treatment this used to need is gone
+   along with the ephemeral sheet-only state it existed for). Same box on
+   every breakpoint - a plain in-flow card below the main row. */
+.analytics-dock {
+  max-width: 900px;
+  margin: 0 auto var(--space-6);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  /* Slides down + fades in - transform/opacity only, so this is already
+     covered by prefers-reduced-motion's blanket override in index.css. */
+  animation: analytics-dock-in var(--duration-base) var(--ease-standard) both;
 }
-@media (max-width: 900px) {
-  /* Closed: no inline block pushing page content down, unlike before -
-     only opened explicitly via MobileActionBar's chart button. */
-  .analytics-dock:not(.analytics-dock-sheet-open) {
-    display: none;
-  }
-  .analytics-dock.analytics-dock-sheet-open {
-    position: fixed;
-    inset: auto 0 0 0;
-    max-width: none;
-    max-height: 85vh;
-    overflow-y: auto;
-    z-index: 30;
-    margin: 0;
-    padding: var(--space-5) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    box-shadow: var(--shadow-md);
-    /* Transform only, so this plays nicely with prefers-reduced-motion's
-       existing global override (index.css). */
-    animation: analytics-sheet-in var(--duration-base) var(--ease-standard) both;
-  }
-  .analytics-sheet-close {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: absolute;
-    top: var(--space-3);
-    right: var(--space-3);
-    min-height: 36px;
-    min-width: 36px;
-    border-radius: var(--radius-full);
-    border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text-h);
-    cursor: pointer;
-  }
-  .analytics-sheet-close svg {
-    width: 16px;
-    height: 16px;
-  }
-  /* Reserves room so the absolutely-positioned close button (36px + a
-     little breathing room) never overlaps AnalyticsPanel's own header -
-     without this, the "Show charts & summary" toggle's label (right-
-     aligned via .analytics-panel-header's justify-content: space-between)
-     renders right underneath the close button and gets visually clipped
-     by the sheet's own edge. AnalyticsPanel.jsx itself is untouched - this
-     targets its header from the outside, scoped to only the sheet. */
-  .analytics-dock-sheet-open .analytics-panel-header {
-    padding-right: 44px;
-  }
-  .analytics-sheet-backdrop {
-    position: fixed;
-    inset: 0;
-    border: none;
-    background: rgba(5, 4, 10, 0.55);
-    cursor: default;
-    z-index: 29;
-  }
+.analytics-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
 }
-@keyframes analytics-sheet-in {
+.analytics-dock-header h2 {
+  margin: 0;
+}
+.analytics-dock-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  min-width: 36px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-h);
+  cursor: pointer;
+}
+.analytics-dock-close svg {
+  width: 16px;
+  height: 16px;
+}
+.analytics-dock-close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@keyframes analytics-dock-in {
   from {
-    transform: translateY(100%);
+    opacity: 0;
+    transform: translateY(-8px);
   }
   to {
+    opacity: 1;
     transform: translateY(0);
   }
 }

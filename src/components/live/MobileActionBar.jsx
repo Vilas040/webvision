@@ -1,25 +1,19 @@
 import { createPortal } from "react-dom";
 import SettingsDrawer from "../SettingsDrawer.jsx";
+import ControlBar from "./ControlBar.jsx";
 import { CameraIcon, ClockIcon, ChartIcon } from "../icons/Icons.jsx";
 import "../../styles/mobile-action-bar.css";
 
 // Figures out the one main button's label/handler/disabled state from the
-// same camera/calibration/session state CameraStage.jsx already renders
-// around - this is a presentational re-derivation of state that already
-// exists, not a second source of truth for it. Kept as a plain function
-// (not inline in the JSX below) so the step logic reads as one list
-// instead of a nested ternary chain.
-function getMainAction({
-  cameraState,
-  calibrationStatus,
-  calibrationSecondsLeft,
-  sessionActive,
-  onTurnOnCamera,
-  onRetryCamera,
-  onStartCalibration,
-  onStopSession,
-  onRestartSession,
-}) {
+// same camera/session state CameraStage.jsx already renders around - this
+// is a presentational re-derivation of state that already exists, not a
+// second source of truth for it. Calibration itself ("Start calibration"/
+// "Calibrating... Ns") is NOT handled here any more - the in-flow
+// calibration prompt in CameraStage.jsx's live-footer now covers that
+// uniformly on every breakpoint, so this only ever needs to cover getting
+// the camera on in the first place, or the session toggle once it's
+// already running (post-calibration actions move to ControlBar below).
+function getMainAction({ cameraState, sessionActive, onTurnOnCamera, onRetryCamera, onStopSession, onRestartSession }) {
   if (cameraState === "idle") {
     return { label: "Turn on camera", onClick: onTurnOnCamera };
   }
@@ -32,16 +26,11 @@ function getMainAction({
   if (cameraState === "denied" || cameraState === "error" || cameraState === "no-face") {
     return { label: "Retry", onClick: onRetryCamera };
   }
-  // cameraState is "live" from here on.
-  if (calibrationStatus === "running") {
-    return { label: `Calibrating… ${calibrationSecondsLeft}s`, disabled: true };
-  }
-  if (calibrationStatus !== "done") {
-    return { label: "Start calibration", onClick: onStartCalibration };
-  }
-  // Mirrors ControlBar.jsx's own sessionActive ? stop : start toggle -
-  // same two handlers, just surfaced here too since ControlBar's copy of
-  // this button is hidden on mobile (see .control-bar-item-relocated).
+  // cameraState is "live" and not yet calibrated from here on - the
+  // calibration prompt itself is shown in-flow above this bar, so there's
+  // nothing for the main button to do but mirror the session toggle for
+  // the (rare) case calibration is already done but this still renders for
+  // one tick - kept simple and safe rather than returning nothing.
   return sessionActive
     ? { label: "Stop session", onClick: onStopSession }
     : { label: "Start session", onClick: onRestartSession };
@@ -49,38 +38,34 @@ function getMainAction({
 
 // The sticky bottom chrome for the Live view on mobile (<900px - CSS in
 // mobile-action-bar.css hides this entirely at >=900px). Rendered once,
-// outside both tab panels, so it persists across the Live/History switch
-// it itself controls. Three groups: the Live/History switch (replacing
-// the top .tabs bar there - see dashboard.css), the one main action
-// button that follows the current step, and Settings/Analytics. Every
-// prop here is something AppView.jsx already has lying around for its own
-// use - no new state was added anywhere else to support this.
+// outside both tab panels, so it persists across the Live/History switch it
+// itself controls. Two looks, swapped by `calibrationDone` (confirmed with
+// the user - a single sticky bar, not two stacked ones): before
+// calibration, Live/History tabs + the dynamic main action button +
+// Settings/Analytics; once calibrated, the SAME ControlBar used on desktop
+// (Recalibrate/Stop session/Turn off camera/Settings/Analytics) - the tab
+// switcher isn't reachable from here during that state, but reappears once
+// the camera is turned off (monitoring never depended on which tab was
+// active). Every prop here is something AppView.jsx already has lying
+// around for its own use - no new state was added anywhere else to support
+// this.
 export default function MobileActionBar({
   activeTab,
   onChangeTab,
   cameraState,
   calibrationStatus,
-  calibrationSecondsLeft,
   onTurnOnCamera,
   onRetryCamera,
-  onStartCalibration,
+  onRecalibrate,
   sessionActive,
   onStopSession,
   onRestartSession,
+  onTurnOffCamera,
   settingsProps,
-  onOpenAnalytics,
+  isAnalyticsOpen,
+  onToggleAnalytics,
 }) {
-  const mainAction = getMainAction({
-    cameraState,
-    calibrationStatus,
-    calibrationSecondsLeft,
-    sessionActive,
-    onTurnOnCamera,
-    onRetryCamera,
-    onStartCalibration,
-    onStopSession,
-    onRestartSession,
-  });
+  const calibrationDone = calibrationStatus === "done";
 
   // Portaled straight to document.body rather than rendered in place -
   // this is position:fixed, meant to stick to the real viewport, but
@@ -91,6 +76,26 @@ export default function MobileActionBar({
   // Without the portal this bar would anchor to .app's own box instead of
   // the viewport - fine when .app happens to be tall enough to fill the
   // screen, visibly wrong (floating mid-page, or clipped) whenever it isn't.
+  if (calibrationDone) {
+    return createPortal(
+      <div className="mobile-action-bar">
+        <ControlBar
+          onRecalibrate={onRecalibrate}
+          sessionActive={sessionActive}
+          onStopSession={onStopSession}
+          onStartNewSession={onRestartSession}
+          onTurnOffCamera={onTurnOffCamera}
+          settingsProps={settingsProps}
+          isAnalyticsOpen={isAnalyticsOpen}
+          onToggleAnalytics={onToggleAnalytics}
+        />
+      </div>,
+      document.body
+    );
+  }
+
+  const mainAction = getMainAction({ cameraState, sessionActive, onTurnOnCamera, onRetryCamera, onStopSession, onRestartSession });
+
   return createPortal(
     <div className="mobile-action-bar">
       <div className="mobile-action-bar-tabs">
@@ -125,7 +130,13 @@ export default function MobileActionBar({
       </button>
 
       <div className="mobile-action-bar-utils">
-        <button type="button" className="icon-btn" onClick={onOpenAnalytics} aria-label="Open analytics">
+        <button
+          type="button"
+          className={isAnalyticsOpen ? "icon-btn icon-btn-active" : "icon-btn"}
+          onClick={onToggleAnalytics}
+          aria-label="Analytics"
+          aria-pressed={isAnalyticsOpen}
+        >
           <ChartIcon />
         </button>
         <SettingsDrawer {...settingsProps} />
