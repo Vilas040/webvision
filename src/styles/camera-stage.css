@@ -168,19 +168,25 @@
    itself. prefers-reduced-motion still wins over all of this (see the
    blanket *, *::before, *::after rule in index.css), same as on the
    landing page. */
-.face-mesh-hero-camera .mesh-edge-pulse,
 .face-mesh-hero-camera .mesh-node-pulse {
   animation-duration: 5.4s;
   animation-delay: calc(var(--pulse-delay, 0s) * 1.5);
-}
-.face-mesh-hero-camera .face-scan-band {
-  animation-duration: 5.4s;
 }
 .face-mesh-hero-camera .face-brackets {
   animation-duration: 4s;
 }
 .face-mesh-hero-camera .face-eyes {
   animation-duration: 7s;
+}
+.face-mesh-hero-camera .face-particles circle {
+  animation-duration: calc(var(--particle-duration, 5s) * 1.5);
+  animation-delay: calc(var(--particle-delay, 0s) * 1.5);
+}
+/* No scan line here at all - "calmer: no scan line" for the idle panel,
+   where the real metrics are about to appear for real the moment the
+   camera turns on, rather than a mockup sweep. */
+.face-mesh-hero-camera .face-scan-band {
+  display: none;
 }
 
 /* The HUD chips (EAR/PERCLOS/MAR/state) are the hero's "here's what this

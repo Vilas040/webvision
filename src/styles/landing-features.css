@@ -2,33 +2,39 @@
    3-step explainer with its scroll-drawn connecting line. See
    ../components/landing/Marquee.jsx, FeatureGrid.jsx, SpotlightCard.jsx. */
 
-/* --- Marquee -------------------------------------------------------------- */
-/* Generous vertical padding (well beyond the strip's own cell height) so
-   the 3D flip - which can visually "bulge" slightly mid-rotation under
-   perspective - never gets clipped by this element's own overflow:
-   hidden (needed below for the horizontal scroll clip). */
+/* --- Marquee --------------------------------------------------------------
+   A slim band, not a row of cells: 1px hairline borders (theme-aware
+   gradients, fading at the edges rather than flat lines) top and bottom,
+   words sized to their own text, a slow background scroll, and a portaled
+   hover/focus card (see MarqueeCard in Marquee.jsx) instead of an in-place
+   flip - the old fixed-size 3D-flip cells are gone entirely. */
 .marquee {
-  border-block: 1px solid var(--border);
+  position: relative;
   overflow: hidden;
-  padding-block: var(--space-8);
+  min-height: 60px;
+  display: flex;
+  align-items: center;
   background: var(--surface);
+  border-image: linear-gradient(to right, transparent, var(--border) 15%, var(--border) 85%, transparent) 1;
+  border-block: 1px solid;
 }
 /* Light mode only: white glass, same as every other card-like landing
    surface, instead of a flat --surface strip. */
 :root[data-theme="light"] .marquee {
   background: var(--landing-card-bg);
-  border-block-color: var(--landing-card-border);
+  border-image-source: linear-gradient(to right, transparent, var(--landing-card-border) 15%, var(--landing-card-border) 85%, transparent);
   backdrop-filter: blur(10px);
 }
 
 /* Holds TWO copies of the same content side by side (see Marquee.jsx) -
    width: max-content stops it shrinking to fit the viewport, which is
    what lets it overflow sideways (clipped by .marquee's overflow:
-   hidden) instead of wrapping. */
+   hidden) instead of wrapping. 70s is deliberately slow - a calm
+   background detail, not something asking to be read while it moves. */
 .marquee-track {
   display: flex;
   width: max-content;
-  animation: marquee-scroll 26s linear infinite;
+  animation: marquee-scroll 70s linear infinite;
 }
 
 /* Animates exactly HALF the track's total width (one full copy of the
@@ -44,163 +50,180 @@
   }
 }
 
-/* Pause while the pointer is over the strip, while any item inside it
-   has focus, or (touch) while an item has been tapped open - removing
-   the trigger just un-pauses the animation from wherever it was, which
-   is what makes the resume feel smooth rather than restarting the loop. */
-.marquee:hover .marquee-track,
-.marquee:focus-within .marquee-track,
-.marquee.has-open .marquee-track {
+/* Paused ONLY while a word itself is hovered/focused/tapped - driven by
+   JS state (Marquee.jsx tracks activeId from each word's own pointer/
+   focus events), NOT :hover on the strip, so moving through the gaps
+   between words never pauses the scroll. */
+.marquee.has-active .marquee-track {
   animation-play-state: paused;
 }
 
 .marquee-lap {
   display: flex;
-  gap: var(--space-8);
+  align-items: center;
   padding-inline: var(--space-4);
 }
 
-/* Every cell - the real, interactive items AND the decorative duplicate
-   loop copy - is this exact fixed size, so flipping to a (longer or
-   shorter) meaning never changes any width and nothing around the strip
-   shifts. perspective lives here, on the flip's parent, per the "prism"
-   technique below. */
-.marquee-item {
+.marquee-word-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.marquee-separator {
+  margin-inline: var(--space-4);
+  font-size: 8px;
+  color: var(--muted);
+  opacity: 0.5;
+}
+:root[data-theme="light"] .marquee-separator {
+  color: var(--color-primary);
+}
+
+/* The word itself - inline-block hugging just its own text (not a fixed-
+   size cell), so the hover target is the word, never the surrounding
+   gaps. Reset the <button> chrome back to plain text first. */
+.marquee-word {
   position: relative;
-  width: 22rem;
-  height: 5.5rem;
-  flex-shrink: 0;
-  perspective: 900px;
-  /* Reset the real items' <button> chrome back to the plain look the
-     decorative <div> copy has for free. */
+  display: inline-block;
+  padding: 4px 6px;
   border: none;
   background: none;
-  padding: 0;
   margin: 0;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-}
-.marquee-item[tabindex="-1"] {
-  cursor: default;
-}
-button.marquee-item {
-  cursor: pointer;
-}
-button.marquee-item:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 3px;
-  border-radius: var(--radius-sm);
-}
-
-/* The invisible "prism" that rotates - two faces are mounted on it, each
-   absolutely filling the cell, so rotating the prism swaps which one
-   faces the camera without ever resizing the cell itself. This is a
-   <span> in the markup (it sits inside a <button>) - `transform` has NO
-   effect on an inline, non-replaced box per the CSS Transforms spec, so
-   `display: block` here isn't just layout tidiness, it's what makes the
-   rotateX below actually render at all. */
-.marquee-item-flip {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  transition: transform 500ms var(--ease-standard);
-}
-
-.marquee-item-face {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* Only the face actually pointed at the camera is ever visible - this
-     is what makes the OTHER face disappear instead of showing through
-     mirrored, rather than anything JS-driven. */
-  backface-visibility: hidden;
-}
-
-.marquee-item-face-front {
   font-family: var(--font-sans);
-  font-size: var(--text-lg);
+  font-size: 22px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--muted);
   white-space: nowrap;
 }
+button.marquee-word {
+  cursor: pointer;
+}
+button.marquee-word:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
 
-/* Starts rotated a half-turn away from the camera (hidden by
-   backface-visibility above) - flipping the prism by the same amount
-   brings this face to the front instead. */
-.marquee-item-face-back {
-  transform: rotateX(180deg);
-  padding: var(--space-2) var(--space-4);
+/* The gradient-underline sweep - a 0-width-to-full-width bar, not an
+   opacity fade, so it reads as actively "drawing itself in" under the
+   word. transform (scaleX), not width, keeps this cheap. */
+.marquee-word::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 1px;
+  height: 2px;
+  background: var(--gradient-accent);
   border-radius: var(--radius-full);
-  /* The "glass pill": a translucent purple-blue tint plus a blur, built
-     from theme-aware tokens (not hardcoded colors) so it stays legible
-     in both the dark and light palettes defined in index.css. */
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+.marquee-word.is-active {
+  color: var(--text-h);
+}
+.marquee-word.is-active::after {
+  transform: scaleX(1);
+}
+
+/* --- Hover/focus card -------------------------------------------------
+   Portaled to document.body (see MarqueeCard in Marquee.jsx) - position
+   is set inline per-instance (left/top), everything else lives here.
+   Fixed positioning + the inline left/top (computed from the word's own
+   getBoundingClientRect(), which is already viewport-relative) is what
+   keeps this correctly placed regardless of where the marquee itself
+   sits in the page, with no containing-block surprises. */
+.marquee-card {
+  position: fixed;
+  z-index: 60;
+  transform: translate(-50%, 0);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  /* The same "glass pill" recipe as elsewhere on the landing page -
+     theme-aware tokens, not hardcoded colors. */
   background: color-mix(in srgb, var(--color-primary) 20%, var(--surface) 80%);
   border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-standard), transform 150ms var(--ease-standard);
+}
+/* Rises INTO place (a few px of translateY) rather than just fading -
+   the direction flips depending on which side of the word it's on, so it
+   always moves away from the word as it appears. */
+.marquee-card-above {
+  transform: translate(-50%, 6px);
+}
+.marquee-card-below {
+  transform: translate(-50%, -6px);
+}
+.marquee-card.is-open {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+:root[data-theme="light"] .marquee-card {
+  box-shadow: 0 12px 28px rgba(109, 74, 255, 0.18);
+}
+
+.marquee-card-arrow {
+  position: absolute;
+  left: calc(50% + var(--arrow-offset, 0px));
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-inline: inherit;
+  border-block: inherit;
+  transform: translateX(-50%) rotate(45deg);
+}
+.marquee-card-above .marquee-card-arrow {
+  bottom: -6px;
+  border-top: none;
+  border-left: none;
+}
+.marquee-card-below .marquee-card-arrow {
+  top: -6px;
+  border-bottom: none;
+  border-right: none;
+}
+
+.marquee-card-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--text-h);
+}
+.marquee-card-body {
+  margin: 0;
   font-family: var(--font-sans);
   font-size: var(--text-sm);
-  font-weight: 500;
-  line-height: 1.3;
-  color: var(--text-h);
-  text-align: center;
-  white-space: normal;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
-/* Hover, keyboard focus, or (touch) a tap - rotating "up" (negative
-   rotateX) reveals the back face. transform only. */
-.marquee-item:hover .marquee-item-flip,
-.marquee-item:focus .marquee-item-flip,
-.marquee-item.is-open .marquee-item-flip {
-  transform: rotateX(-180deg);
-}
-
-/* --- Reduced motion: no scroll, no 3D flip -----------------------------
-   The strip becomes a static, wrapped row of the same fixed-size cells
-   (the duplicate loop copy is pointless without a scroll to loop, so
-   it's hidden entirely), and the hover/focus/tap swap becomes an instant
-   opacity crossfade instead of a spatial rotation - index.css's global
-   reduced-motion rule already drives every duration here to ~0, this
-   block only changes WHICH properties move, not how long they take. */
+/* --- Reduced motion: a static, wrapped row -------------------------------
+   The duplicate loop copy is pointless without a scroll to loop, so it's
+   hidden entirely, and the real lap wraps onto as many lines as it needs
+   instead of relying only on index.css's global rule (which freezes the
+   animation's CURRENT frame, not necessarily a tidy, fully-visible one). */
 @media (prefers-reduced-motion: reduce) {
+  .marquee {
+    min-height: 0;
+    padding-block: var(--space-3);
+  }
   .marquee-track {
     animation: none;
     width: 100%;
-    flex-wrap: wrap;
   }
   .marquee-lap {
-    width: 100%;
     flex-wrap: wrap;
     justify-content: center;
+    row-gap: var(--space-2);
   }
   .marquee-lap[aria-hidden="true"] {
     display: none;
-  }
-  .marquee-item-flip {
-    transform: none !important;
-  }
-  .marquee-item-face {
-    transform: none !important;
-    backface-visibility: visible;
-    opacity: 0;
-    transition: opacity var(--duration-fast) linear;
-  }
-  .marquee-item-face-front {
-    opacity: 1;
-  }
-  .marquee-item:hover .marquee-item-face-front,
-  .marquee-item:focus .marquee-item-face-front,
-  .marquee-item.is-open .marquee-item-face-front {
-    opacity: 0;
-  }
-  .marquee-item:hover .marquee-item-face-back,
-  .marquee-item:focus .marquee-item-face-back,
-  .marquee-item.is-open .marquee-item-face-back {
-    opacity: 1;
   }
 }
 
