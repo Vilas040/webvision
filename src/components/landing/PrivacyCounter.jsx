@@ -1,5 +1,6 @@
 import { motion, useMotionValue, useTransform, useReducedMotion, animate } from "motion/react";
 import { LockIcon } from "../icons/Icons.jsx";
+import { useSpotlightGlow } from "../../hooks/useSpotlightGlow.js";
 
 // How high the counter starts before animating down to 0 - just a
 // number big enough to look like "a lot of data" was being watched,
@@ -22,10 +23,16 @@ export default function PrivacyCounter() {
   // text directly, via useTransform below).
   const count = useMotionValue(START_VALUE);
   const rounded = useTransform(count, (value) => Math.round(value).toLocaleString());
+  // The same cursor-spotlight tracking SpotlightCard.jsx uses - reused
+  // directly (not via that component) because this card's centered
+  // layout doesn't fit SpotlightCard's own flex-start content wrapper.
+  const { ref: spotlightRef, handlePointerMove } = useSpotlightGlow();
 
   return (
     <motion.div
-      className="privacy-counter"
+      ref={spotlightRef}
+      className="privacy-counter spotlight-card"
+      onPointerMove={handlePointerMove}
       onViewportEnter={() => {
         if (prefersReducedMotion) {
           count.set(0);
@@ -42,17 +49,22 @@ export default function PrivacyCounter() {
       }}
       viewport={{ once: false, amount: 0.4 }}
     >
-      <LockIcon className="privacy-counter-lock" />
-      {/* The frame is what gives the cqw unit inside .privacy-counter-value
-          something non-circular to measure against - see the comment on
-          .privacy-counter-value-frame in landing-privacy-cta.css for why
-          this needs to be two elements, not one. */}
-      <div className="privacy-counter-value-frame">
-        <motion.span className="privacy-counter-value tabular-nums">{rounded}</motion.span>
-      </div>
-      <div className="privacy-counter-label">
-        <span className="privacy-counter-live-dot" aria-hidden="true" />
-        bytes uploaded, ever
+      <div className="spotlight-card-glow" aria-hidden="true" />
+      {/* Everything real lives in this wrapper, positioned above the glow
+          layer - see .privacy-counter-content in landing-privacy-cta.css. */}
+      <div className="privacy-counter-content">
+        <LockIcon className="privacy-counter-lock" />
+        {/* The frame is what gives the cqw unit inside .privacy-counter-value
+            something non-circular to measure against - see the comment on
+            .privacy-counter-value-frame in landing-privacy-cta.css for why
+            this needs to be two elements, not one. */}
+        <div className="privacy-counter-value-frame">
+          <motion.span className="privacy-counter-value tabular-nums">{rounded}</motion.span>
+        </div>
+        <div className="privacy-counter-label">
+          <span className="privacy-counter-live-dot" aria-hidden="true" />
+          bytes uploaded, ever
+        </div>
       </div>
     </motion.div>
   );

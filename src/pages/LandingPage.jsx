@@ -7,6 +7,7 @@ import AuroraBackground from "../components/landing/AuroraBackground.jsx";
 import FaceMeshHero from "../components/landing/FaceMeshHero.jsx";
 import Marquee from "../components/landing/Marquee.jsx";
 import FeatureGrid from "../components/landing/FeatureGrid.jsx";
+import SpotlightCard from "../components/landing/SpotlightCard.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
 import MobileNav from "../components/landing/MobileNav.jsx";
@@ -217,7 +218,6 @@ export default function LandingPage({ onLaunch }) {
             <div className="landing-steps">
               {HOW_IT_WORKS_STEPS.map((step, index) => (
                 <motion.div
-                  className="card landing-step"
                   key={step.title}
                   initial={prefersReducedMotion ? false : { opacity: 0, y: isMobile ? 10 : 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
@@ -227,9 +227,11 @@ export default function LandingPage({ onLaunch }) {
                     delay: prefersReducedMotion ? 0 : index * (isMobile ? 0.08 : 0.15),
                   }}
                 >
-                  <span className="landing-step-number">{index + 1}</span>
-                  <h3>{step.title}</h3>
-                  <p>{step.body}</p>
+                  <SpotlightCard className="card landing-step">
+                    <span className="landing-step-number">{index + 1}</span>
+                    <h3>{step.title}</h3>
+                    <p>{step.body}</p>
+                  </SpotlightCard>
                 </motion.div>
               ))}
             </div>

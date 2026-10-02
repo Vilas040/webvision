@@ -20,18 +20,36 @@
      the viewport at all) before this was a plain block. */
   width: 100%;
   max-width: 360px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
   padding: var(--space-5) var(--space-6);
   border-radius: var(--radius-lg);
   background: var(--surface);
   border: 1px solid var(--border);
   box-sizing: border-box;
+  /* .spotlight-card (landing-features.css) adds position: relative and
+     overflow: hidden for the cursor-spotlight glow layer below - that
+     overflow: hidden clips the glow's own radial-gradient to this card's
+     rounded corners, but (same as every other spotlight card) does NOT
+     clip this element's own box-shadow, which paints outside the border
+     box regardless - so the cyan glow below is unaffected. */
   /* A static glow (never animated) - cyan, to tie into the face-mesh's
      scan-line color and round out the purple-blue-cyan palette. */
   box-shadow: var(--shadow-sm), 0 0 30px -10px rgba(34, 211, 238, 0.4);
+}
+
+/* Everything real (lock icon, value, label) - laid out exactly as
+   .privacy-counter itself used to be before the spotlight glow layer
+   needed to be its own, lower, sibling. position: relative (+ z-index:
+   1 via normal stacking order, see the comment on .spotlight-card-
+   content in landing-features.css) is what keeps this painted above
+   .spotlight-card-glow instead of under it. */
+.privacy-counter-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .privacy-counter-lock {
