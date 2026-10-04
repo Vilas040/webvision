@@ -14,6 +14,11 @@
   min-height: 60px;
   display: flex;
   align-items: center;
+  /* Lives here (not on .marquee-lap - see its own comment below) so it
+     insets the strip from its own hairline border without ever adding
+     extra space BETWEEN two laps, which is what made the seam between
+     one loop copy and the next visibly wider than every other gap. */
+  padding-inline: var(--space-4);
   background: var(--surface);
   border-image: linear-gradient(to right, transparent, var(--border) 15%, var(--border) 85%, transparent) 1;
   border-block: 1px solid;
@@ -37,16 +42,19 @@
   animation: marquee-scroll 70s linear infinite;
 }
 
-/* Animates exactly HALF the track's total width (one full copy of the
-   content) to the left - the instant that finishes, the second
-   (identical) copy is sitting exactly where the first one started, so
-   the loop point is invisible. transform only. */
+/* Animates exactly ONE copy's width to the left - the instant that
+   finishes, the next (identical) copy is sitting exactly where the first
+   one started, so the loop point is invisible. --marquee-copies (set
+   inline by Marquee.jsx, matching its MARQUEE_COPIES constant) is how
+   many equal-width copies make up the track, so 100% / that count is
+   always exactly one copy's width, however many are rendered. transform
+   only. */
 @keyframes marquee-scroll {
   from {
     transform: translateX(0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translateX(calc(-100% / var(--marquee-copies, 2)));
   }
 }
 
@@ -61,7 +69,6 @@
 .marquee-lap {
   display: flex;
   align-items: center;
-  padding-inline: var(--space-4);
 }
 
 .marquee-word-wrap {
@@ -81,7 +88,10 @@
 
 /* The word itself - inline-block hugging just its own text (not a fixed-
    size cell), so the hover target is the word, never the surrounding
-   gaps. Reset the <button> chrome back to plain text first. */
+   gaps. Reset the <button> chrome back to plain text first. Both the real
+   button (first/interactive copy) and the plain spans (every duplicate
+   loop copy) are genuinely hoverable/tappable, so the pointer cursor
+   applies to the shared class, not just the button. */
 .marquee-word {
   position: relative;
   display: inline-block;
@@ -95,8 +105,6 @@
   line-height: 1.2;
   color: var(--muted);
   white-space: nowrap;
-}
-button.marquee-word {
   cursor: pointer;
 }
 button.marquee-word:focus-visible {
@@ -138,6 +146,14 @@ button.marquee-word:focus-visible {
 .marquee-card {
   position: fixed;
   z-index: 60;
+  /* Without this, max-width (set inline from CARD_MAX_WIDTH in
+     Marquee.jsx) only constrains the content box - this card's own
+     padding+border then add on top of that at render time, so the
+     viewport-edge clamp math (which assumes the rendered width IS
+     CARD_MAX_WIDTH) under-clamps by exactly that padding+border amount,
+     letting the card render a few pixels past the edge near either side
+     of the screen. */
+  box-sizing: border-box;
   transform: translate(-50%, 0);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);

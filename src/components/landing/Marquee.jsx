@@ -79,23 +79,41 @@ function MarqueeCard({ card, isOpen }) {
   );
 }
 
-// One word in the strip. `interactive` is false for the duplicated loop
-// copy that makes the scroll seamless (see Marquee below) - that copy is
-// purely decorative, so it's a plain, aria-hidden, unfocusable span
-// instead of a real button with its own screen-reader description.
+// One word in the strip. `interactive` is false for every DUPLICATE loop
+// copy that makes the scroll seamless (see Marquee below, MARQUEE_COPIES) -
+// those copies are still fully hover/tap-interactive (same card, same
+// pause-on-hover), just never reachable by Tab and never given their own
+// screen-reader description, so a plain aria-hidden span (not a button) is
+// used for them instead of duplicating the real button's accessible name.
 function MarqueeWord({ signal, interactive, isActive, descId, onActivate, onDeactivate, onToggleTouch, registerRef }) {
+  const className = isActive ? "marquee-word is-active" : "marquee-word";
+  const handlePointerEnter = (event) => event.pointerType !== "touch" && onActivate();
+  const handlePointerLeave = (event) => event.pointerType !== "touch" && onDeactivate();
+
   if (!interactive) {
-    return <span className="marquee-word" aria-hidden="true" tabIndex={-1}>{signal.keyword}</span>;
+    return (
+      <span
+        ref={registerRef}
+        className={className}
+        aria-hidden="true"
+        tabIndex={-1}
+        onPointerEnter={handlePointerEnter}
+        onPointerLeave={handlePointerLeave}
+        onClick={onToggleTouch}
+      >
+        {signal.keyword}
+      </span>
+    );
   }
 
   return (
     <button
       type="button"
       ref={registerRef}
-      className={isActive ? "marquee-word is-active" : "marquee-word"}
+      className={className}
       aria-describedby={descId}
-      onPointerEnter={(event) => event.pointerType !== "touch" && onActivate()}
-      onPointerLeave={(event) => event.pointerType !== "touch" && onDeactivate()}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
       onFocus={onActivate}
       onBlur={onDeactivate}
       onClick={onToggleTouch}
@@ -108,86 +126,108 @@ function MarqueeWord({ signal, interactive, isActive, descId, onActivate, onDeac
   );
 }
 
+// How many identical copies of the word list make up one scrolling track.
+// Needs to be enough that the track's total width always exceeds the
+// widest realistic viewport - otherwise the loop runs out of rendered
+// content and shows a blank gap before it resets. Measured against the
+// live page: one lap is ~805px wide, so 8 copies (~6440px) comfortably
+// covers even ultrawide/4K-class viewports. Only the FIRST copy is
+// interactive/focusable (see MarqueeWord/renderLap below); the rest are
+// hover/tap-interactive duplicates purely for the seamless loop.
+const MARQUEE_COPIES = 8;
+
 // A slim, continuously-scrolling strip of what WebVision watches for.
 // Looping is done with a plain CSS animation (see .marquee-track in
 // landing-features.css), not Framer Motion - a CSS `transform:
 // translateX` keyframe that runs forever is cheaper than driving the
 // same thing from JS, and it's transform-only either way.
 //
-// The seamless-loop trick: the track renders the same content TWICE side
-// by side, then animates exactly one copy's width to the left - the
-// instant it finishes, the second (identical) copy is sitting exactly
-// where the first one started, so the loop point is invisible. The
-// second copy is aria-hidden and unfocusable (a screen reader only needs
-// to hear the list once, not twice, and a keyboard user should never be
-// able to tab into an invisible duplicate).
+// The seamless-loop trick: the track renders the same content MARQUEE_
+// COPIES times side by side, then animates exactly one copy's width to
+// the left - the instant it finishes, the next (identical) copy is
+// sitting exactly where the first one started, so the loop point is
+// invisible. Every copy after the first is aria-hidden and unfocusable (a
+// screen reader only needs to hear the list once, not MARQUEE_COPIES
+// times, and a keyboard user should never be able to tab into an
+// invisible duplicate) - but all of them still respond to hover/tap, so
+// the loop never has a "dead" copy the user can scrub past.
 export default function Marquee() {
   const rootRef = useRef(null);
-  const buttonRefs = useRef(new Map());
+  // Keyed by `${lapIndex}:${slug}`, not just the slug - the same word
+  // exists once per copy, and the card needs the position of whichever
+  // SPECIFIC instance the user is actually pointing at.
+  const wordRefs = useRef(new Map());
   const [isTouch] = useState(() => isTouchDevice());
-  // The currently active (hovered/focused/tapped) word's slug, or null.
-  const [activeId, setActiveId] = useState(null);
+  // The currently active (hovered/focused/tapped) word's `lapIndex:slug`
+  // key, or null. One piece of state for the whole strip (every copy
+  // included) is what guarantees only one card can ever be open at once.
+  const [activeKey, setActiveKey] = useState(null);
   // The card's last-known content+position - kept around (not cleared)
-  // while activeId goes back to null, so MarqueeCard still has something
+  // while activeKey goes back to null, so MarqueeCard still has something
   // to render during its 150ms fade-out instead of popping away instantly.
   const [card, setCard] = useState(null);
 
   useEffect(() => {
-    if (activeId === null) return;
-    const el = buttonRefs.current.get(activeId);
-    const signal = DETECTED_SIGNALS.find((s) => slugify(s.keyword) === activeId);
+    if (activeKey === null) return;
+    const el = wordRefs.current.get(activeKey);
+    const id = activeKey.slice(activeKey.indexOf(":") + 1);
+    const signal = DETECTED_SIGNALS.find((s) => slugify(s.keyword) === id);
     if (!el || !signal) return;
     setCard({ rect: el.getBoundingClientRect(), title: signal.title, body: signal.body });
-  }, [activeId]);
+  }, [activeKey]);
 
   useEffect(() => {
-    if (!isTouch || activeId === null) return undefined;
+    if (!isTouch || activeKey === null) return undefined;
     // "Tapping elsewhere closes it" - any pointerdown outside the strip
     // clears whichever word is active.
     function handlePointerDown(event) {
       if (rootRef.current && !rootRef.current.contains(event.target)) {
-        setActiveId(null);
+        setActiveKey(null);
       }
     }
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [isTouch, activeId]);
+  }, [isTouch, activeKey]);
 
-  function handleToggleTouch(id) {
-    // On desktop, hover/focus already drives activeId - a click there is
+  function handleToggleTouch(key) {
+    // On desktop, hover/focus already drives activeKey - a click there is
     // just a normal focus event, nothing extra to do.
     if (!isTouch) return;
-    setActiveId((current) => (current === id ? null : id));
+    setActiveKey((current) => (current === key ? null : key));
   }
 
   // Focus/blur fire on touch too (tapping a button focuses it) - gating
   // these here (rather than in MarqueeWord) keeps a tap from racing with
-  // itself: focus would set activeId, then the SAME tap's click handler
+  // itself: focus would set activeKey, then the SAME tap's click handler
   // would immediately read that just-set value and toggle it back off,
   // flashing the card open-and-closed within one gesture. Touch relies on
-  // handleToggleTouch alone.
-  function activateFromFocus(id) {
-    if (!isTouch) setActiveId(id);
+  // handleToggleTouch alone. Only the first (interactive) copy ever calls
+  // these - duplicate copies are never focusable, so focus/blur can't
+  // fire on them.
+  function activateFromFocus(key) {
+    if (!isTouch) setActiveKey(key);
   }
-  function deactivateFromBlur(id) {
-    if (!isTouch) setActiveId((current) => (current === id ? null : current));
+  function deactivateFromBlur(key) {
+    if (!isTouch) setActiveKey((current) => (current === key ? null : current));
   }
 
-  function renderLap(interactive) {
+  function renderLap(lapIndex) {
+    const interactive = lapIndex === 0;
     return DETECTED_SIGNALS.map((signal) => {
       const id = slugify(signal.keyword);
+      const key = `${lapIndex}:${id}`;
       const descId = `marquee-desc-${id}`;
       return (
         <span className="marquee-word-wrap" key={signal.keyword}>
           <MarqueeWord
             signal={signal}
             interactive={interactive}
-            isActive={interactive && activeId === id}
+            isActive={activeKey === key}
             descId={descId}
-            onActivate={() => activateFromFocus(id)}
-            onDeactivate={() => deactivateFromBlur(id)}
-            onToggleTouch={() => handleToggleTouch(id)}
-            registerRef={interactive ? (el) => (el ? buttonRefs.current.set(id, el) : buttonRefs.current.delete(id)) : undefined}
+            onActivate={() => activateFromFocus(key)}
+            onDeactivate={() => deactivateFromBlur(key)}
+            onToggleTouch={() => handleToggleTouch(key)}
+            registerRef={(el) => (el ? wordRefs.current.set(key, el) : wordRefs.current.delete(key))}
           />
           <span className="marquee-separator" aria-hidden="true">
             ◆
@@ -200,15 +240,18 @@ export default function Marquee() {
   return (
     <div
       ref={rootRef}
-      className={activeId !== null ? "marquee has-active" : "marquee"}
+      className={activeKey !== null ? "marquee has-active" : "marquee"}
       role="list"
       aria-label="What WebVision detects"
     >
-      <div className="marquee-track">
-        <div className="marquee-lap">{renderLap(true)}</div>
-        <div className="marquee-lap" aria-hidden="true">{renderLap(false)}</div>
+      <div className="marquee-track" style={{ "--marquee-copies": MARQUEE_COPIES }}>
+        {Array.from({ length: MARQUEE_COPIES }, (_, lapIndex) => (
+          <div className="marquee-lap" aria-hidden={lapIndex === 0 ? undefined : "true"} key={lapIndex}>
+            {renderLap(lapIndex)}
+          </div>
+        ))}
       </div>
-      <MarqueeCard card={card} isOpen={activeId !== null} />
+      <MarqueeCard card={card} isOpen={activeKey !== null} />
     </div>
   );
 }
