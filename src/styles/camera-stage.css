@@ -159,34 +159,13 @@
 }
 
 /* Calmer pace than the landing hero - this is a quiet "waiting" moment,
-   not the hero's attention-grabbing centerpiece. The mesh-pulse and scan
-   band must keep the SAME ratio to each other as the hero's (3.6s each
-   there) for the "brighten as the scan line passes" effect to stay in
-   sync, so --pulse-delay (computed in FaceMeshHero.jsx as a fraction of
-   the hero's 3.6s) is scaled by the same 1.5x the duration is
-   (5.4 / 3.6 = 1.5) via calc() - no change needed to the shared component
-   itself. prefers-reduced-motion still wins over all of this (see the
-   blanket *, *::before, *::after rule in index.css), same as on the
-   landing page. */
-.face-mesh-hero-camera .mesh-node-pulse {
-  animation-duration: 5.4s;
-  animation-delay: calc(var(--pulse-delay, 0s) * 1.5);
-}
-.face-mesh-hero-camera .face-brackets {
+   not the hero's attention-grabbing centerpiece. The rotation speed and
+   scan band are controlled via the rotationPeriod/scanBand PROPS passed
+   at the call site (see CameraStage.jsx), not CSS animation timing - the
+   canvas render loop has no CSS keyframes to override here. Only the
+   corner brackets' CSS breathing loop still needs its own pace. */
+.face-mesh-hero-camera .face-bracket {
   animation-duration: 4s;
-}
-.face-mesh-hero-camera .face-eyes {
-  animation-duration: 7s;
-}
-.face-mesh-hero-camera .face-particles circle {
-  animation-duration: calc(var(--particle-duration, 5s) * 1.5);
-  animation-delay: calc(var(--particle-delay, 0s) * 1.5);
-}
-/* No scan line here at all - "calmer: no scan line" for the idle panel,
-   where the real metrics are about to appear for real the moment the
-   camera turns on, rather than a mockup sweep. */
-.face-mesh-hero-camera .face-scan-band {
-  display: none;
 }
 
 /* The HUD chips (EAR/PERCLOS/MAR/state) are the hero's "here's what this

@@ -172,253 +172,70 @@
    (rotateX/rotateY, also Motion, also transform-only). */
 .face-mesh-tilt {
   transform-style: preserve-3d;
+  /* Positioning context for the corner brackets/HUD chips below (plain
+     position: absolute children) - the canvas itself needs no such
+     context, it's sized by .face-mesh-canvas's own width: 100%. */
+  position: relative;
 }
 
-.face-mesh-svg {
+/* The actual mesh (points + tessellation edges + glow + scan band) is
+   drawn entirely on this canvas by FaceMeshHero.jsx's own render loop -
+   nothing here styles the mesh content itself, only the element's box.
+   aspect-ratio keeps it square without the component needing to measure
+   and set an explicit pixel height. */
+.face-mesh-canvas {
   width: 100%;
-  height: auto;
+  aspect-ratio: 1 / 1;
   display: block;
-  overflow: visible;
 }
 
-/* --- Mesh edges/nodes --------------------------------------------------- */
-/* .mesh-edges is now a SINGLE merged <path> (see edgesToPath() in
-   FaceMeshHero.jsx) instead of one <line> per edge - a few hundred DOM
-   nodes collapses to one, with no per-edge animation (only nodes pulse,
-   see .mesh-node-pulse below). */
-.mesh-edges {
-  stroke-width: 0.7;
-  opacity: 0.5;
-}
-.mesh-nodes {
-  opacity: 0.9;
-}
-/* Light mode only: thinner, fainter edges and softer nodes - the dark
-   theme's values read as a "dense dark web" against a light background;
-   this, combined with removing teal from the mesh gradient itself (see
-   --mesh-grad-3 in index.css) and the frosted glow backdrop below, is the
-   fix for the "creepy face mesh" feedback. Node SIZE still comes from
-   each point's own data-driven radius (pointSize in the generated JSON,
-   "nodes of varied size") in both themes - only opacity drops here. */
-:root[data-theme="light"] .mesh-edges {
-  stroke-width: 0.8;
-  opacity: 0.4;
-}
-:root[data-theme="light"] .mesh-nodes {
-  opacity: 0.55;
-}
-
-/* --- Head structure (cranium/hairline/ears/neck) ------------------------
-   Calmer than the face mesh on purpose - lower opacity, thinner, and NO
-   pulse animation - so it reads as supporting structure rather than
-   competing with the face's own density for attention. */
-.head-structure path {
-  stroke-width: 0.6;
-  opacity: 0.35;
-}
-.head-nodes {
-  opacity: 0.5;
-}
-:root[data-theme="light"] .head-structure path {
-  opacity: 0.25;
-}
-:root[data-theme="light"] .head-nodes {
-  opacity: 0.4;
-}
-
-/* --- Highlighted polylines (cheek + nose bridge) ------------------------- */
-.mesh-highlight path {
-  stroke-width: 1.3;
-  fill: none;
-  opacity: 0.85;
-}
-/* Dark mode only: a static glow (never animated, per the "static drop-
-   shadow" performance rule) - light mode stays a plain, lower-opacity
-   violet stroke with no glow, per the theming spec. */
-:root[data-theme="dark"] .mesh-highlight path {
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--mesh-scan-bright) 70%, transparent));
-}
-:root[data-theme="light"] .mesh-highlight path {
-  stroke: var(--color-primary);
-  opacity: 0.45;
-}
-
-/* The "brighten as the scan line passes" effect - every node shares this
-   ONE keyframe, each with its own --pulse-delay (a CSS custom property,
-   computed per-element from its own Y position - see pulseDelay() in
-   FaceMeshHero.jsx) so the brighten blip lands exactly when the scan
-   line's sweep reaches that point, with no per-frame JS. `alternate` plus
-   a duration/delay that matches .face-scan-band exactly (both reference
-   SCAN_DURATION_S = 3.6s) is what keeps this in sync on both the downward
-   AND the return upward pass. Opacity + a slight scale bump only -
-   transform/opacity, nothing else. */
-.mesh-node-pulse {
-  animation: mesh-pulse 3.6s ease-in-out infinite alternate;
-  animation-delay: var(--pulse-delay, 0s);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-/* The handful of "hero" nodes (eye corners, nose tip, chin) - a touch
-   brighter/bigger via a static glow, not a different animation. */
-.mesh-node-hero {
-  opacity: 1;
-}
-:root[data-theme="dark"] .mesh-node-hero {
-  filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--mesh-scan-bright) 85%, transparent));
-}
-@keyframes mesh-pulse {
-  /* Bright at both ends of each local cycle, dim in the middle - with
-     each element's own --pulse-delay one-time-offsetting where in this
-     loop it starts (see the comment above), this lands "bright" close to
-     the moment the scan line's sweep reaches that element on both the
-     downward AND the return upward pass, without needing per-frame JS to
-     track the line's exact position. The parent .mesh-nodes opacity
-     still multiplies on top of this, so nodes keep their own base
-     dimness even while "bright" here. */
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1.6);
-  }
-  50% {
-    opacity: 0.4;
-    transform: scale(1);
-  }
-}
-
-/* --- Ambient particles --------------------------------------------------
-   A static, precomputed ring just outside the head silhouette (see
-   generate-face-mesh.mjs) - each particle gets its own --particle-delay/
-   -duration (same per-element custom-property pattern as --pulse-delay),
-   so the flicker+drift looks organic without any per-frame JS or
-   Math.random() at render time. Transform + opacity only. */
-.face-particles circle {
-  fill: var(--mesh-scan-bright);
-  opacity: 0.25;
-  animation: face-particle-drift var(--particle-duration, 5s) ease-in-out infinite;
-  animation-delay: var(--particle-delay, 0s);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-:root[data-theme="light"] .face-particles circle {
-  fill: var(--color-primary);
-  opacity: 0.18;
-}
-@keyframes face-particle-drift {
-  0%,
-  100% {
-    opacity: 0.15;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 0.55;
-    transform: translateY(-3px);
-  }
-}
-
-/* --- Eyes --------------------------------------------------------------- */
-/* Almond-shaped outlines built from real eye-contour landmarks (not a
-   plain ellipse) - fill: none is set inline in the component; this is
-   just the glow + blink. A static glow behind each eye (never animated
-   itself, per the "static drop-shadow/glow" performance rule) - only the
-   blink (transform: scaleY) loop below actually moves. */
-.face-eyes {
-  /* Tracks --mesh-grad-3 (the mesh's own cyan stop) via color-mix rather
-     than a literal rgba, so this follows the same theme swap the mesh
-     gradient itself gets (see FaceMeshHero.jsx). A SMALL blur radius on
-     purpose - the almond eye outline (built from real eye-contour
-     landmarks) is only ~9 viewBox units tall, under half the height of
-     the old plain ellipse this replaced, so the old 5px radius was wider
-     than the eye itself and flooded the whole almond into a glowing
-     blob/bowtie instead of hugging its outline. */
-  filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--mesh-grad-3) 90%, transparent));
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: face-eyes-blink 5s ease-in-out infinite;
-}
-/* Light mode: no glow at all, not just a fainter one - "remove any heavy
-   glow or drop-shadow" - the thinner mesh strokes and softer nodes above
-   already carry the "calmer" look without needing a glow crutch. */
-:root[data-theme="light"] .face-eyes {
-  filter: none;
-}
-@keyframes face-eyes-blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  95% {
-    transform: scaleY(0.05);
-  }
-  97% {
-    transform: scaleY(1);
-  }
-}
-
-/* --- Lips ----------------------------------------------------------------
-   A thin OUTLINE only - fill="none" is set inline in the component, and
-   there is no separate filled lips shape anywhere in this file or the
-   component (the old "filled teal lips floating on the forehead" bug is
-   structurally impossible now: this path traces the real LIPS loop, drawn
-   in place with the rest of the mouth). */
-.face-lips {
-  stroke-width: 1;
-  opacity: 0.8;
-}
-
-/* --- Scan line -----------------------------------------------------------
-   Clipped to the face outline via clip-path (set inline in the component,
-   referencing the same <clipPath> built from the real outline points) -
-   this is what makes it geometrically impossible for the band to render
-   outside the face shape, unlike the previous unclipped version.
-   --scan-range (set inline, derived from the real outline's bounding
-   box) is how far it travels; `alternate` makes it sweep down then back
-   up, matching "top to bottom and back". 3.6s must match SCAN_DURATION_S
-   in FaceMeshHero.jsx, which the per-node/edge pulse delays above are
-   computed as a fraction of. */
-.face-scan-band {
-  /* Matches the animation's own 0%/100% opacity, so that under
-     prefers-reduced-motion - where the global rule in index.css collapses
-     this to a single near-instant iteration with no fill-mode, reverting
-     to this base (non-animated) state once it "finishes" - the band ends
-     up invisible (no scan line at all) instead of frozen fully-visible
-     at its starting position. */
-  opacity: 0;
-  animation: face-scan-sweep 3.6s ease-in-out infinite alternate;
-}
-/* Light mode: --mesh-grad-3/--mesh-scan-bright (index.css) are already
-   violet-to-blue tones here instead of the dark theme's teal/cyan, so
-   this reads as a quiet violet-to-blue glow with no change needed to the
-   band's own geometry - the soft linear-gradient fade (0 -> bright -> 0,
-   see FaceMeshHero.jsx) already keeps it thin/low-opacity at its edges. */
-@keyframes face-scan-sweep {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  12%,
-  88% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(var(--scan-range, 300px));
-    opacity: 0;
-  }
-}
-
-/* --- Corner brackets ------------------------------------------------------ */
-/* A gentle, synchronized opacity "breathing" loop - reads as an active
-   scanner without being a jarring flash. Static stroke width/color,
-   never animated beyond opacity. */
-.face-brackets {
+/* --- Corner brackets -------------------------------------------------- */
+/* Four independent L-shaped corner marks (two border sides each), pinned
+   to the hero box's own corners with a small outward percentage inset -
+   same positioning context/approach as the HUD chips below, not derived
+   from any mesh data (there's no more silhouette/bbox to derive from
+   now that the mesh is a plain rotating point cloud). A gentle,
+   synchronized opacity "breathing" loop - reads as an active scanner
+   without being a jarring flash. Static border width/color, never
+   animated beyond opacity. */
+.face-bracket {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--mesh-grad-2);
+  border-radius: 3px;
+  pointer-events: none;
   animation: face-brackets-pulse 2.6s ease-in-out infinite;
 }
-/* Light mode: flat violet instead of the 3-stop mesh gradient - "make the
+.face-bracket-tl {
+  top: -4%;
+  left: -4%;
+  border-right: none;
+  border-bottom: none;
+}
+.face-bracket-tr {
+  top: -4%;
+  right: -4%;
+  border-left: none;
+  border-bottom: none;
+}
+.face-bracket-bl {
+  bottom: -4%;
+  left: -4%;
+  border-right: none;
+  border-top: none;
+}
+.face-bracket-br {
+  bottom: -4%;
+  right: -4%;
+  border-left: none;
+  border-top: none;
+}
+/* Light mode: flat violet instead of the mesh's own blue stop - "make the
    corner brackets violet", called out as its own specific ask separate
-   from the mesh's own (now teal-free, but still a gradient) coloring. */
-:root[data-theme="light"] .face-brackets {
-  stroke: var(--color-primary);
+   from the mesh's own coloring. */
+:root[data-theme="light"] .face-bracket {
+  border-color: var(--color-primary);
 }
 @keyframes face-brackets-pulse {
   0%,
@@ -433,14 +250,12 @@
 /* --- Offscreen pause -------------------------------------------------------
    FaceMeshHero.jsx toggles this class via an IntersectionObserver (event-
    based, not a scroll/per-frame listener) whenever the hero scrolls out of
-   view - every animated piece freezes instead of running unseen below the
-   fold. Independent of (and in addition to) prefers-reduced-motion, which
-   is handled globally in index.css. */
-.face-mesh-hero.is-offscreen .mesh-node-pulse,
-.face-mesh-hero.is-offscreen .face-particles circle,
-.face-mesh-hero.is-offscreen .face-eyes,
-.face-mesh-hero.is-offscreen .face-scan-band,
-.face-mesh-hero.is-offscreen .face-brackets {
+   view. The canvas render loop itself already stops drawing in this case
+   (checked directly in the component, not via CSS) - only the corner
+   brackets' CSS keyframe needs an explicit pause here. Independent of
+   (and in addition to) prefers-reduced-motion, which the component also
+   checks directly. */
+.face-mesh-hero.is-offscreen .face-bracket {
   animation-play-state: paused;
 }
 

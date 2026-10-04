@@ -65,7 +65,7 @@ export default function App() {
     <>
       {landingMounted && (
         <div className={route === "landing" ? "page-enter" : "page-leave"}>
-          <LandingPage onLaunch={goToApp} />
+          <LandingPage onLaunch={goToApp} appOpen={route === "app"} />
         </div>
       )}
       {appMounted && (

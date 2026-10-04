@@ -182,7 +182,7 @@ export default function CameraStage({
                 transition={fadeTransition}
               >
                 <div className="camera-idle-face">
-                  <FaceMeshHero className="face-mesh-hero-camera" />
+                  <FaceMeshHero className="face-mesh-hero-camera" scanBand={false} rotationPeriod={16} />
                 </div>
                 <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
                   <CameraIcon />

@@ -91,7 +91,7 @@ function AnimatedHeadline({ text }) {
 // login, sign-up, or pricing - `onLaunch` is the only way this page does
 // anything, and the hero's slide-to-start is the ONLY control that calls
 // it (deliberately just one entry point into the app, not several).
-export default function LandingPage({ onLaunch }) {
+export default function LandingPage({ onLaunch, appOpen = false }) {
   const prefersReducedMotion = useReducedMotion();
   // Starts transparent; gains a blurred background once the page has
   // scrolled even a little, so the nav doesn't compete with the hero
@@ -181,7 +181,7 @@ export default function LandingPage({ onLaunch }) {
               <SlideToStart onComplete={onLaunch} />
             </motion.div>
           </div>
-          <FaceMeshHero className="hero-visual" />
+          <FaceMeshHero className="hero-visual" paused={appOpen} />
         </div>
       </section>
 

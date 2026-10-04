@@ -1,105 +1,94 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion, useMotionValue, useSpring } from "motion/react";
 import { isTouchDevice } from "../../utils/device.js";
 import faceMeshData from "../../assets/face-mesh-data.json";
 
-// The actual head geometry (points/edges/eyes/lips/particles/...) is NOT
-// computed here - it's precomputed once, offline, by
-// scripts/generate-face-mesh.mjs (real face topology from MediaPipe's
-// canonical face model, extended with a hand-authored cranium/hairline/
-// ear/neck) and committed as this JSON file. Importing it is just reading
-// data - there's no geometry math in the browser bundle at all.
-const {
-  points,
-  pointSize,
-  edges,
-  headEdges,
-  headNodeIndices,
-  heroNodes,
-  highlightPolylines,
-  lipsOutline,
-  leftEye,
-  rightEye,
-  headSilhouette,
-  particles,
-  viewWidth,
-  viewHeight,
-} = faceMeshData;
+// The point positions (x, y, z) and tessellation edge indices below are NOT
+// computed here - they're precomputed once, offline, by
+// scripts/generate-face-mesh.mjs from MediaPipe's real canonical face model
+// vertices + FaceLandmarker.FACE_LANDMARKS_TESSELATION connectivity
+// (Copyright 2020 The MediaPipe Authors, Apache License 2.0 - see that
+// script's own header for full provenance) and committed as this JSON
+// file. Nothing else is drawn: there is no eye/lip/nose/neck/outline shape
+// anywhere in this file - only these points and these edges, rendered as a
+// slowly rotating point cloud on a <canvas>.
+const { points: MESH_POINTS, edges: MESH_EDGES, touchIndices: TOUCH_INDICES, radius: MESH_RADIUS } = faceMeshData;
 
 // --- One-time, module-level derived geometry -------------------------------
-// All of this is computed ONCE from the static import above (not per
-// render, not per FaceMeshHero instance - the camera idle panel reuses
-// this same component/module) and stays plain data/strings until render.
+// Computed ONCE (not per render, not per FaceMeshHero instance - the camera
+// idle panel reuses this same module) since isTouchDevice() doesn't change
+// during a session.
+const IS_TOUCH = typeof window !== "undefined" && isTouchDevice();
+const TOUCH_SET = new Set(TOUCH_INDICES);
+const ALL_INDICES = MESH_POINTS.map((_, i) => i);
+const ACTIVE_INDICES = IS_TOUCH ? TOUCH_INDICES : ALL_INDICES;
+const ACTIVE_EDGES = IS_TOUCH ? MESH_EDGES.filter(([a, b]) => TOUCH_SET.has(a) && TOUCH_SET.has(b)) : MESH_EDGES;
 
-const headNodeSet = new Set(headNodeIndices);
-const heroNodeSet = new Set(heroNodes);
-// The eye loop is only ~9x36 viewBox units - 16 individually pulsing node
-// dots packed that tight don't read as separate points, they visually
-// merge with the dedicated almond stroke into a cluttered "bowtie" blob.
-// The almond path (+ iris dot) already fully represents the eye, so its
-// own outline vertices are skipped in the generic mesh-node loop below
-// (unlike every other feature - nose/lips/eyebrows are large enough for
-// their node dots to still read cleanly alongside their own strokes).
-const eyeOutlineSet = new Set([...leftEye.outline, ...rightEye.outline]);
+// --- Rotation/projection constants -----------------------------------------
+const YAW_AMPLITUDE = (20 * Math.PI) / 180; // ~+-20deg, per the spec
+const PITCH_AMPLITUDE = (4 * Math.PI) / 180; // "slight pitch wobble"
+const PITCH_PERIOD_RATIO = 0.55; // wobbles at a different rate than the yaw cycle, so it never looks like a mirrored echo
+const PITCH_PHASE = 1.1;
+const REDUCED_MOTION_YAW = (8 * Math.PI) / 180; // single static frame, slight angle
+const REDUCED_MOTION_PITCH = (2 * Math.PI) / 180;
+const FOCAL_LENGTH = MESH_RADIUS * 2.6; // gentle perspective, not fisheye
+const VIEW_SCALE_DIVISOR = MESH_RADIUS * 2.6; // maps normalized model units to the canvas's own CSS pixel size
+const FRAME_INTERVAL_MS = 1000 / 30; // 30fps cap
+const SCAN_PERIOD_S = 5; // "every few seconds"
+const EDGE_OPACITY = 0.12; // within the 0.08-0.15 hairline spec
 
-// Flattens an edge list into ONE path `d` string ("M x y L x y M x y L x y
-// ...") - each edge is its own M/L pair, so they don't visually connect to
-// each other, but the whole group is still a SINGLE <path> element. This
-// is the "edges merged into a few <path> elements" performance rule: a
-// few hundred <line>s becomes one DOM node per group.
-function edgesToPath(edgeList) {
-  return edgeList.map(([a, b]) => `M${points[a][0].toFixed(2)} ${points[a][1].toFixed(2)} L${points[b][0].toFixed(2)} ${points[b][1].toFixed(2)}`).join(" ");
+// --- Ambient particles -------------------------------------------------
+// Decorative only - not derived from any face landmark, just a sparse,
+// deterministic ring of drifting dots around the mesh. A tiny seeded
+// "random" generator (not Math.random()) keeps placement/phase stable
+// across reloads instead of reshuffling every mount.
+function pseudoRandom(seed) {
+  const x = Math.sin(seed * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
 }
-function chainToPath(indices, closed) {
-  const d = indices.map((i, n) => `${n === 0 ? "M" : "L"}${points[i][0].toFixed(2)} ${points[i][1].toFixed(2)}`).join(" ");
-  return closed ? `${d} Z` : d;
-}
+const PARTICLE_COUNT = 12; // sparser than the old 26
+const PARTICLES = Array.from({ length: PARTICLE_COUNT }, (_, i) => ({
+  angle: (i / PARTICLE_COUNT) * Math.PI * 2 + pseudoRandom(i + 100) * 0.4,
+  ringRadius: MESH_RADIUS * (1.2 + pseudoRandom(i + 200) * 0.3),
+  driftSpeed: 0.05 + pseudoRandom(i + 300) * 0.04,
+  twinklePhase: pseudoRandom(i + 400) * Math.PI * 2,
+  twinkleSpeed: 0.5 + pseudoRandom(i + 500) * 0.4,
+}));
 
-const MESH_EDGES_PATH = edgesToPath(edges);
-const HEAD_EDGES_PATH = edgesToPath(headEdges);
-const HIGHLIGHT_PATHS = highlightPolylines.map((chain) => chainToPath(chain, false));
-const LIPS_PATH = chainToPath(lipsOutline, true);
-const LEFT_EYE_PATH = chainToPath(leftEye.outline, true);
-const RIGHT_EYE_PATH = chainToPath(rightEye.outline, true);
-const HEAD_SILHOUETTE_POINTS = headSilhouette.map((i) => points[i].join(",")).join(" ");
-
-const silhouetteXs = headSilhouette.map((i) => points[i][0]);
-const silhouetteYs = headSilhouette.map((i) => points[i][1]);
-const MIN_X = Math.min(...silhouetteXs);
-const MAX_X = Math.max(...silhouetteXs);
-const MIN_Y = Math.min(...silhouetteYs);
-const MAX_Y = Math.max(...silhouetteYs);
-
-// How long one scan pass takes (top to bottom, or bottom to top on the
-// return swing - see .face-scan-band's `alternate` direction in
-// landing-hero.css). Kept as a JS constant so the per-node "brighten as
-// the line passes" delay below (computed from each point's own Y
-// position) can be expressed as a fraction of the SAME duration the CSS
-// animation uses - the two numbers must agree, which is why the CSS
-// comment next to .face-scan-band points back to this constant.
-const SCAN_DURATION_S = 3.6;
-function pulseDelay(y) {
-  const t = (y - MIN_Y) / (MAX_Y - MIN_Y);
-  return `${(t * SCAN_DURATION_S).toFixed(2)}s`;
+// Converts a "#rrggbb"/"#rgb" CSS custom property value into an rgba()
+// string at the given alpha - canvas needs a concrete color per draw call,
+// it can't reference a CSS variable directly the way the old SVG could.
+function hexToRgba(hex, alpha) {
+  const clean = (hex || "").trim().replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  const value = Number.parseInt(full, 16);
+  if (Number.isNaN(value)) return `rgba(136, 136, 136, ${alpha})`;
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// --- Viewfinder corner brackets --------------------------------------------
-// Four L-shaped brackets framing the head's bounding box (plus a margin),
-// echoing a camera/face-scanner viewfinder - built from the SAME
-// data-derived bounding box as everything else here, not independently
-// hand-placed numbers that could drift out of sync with the mesh.
-const BRACKET_MARGIN = 20;
-const BRACKET_ARM = 26;
-const B_LEFT = MIN_X - BRACKET_MARGIN;
-const B_RIGHT = MAX_X + BRACKET_MARGIN;
-const B_TOP = MIN_Y - BRACKET_MARGIN;
-const B_BOTTOM = MAX_Y + BRACKET_MARGIN;
-const BRACKET_PATHS = [
-  `M${B_LEFT} ${B_TOP + BRACKET_ARM} L${B_LEFT} ${B_TOP} L${B_LEFT + BRACKET_ARM} ${B_TOP}`, // top-left
-  `M${B_RIGHT - BRACKET_ARM} ${B_TOP} L${B_RIGHT} ${B_TOP} L${B_RIGHT} ${B_TOP + BRACKET_ARM}`, // top-right
-  `M${B_LEFT} ${B_BOTTOM - BRACKET_ARM} L${B_LEFT} ${B_BOTTOM} L${B_LEFT + BRACKET_ARM} ${B_BOTTOM}`, // bottom-left
-  `M${B_RIGHT - BRACKET_ARM} ${B_BOTTOM} L${B_RIGHT} ${B_BOTTOM} L${B_RIGHT} ${B_BOTTOM - BRACKET_ARM}`, // bottom-right
-];
+// Reads the mesh's own theme tokens straight from the CSS custom
+// properties (index.css: dark = cyan-blue, light = soft violet at lower
+// opacity) - re-read on every draw (cheap) so a live theme toggle is
+// picked up automatically, no separate observer needed.
+function readThemeColors() {
+  const style = getComputedStyle(document.documentElement);
+  const explicitTheme = document.documentElement.dataset.theme;
+  const isLight = explicitTheme ? explicitTheme === "light" : !window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return {
+    edge: style.getPropertyValue("--mesh-grad-2").trim() || "#3b82f6",
+    point: style.getPropertyValue("--mesh-scan-bright").trim() || "#8be9ff",
+    glow: style.getPropertyValue("--mesh-grad-3").trim() || "#4fb6e8",
+    // The landing page already layers its own frosted CSS glow behind the
+    // hero in light mode (.hero-visual::before, landing-hero.css) - this
+    // canvas-drawn glow stacks on top of that one there, so it needs to
+    // stay much fainter in light mode than in dark mode (where this is
+    // the ONLY glow behind the mesh) to still read as "subtle".
+    glowAlpha: isLight ? 0.04 : 0.12,
+  };
+}
 
 // --- HUD chips --------------------------------------------------------
 // Example starting values - "gently change" over time (see the interval
@@ -125,19 +114,16 @@ function nudgeHudValues(prev) {
   });
 }
 
-// The hero's animated visual: a head built from MediaPipe's real face
-// topology (see scripts/generate-face-mesh.mjs) extended with a cranium/
-// hairline/ears/neck, framed by pulsing viewfinder corner brackets, swept
-// by a scan line clipped to the head's own silhouette, with almond
-// blinking eyes, thin-outline lips, ambient particles, a few floating HUD
-// chips, and a subtle desktop-only cursor-parallax tilt. Purely
+// The hero's animated visual: a real MediaPipe face-mesh point cloud (see
+// scripts/generate-face-mesh.mjs) slowly rotating in 3D on a <canvas>,
+// framed by pulsing viewfinder corner brackets, swept by a soft scan band,
+// with ambient particles, a few floating HUD chips, and a subtle
+// desktop-only cursor-parallax tilt on the whole element. Purely
 // decorative - aria-hidden, since it carries no information beyond
 // illustrating what the app does.
-export default function FaceMeshHero({ className }) {
-  const uid = useId();
-  const gradientId = `face-mesh-gradient-${uid}`;
-  const clipId = `face-mesh-clip-${uid}`;
+export default function FaceMeshHero({ className, paused = false, scanBand = true, rotationPeriod = 11 }) {
   const wrapperRef = useRef(null);
+  const canvasRef = useRef(null);
   const prefersReducedMotion = useReducedMotion();
   const [isOffscreen, setIsOffscreen] = useState(false);
 
@@ -157,8 +143,8 @@ export default function FaceMeshHero({ className }) {
   // --- Pause every animation while the hero scrolls out of view ----------
   // IntersectionObserver fires on actual visibility changes, not per
   // frame, so this stays a one-time (well, occasional) event rather than
-  // a scroll-driven loop. .is-offscreen (landing-hero.css) forces
-  // animation-play-state: paused on every animated piece below.
+  // a scroll-driven loop. Read directly by the render loop below (not
+  // just a CSS class toggle) since the mesh itself is canvas-drawn now.
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return undefined;
@@ -173,7 +159,9 @@ export default function FaceMeshHero({ className }) {
   // motion - never attaches a listener in those cases. Tracks `window`
   // (not just hovering the small face itself) so the tilt reacts across
   // the whole hero area, eased toward its target via a spring so it
-  // feels smooth rather than snapping frame to frame.
+  // feels smooth rather than snapping frame to frame. This is a cursor
+  // INTERACTION, independent of (and layered on top of) the canvas's own
+  // continuous 3D rotation below - not a "drawn face feature".
   const tiltX = useMotionValue(0);
   const tiltY = useMotionValue(0);
   const springTiltX = useSpring(tiltX, { stiffness: 120, damping: 20, mass: 0.6 });
@@ -190,10 +178,6 @@ export default function FaceMeshHero({ className }) {
       const rect = el.getBoundingClientRect();
       const offsetX = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
       const offsetY = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
-      // A few degrees max (clamped via the offset already being roughly
-      // -1..1 near the element, then scaled down) - rotateY follows
-      // horizontal cursor position, rotateX follows vertical (inverted,
-      // so moving the cursor up tilts the top of the face toward it).
       tiltY.set(Math.max(-1, Math.min(1, offsetX)) * 6);
       tiltX.set(Math.max(-1, Math.min(1, offsetY)) * -6);
     }
@@ -202,14 +186,191 @@ export default function FaceMeshHero({ className }) {
     return () => window.removeEventListener("pointermove", handlePointerMove);
   }, [prefersReducedMotion, tiltX, tiltY]);
 
+  // --- The canvas render loop ---------------------------------------------
+  // Owns its own ResizeObserver (so the backing store always matches the
+  // CSS box, scaled for devicePixelRatio) and requestAnimationFrame loop.
+  // Re-runs (tearing down and restarting) whenever anything that changes
+  // HOW it draws changes - paused/isOffscreen/prefersReducedMotion each
+  // flip rarely, so recreating the observer/loop on those transitions is
+  // cheap, not a hot path.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const wrapper = wrapperRef.current;
+    if (!canvas || !wrapper) return undefined;
+    const ctx = canvas.getContext("2d");
+    const size = { width: 0, height: 0 };
+    let cachedGradient = null;
+    let cachedGradientKey = "";
+
+    function resize() {
+      const rect = wrapper.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      size.width = Math.max(1, rect.width);
+      size.height = Math.max(1, rect.height || rect.width);
+      canvas.width = Math.round(size.width * dpr);
+      canvas.height = Math.round(size.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cachedGradient = null; // size changed - rebuild the glow gradient lazily below
+      // Setting canvas.width/height (just above) always clears the bitmap,
+      // even when the new size matches the old one - ResizeObserver always
+      // fires once more asynchronously right after observe() is called
+      // below, which would otherwise wipe out the single static frame drawn
+      // under reduced motion with nothing left to redraw it. The animated
+      // loop doesn't need this (its next tick redraws within ~33ms
+      // regardless), so this only matters for the static case.
+      if (prefersReducedMotion) {
+        draw(REDUCED_MOTION_YAW, REDUCED_MOTION_PITCH, 0);
+      }
+    }
+    resize();
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : null;
+    resizeObserver?.observe(wrapper);
+
+    function draw(yaw, pitch, elapsedS) {
+      const { width, height } = size;
+      if (!width || !height) return;
+      const colors = readThemeColors();
+      const cx = width / 2;
+      const cy = height / 2;
+      const viewScale = Math.min(width, height) / VIEW_SCALE_DIVISOR;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Soft glow behind the face - a cached radial gradient (rebuilt only
+      // when the size or color actually changes, never per-frame).
+      const gradKey = `${width.toFixed(0)}x${height.toFixed(0)}:${colors.glow}`;
+      if (!cachedGradient || cachedGradientKey !== gradKey) {
+        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.min(width, height) * 0.45);
+        glow.addColorStop(0, hexToRgba(colors.glow, colors.glowAlpha));
+        glow.addColorStop(0.6, hexToRgba(colors.glow, colors.glowAlpha * 0.35));
+        glow.addColorStop(1, hexToRgba(colors.glow, 0));
+        cachedGradient = glow;
+        cachedGradientKey = gradKey;
+      }
+      ctx.fillStyle = cachedGradient;
+      ctx.fillRect(0, 0, width, height);
+
+      // Rotate (yaw around Y, then pitch around X) and perspective-project
+      // every active point in one pass, tracking the rotated Z range as we
+      // go so depth shading below can normalize against THIS frame's
+      // actual near/far spread rather than a guessed constant.
+      const cosYaw = Math.cos(yaw);
+      const sinYaw = Math.sin(yaw);
+      const cosPitch = Math.cos(pitch);
+      const sinPitch = Math.sin(pitch);
+      const screenX = new Float64Array(MESH_POINTS.length);
+      const screenY = new Float64Array(MESH_POINTS.length);
+      const rotatedZ = new Float64Array(MESH_POINTS.length);
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const i of ACTIVE_INDICES) {
+        const [x, y, z] = MESH_POINTS[i];
+        const x1 = x * cosYaw + z * sinYaw;
+        const z1 = z * cosYaw - x * sinYaw;
+        const y2 = y * cosPitch - z1 * sinPitch;
+        const z2 = y * sinPitch + z1 * cosPitch;
+        const persp = FOCAL_LENGTH / (FOCAL_LENGTH + z2);
+        screenX[i] = cx + x1 * persp * viewScale;
+        screenY[i] = cy + y2 * persp * viewScale;
+        rotatedZ[i] = z2;
+        if (z2 < minZ) minZ = z2;
+        if (z2 > maxZ) maxZ = z2;
+      }
+      const zRange = Math.max(1, maxZ - minZ);
+
+      // The scan band's current screen-space Y - a repeating top-to-bottom
+      // sweep (not alternating back up), brightening whatever points it's
+      // currently passing over.
+      let bandY = null;
+      let bandHalfHeight = 0;
+      if (scanBand) {
+        bandHalfHeight = Math.min(width, height) * 0.1;
+        const bandT = (elapsedS % SCAN_PERIOD_S) / SCAN_PERIOD_S;
+        bandY = -bandHalfHeight + bandT * (height + bandHalfHeight * 2);
+      }
+
+      // Edges - one merged path, hairline width, low opacity.
+      ctx.beginPath();
+      for (const [a, b] of ACTIVE_EDGES) {
+        ctx.moveTo(screenX[a], screenY[a]);
+        ctx.lineTo(screenX[b], screenY[b]);
+      }
+      ctx.lineWidth = 0.6;
+      ctx.strokeStyle = hexToRgba(colors.edge, EDGE_OPACITY);
+      ctx.stroke();
+
+      // Points - nearer (smaller rotated Z, bigger perspective scale)
+      // reads brighter and slightly larger than farther points.
+      ctx.fillStyle = colors.point;
+      for (const i of ACTIVE_INDICES) {
+        const depthT = (maxZ - rotatedZ[i]) / zRange;
+        let alpha = 0.5 + depthT * 0.45;
+        let pointSize = 1 + depthT * 0.5;
+        if (bandY !== null) {
+          const dist = Math.abs(screenY[i] - bandY);
+          const boost = Math.max(0, 1 - dist / bandHalfHeight);
+          alpha = Math.min(1, alpha + boost * 0.4);
+          pointSize += boost * 0.5;
+        }
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(screenX[i], screenY[i], pointSize, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ambient particles - sparse, slow, independent of the face's own
+      // rotation (2D drift around the mesh's projected footprint only).
+      ctx.fillStyle = colors.point;
+      for (const particle of PARTICLES) {
+        const angle = particle.angle + elapsedS * particle.driftSpeed;
+        const px = cx + Math.cos(angle) * particle.ringRadius * viewScale;
+        const py = cy + Math.sin(angle) * particle.ringRadius * viewScale * 0.9;
+        const twinkle = 0.5 + 0.5 * Math.sin(elapsedS * particle.twinkleSpeed + particle.twinklePhase);
+        ctx.globalAlpha = 0.1 + twinkle * 0.16;
+        ctx.beginPath();
+        ctx.arc(px, py, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Under reduced motion, resize() above already drew the single static
+    // frame (and redraws it if the element is ever resized) - no rAF loop
+    // is scheduled at all.
+    let rafId = null;
+    if (!prefersReducedMotion) {
+      let startTime = null;
+      let lastDrawTime = 0;
+      const tick = (timestamp) => {
+        // Reschedule FIRST, so any guard below never accidentally stops
+        // the loop for good (same shape as AppView.jsx's detectFrame).
+        rafId = requestAnimationFrame(tick);
+        if (paused || isOffscreen || document.hidden) return;
+        if (startTime === null) startTime = timestamp;
+        if (timestamp - lastDrawTime < FRAME_INTERVAL_MS) return; // 30fps cap
+        lastDrawTime = timestamp;
+        const elapsedS = (timestamp - startTime) / 1000;
+        const yaw = YAW_AMPLITUDE * Math.sin((2 * Math.PI * elapsedS) / rotationPeriod);
+        const pitch = PITCH_AMPLITUDE * Math.sin((2 * Math.PI * elapsedS) / (rotationPeriod * PITCH_PERIOD_RATIO) + PITCH_PHASE);
+        draw(yaw, pitch, elapsedS);
+      };
+      rafId = requestAnimationFrame(tick);
+    }
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+    };
+  }, [paused, isOffscreen, prefersReducedMotion, scanBand, rotationPeriod]);
+
   return (
     // Two nested layers on purpose: the OUTER div holds `perspective`
     // (needed for the inner rotateX/rotateY tilt to actually look 3D
     // instead of a flat skew - perspective has to live on a ROTATED
-    // element's parent, never on the element doing the rotating) and is
-    // what `ref` measures for the parallax math below; the INNER
+    // element's PARENT, never on the element doing the rotating) and is
+    // what `ref` measures for the parallax math above; the INNER
     // motion.div is what actually animates (both the one-time entrance
-    // and the continuous tilt).
+    // and the continuous cursor tilt).
     <div
       ref={wrapperRef}
       className={`face-mesh-hero${isOffscreen ? " is-offscreen" : ""}${className ? ` ${className}` : ""}`}
@@ -222,156 +383,27 @@ export default function FaceMeshHero({ className }) {
         transition={{ duration: 0.9, ease: "easeOut" }}
         style={{ rotateX: springTiltX, rotateY: springTiltY }}
       >
-      <svg viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="face-mesh-svg">
-        <defs>
-          {/* stopColor via inline style (not the plain attribute) so these
-              read the theme's --mesh-grad-1/2/3 / --mesh-scan-bright
-              variables (index.css) - lets the mesh go "deeper blue and
-              violet, reduced glow" in light mode. This component is also
-              reused, scaled down, as the camera's idle placeholder, which
-              pins those same variables back to fixed dark values in its own
-              scope (see .face-mesh-hero-camera in camera-stage.css) so it
-              stays dark/vivid there regardless of the page theme. */}
-          <linearGradient id={gradientId} x1="0" y1="0" x2={viewWidth} y2={viewHeight} gradientUnits="userSpaceOnUse">
-            <stop offset="0" style={{ stopColor: "var(--mesh-grad-1)" }} />
-            <stop offset="0.55" style={{ stopColor: "var(--mesh-grad-2)" }} />
-            <stop offset="1" style={{ stopColor: "var(--mesh-grad-3)" }} />
-          </linearGradient>
-          {/* The scan band's own soft vertical gradient - bright in the
-              middle, fading to transparent at both edges, so it reads as
-              a glowing line rather than a hard-edged bar. */}
-          <linearGradient id={`${clipId}-scan`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" style={{ stopColor: "var(--mesh-grad-3)" }} stopOpacity="0" />
-            <stop offset="0.5" style={{ stopColor: "var(--mesh-scan-bright)" }} stopOpacity="0.95" />
-            <stop offset="1" style={{ stopColor: "var(--mesh-grad-3)" }} stopOpacity="0" />
-          </linearGradient>
-          {/* Traces the SAME head-silhouette points used to build the
-              cranium/jaw outline in the generator script - clipping the
-              scan band to this is what makes it geometrically impossible
-              for the scan to render outside the HEAD shape (cranium, not
-              just the face oval). */}
-          <clipPath id={clipId}>
-            <polygon points={HEAD_SILHOUETTE_POINTS} />
-          </clipPath>
-        </defs>
+        <canvas ref={canvasRef} className="face-mesh-canvas" />
 
-        {/* The head-structure group - cranium/hairline/ears/neck - a
-            single merged <path> for the edges, plus its own sparser,
-            calmer (no pulse) node group. Rendered FIRST so the denser
-            face mesh draws on top of it. */}
-        <g className="head-structure">
-          <path d={HEAD_EDGES_PATH} stroke={`url(#${gradientId})`} fill="none" />
-          <g className="head-nodes" fill={`url(#${gradientId})`}>
-            {headNodeIndices.map((i) => (
-              <circle key={i} cx={points[i][0]} cy={points[i][1]} r={pointSize[i]} />
-            ))}
-          </g>
-        </g>
+        {/* Viewfinder corner brackets - fixed, data-independent marks (no
+            more face silhouette to derive a bounding box from now that
+            the mesh is a plain rotating point cloud). */}
+        <span className="face-bracket face-bracket-tl" />
+        <span className="face-bracket face-bracket-tr" />
+        <span className="face-bracket face-bracket-bl" />
+        <span className="face-bracket face-bracket-br" />
 
-        {/* The triangulated face mesh - one merged <path> for every edge
-            (no per-edge animation - this is the "edges merged into a few
-            path elements" performance rule), then nodes on top. Each node
-            gets a --pulse-delay custom property (the same "dynamic value
-            through a CSS custom property" pattern used throughout this
-            app, e.g. the fatigue gauge's --dash-offset) computed from its
-            own Y position, so .mesh-node-pulse's shared keyframe brightens
-            each one at the moment the scan line actually reaches it - no
-            per-frame JS needed for this. */}
-        <path className="mesh-edges" d={MESH_EDGES_PATH} stroke={`url(#${gradientId})`} fill="none" />
-        <g className="mesh-nodes" fill={`url(#${gradientId})`}>
-          {points.map(([x, y], i) => {
-            if (headNodeSet.has(i) || eyeOutlineSet.has(i)) return null;
-            return (
-              <circle
-                key={i}
-                cx={x}
-                cy={y}
-                r={pointSize[i]}
-                className={heroNodeSet.has(i) ? "mesh-node-pulse mesh-node-hero" : "mesh-node-pulse"}
-                style={{ "--pulse-delay": pulseDelay(y) }}
-              />
-            );
-          })}
-        </g>
-
-        {/* Highlighted polylines (cheek + nose bridge) - brighter,
-            separate strokes echoing the reference's "a couple of
-            highlighted polylines" detail. */}
-        <g className="mesh-highlight">
-          {HIGHLIGHT_PATHS.map((d, i) => (
-            <path key={i} d={d} stroke={`url(#${gradientId})`} fill="none" />
-          ))}
-        </g>
-
-        {/* Lips - a thin OUTLINE only, never a filled shape (the old
-            filled-teal-lips-on-the-forehead bug is structurally
-            impossible now: this path is built from the real LIPS loop,
-            positioned with the rest of the mouth, and fill is always
-            "none"). */}
-        <path className="face-lips" d={LIPS_PATH} fill="none" stroke={`url(#${gradientId})`} />
-
-        {/* The two almond eyes (built from MediaPipe's real eye-contour
-            landmarks, not a plain ellipse), each with a bright iris dot -
-            one shared group so the blink keyframe (scaleY) scales both
-            around their shared vertical center in one motion. */}
-        <g className="face-eyes">
-          <path d={LEFT_EYE_PATH} fill="none" stroke={`url(#${gradientId})`} strokeWidth="1.4" />
-          <path d={RIGHT_EYE_PATH} fill="none" stroke={`url(#${gradientId})`} strokeWidth="1.4" />
-          <circle cx={leftEye.center[0]} cy={leftEye.center[1]} r="3.2" fill={`url(#${gradientId})`} className="face-iris" />
-          <circle cx={rightEye.center[0]} cy={rightEye.center[1]} r="3.2" fill={`url(#${gradientId})`} className="face-iris" />
-        </g>
-
-        {/* Ambient particles - a static, precomputed ring just outside the
-            head silhouette (see generate-face-mesh.mjs), replacing the old
-            random-looking dots above the head with an intentional,
-            deterministic drift/flicker. */}
-        <g className="face-particles">
-          {particles.map((p, i) => (
-            <circle key={i} cx={p.x} cy={p.y} r="1.3" style={{ "--particle-delay": `${p.delay}s`, "--particle-duration": `${p.duration}s` }} />
-          ))}
-        </g>
-
-        {/* The scan line - clipped to the head silhouette (see clipId
-            above), animated via a fixed-pixel transform range (this
-            SVG's coordinate space is fixed/non-responsive internally; it
-            scales as a whole via `viewBox`, so raw px values stay correct
-            at every rendered size - a percentage-based transform only
-            works on a box sized to its own content, which this isn't).
-            --scan-range is derived from the real silhouette bounding box
-            (MAX_Y - MIN_Y), not a hand-guessed number, so it always
-            travels exactly the head's own height. */}
-        <rect
-          className="face-scan-band"
-          x={MIN_X - 30}
-          width={MAX_X - MIN_X + 60}
-          y={MIN_Y - 18}
-          height={36}
-          fill={`url(#${clipId}-scan)`}
-          clipPath={`url(#${clipId})`}
-          style={{ "--scan-range": `${MAX_Y - MIN_Y + 20}px` }}
-        />
-
-        {/* Viewfinder corner brackets - a slow, gentle, synchronized
-            opacity breathing loop (see .face-brackets in landing-hero.css)
-            so it reads as an active scanner, not a static decoration. */}
-        <g className="face-brackets" stroke={`url(#${gradientId})`} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none">
-          {BRACKET_PATHS.map((d, i) => (
-            <path key={i} d={d} />
-          ))}
-        </g>
-      </svg>
-
-      {/* HUD chips - plain positioned HTML (not SVG foreignObject) so
-          Geist Mono/tabular numbers render normally. Hidden below the
-          breakpoint where the face itself shrinks down (see
-          .face-hud-chip in landing-hero.css) - at that size there's no
-          room for them without feeling cluttered. */}
-      {[...hudChips, HUD_STATE_CHIP].map((chip) => (
-        <span key={chip.key} className={`face-hud-chip face-hud-chip-${chip.corner}`}>
-          {chip.label} {typeof chip.value === "number" ? chip.value.toFixed(chip.decimals) : chip.value}
-          {chip.suffix ?? ""}
-        </span>
-      ))}
+        {/* HUD chips - plain positioned HTML (not SVG foreignObject) so
+            Geist Mono/tabular numbers render normally. Hidden below the
+            breakpoint where the face itself shrinks down (see
+            .face-hud-chip in landing-hero.css) - at that size there's no
+            room for them without feeling cluttered. */}
+        {[...hudChips, HUD_STATE_CHIP].map((chip) => (
+          <span key={chip.key} className={`face-hud-chip face-hud-chip-${chip.corner}`}>
+            {chip.label} {typeof chip.value === "number" ? chip.value.toFixed(chip.decimals) : chip.value}
+            {chip.suffix ?? ""}
+          </span>
+        ))}
       </motion.div>
     </div>
   );
