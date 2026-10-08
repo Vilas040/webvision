@@ -25,3 +25,7 @@ dist-ssr
 design-refs/
 design-refs/
 design-refs/
+
+# Author-time face-mesh preview renders (scripts/preview-face-mesh.mjs) -
+# visual-check scratch output, never shipped.
+scripts/preview-output/

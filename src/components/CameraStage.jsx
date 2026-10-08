@@ -15,7 +15,7 @@ import FatigueGauge from "./live/FatigueGauge.jsx";
 import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
 import Stepper from "./live/Stepper.jsx";
-import FaceMeshHero from "./landing/FaceMeshHero.jsx";
+import HeadStillImage from "./landing/HeadStillImage.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon } from "./icons/Icons.jsx";
@@ -164,14 +164,13 @@ export default function CameraStage({
               was showing into whichever's next, instead of one vanishing
               and the next popping in on the very next render. */}
           <AnimatePresence>
-            {/* Reuses the landing hero's own face-mesh visual (see
-                FaceMeshHero.jsx) instead of a separate placeholder, scaled
-                down and calmed down via the face-mesh-hero-camera modifier
-                class (camera-stage.css) - same component, no changes made
-                to it. Staying inside this cameraState === "idle" branch is
-                what unmounts it (and stops its parallax listener/HUD
-                interval) the instant the camera turns on - no extra
-                cleanup needed. */}
+            {/* A static pre-rendered head image (see HeadStillImage.jsx) -
+                deliberately NOT the landing hero's live three.js visual:
+                three.js never loads for the app view at all, this is plain
+                markup reusing the hero's own corner-bracket/glow styling
+                (face-mesh-hero-camera, camera-stage.css). Staying inside
+                this cameraState === "idle" branch is what unmounts it the
+                instant the camera turns on. */}
             {cameraState === "idle" && (
               <motion.div
                 key="idle"
@@ -182,7 +181,13 @@ export default function CameraStage({
                 transition={fadeTransition}
               >
                 <div className="camera-idle-face">
-                  <FaceMeshHero className="face-mesh-hero-camera" scanBand={false} rotationPeriod={16} />
+                  <div className="face-mesh-hero-camera">
+                    <HeadStillImage />
+                    <span className="face-bracket face-bracket-tl" />
+                    <span className="face-bracket face-bracket-tr" />
+                    <span className="face-bracket face-bracket-bl" />
+                    <span className="face-bracket face-bracket-br" />
+                  </div>
                 </div>
                 <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
                   <CameraIcon />

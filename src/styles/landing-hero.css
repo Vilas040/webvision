@@ -1,6 +1,7 @@
 /* The hero: headline, tagline, slide-to-start, the aurora background, and
-   the face-mesh visual. See ../components/landing/FaceMeshHero.jsx and
-   AuroraBackground.jsx for the markup these rules style. */
+   the 3D head visual. See ../components/landing/FaceMeshHero.jsx (and
+   headScene.js, its lazily-loaded three.js scene) and AuroraBackground.jsx
+   for the markup these rules style. */
 
 .hero {
   position: relative;
@@ -129,19 +130,15 @@
   }
 }
 
-/* --- Face-mesh hero visual --------------------------------------------
+/* --- 3D head hero visual --------------------------------------------
    See ../components/landing/FaceMeshHero.jsx for the markup - the actual
-   mesh geometry (points/edges) comes from the precomputed
-   src/assets/face-mesh-data.json (see scripts/generate-face-mesh.mjs),
-   not from anything in this file. */
+   head geometry/rendering lives entirely in headScene.js (three.js, lazily
+   imported), drawn into the plain <canvas> below. Nothing in this file
+   styles the head's own content, only the element boxes around it. */
 .face-mesh-hero {
   width: 100%;
   max-width: 420px;
   margin: 0 auto;
-  /* Needed for .face-mesh-tilt's rotateX/rotateY (below) to render as an
-     actual 3D tilt instead of a flat skew - perspective has to live on a
-     rotated element's PARENT, never on the element doing the rotating. */
-  perspective: 900px;
   /* Hosts the light-mode glow pseudo-element below - harmless in dark
      mode (nothing is absolutely positioned against it there). */
   position: relative;
@@ -166,27 +163,31 @@
   pointer-events: none;
 }
 
-/* The element that actually animates - both the one-time entrance (scale
-   + opacity, set via Motion's `initial`/`animate` props in the
-   component) and the continuous desktop-only cursor-parallax tilt
-   (rotateX/rotateY, also Motion, also transform-only). */
+/* The element that plays the one-time entrance (scale + opacity, via
+   Motion's `initial`/`animate` props in the component). The continuous
+   mouse-parallax tilt is NOT a CSS transform here - it's fed into the 3D
+   scene itself (headScene.js) as a small extra yaw/pitch offset, so it
+   doesn't double up with the canvas's own real 3D rotation. */
 .face-mesh-tilt {
-  transform-style: preserve-3d;
   /* Positioning context for the corner brackets/HUD chips below (plain
      position: absolute children) - the canvas itself needs no such
      context, it's sized by .face-mesh-canvas's own width: 100%. */
   position: relative;
 }
 
-/* The actual mesh (points + tessellation edges + glow + scan band) is
-   drawn entirely on this canvas by FaceMeshHero.jsx's own render loop -
-   nothing here styles the mesh content itself, only the element's box.
-   aspect-ratio keeps it square without the component needing to measure
-   and set an explicit pixel height. */
+/* The head (point cloud + wireframe + fresnel surface, or the static
+   fallback <img> under reduced motion/no WebGL) fills this box - nothing
+   here styles its content, only the element's own box. aspect-ratio keeps
+   it square without the component needing to measure and set an explicit
+   pixel height. */
 .face-mesh-canvas {
   width: 100%;
   aspect-ratio: 1 / 1;
   display: block;
+  /* No-op for the <canvas> (sized by its own drawing buffer, set in JS) -
+     keeps the static <img> fallback (HeadStillImage.jsx) from stretching
+     to fill this square box instead of letter-boxing within it. */
+  object-fit: contain;
 }
 
 /* --- Corner brackets -------------------------------------------------- */

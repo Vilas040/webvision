@@ -1,0 +1,82 @@
+<!doctype html>
+<!--
+  Author-time-only harness for the landing hero's 3D head scene
+  (../../src/components/landing/headScene.js) - loads that EXACT module,
+  unbundled, via an import map (so this never becomes a second,
+  hand-reimplemented approximation that could drift from what ships).
+
+  Used by scripts/generate-head-stills.mjs (Playwright + headless Chromium)
+  to pose the real scene at a fixed angle/theme and export a transparent
+  WebP still, and reused ad hoc for visual QA screenshots during
+  development. Never imported by the app itself.
+
+  Query params: ?theme=dark|light&yaw=<degrees>&pitch=<degrees>
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+      }
+      /* The exact --mesh-* tokens headScene.js reads from src/index.css -
+         duplicated here (not a full index.css import) so this harness has
+         no dependency on the app's fonts/full design system, just the few
+         custom properties the scene actually consumes. Values must stay in
+         sync with src/index.css's own :root / :root[data-theme="light"]
+         blocks - both are small and rarely change. */
+      :root {
+        --mesh-grad-2: #3b82f6;
+        --mesh-scan-bright: #8be9ff;
+        --mesh-surface: #3b82f6;
+        --mesh-contour: #8be9ff;
+      }
+      :root[data-theme="light"] {
+        --mesh-grad-2: #5b7ff5;
+        --mesh-scan-bright: #60a5fa;
+        --mesh-surface: #6d4aff;
+        --mesh-contour: #4a2fd1;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/node_modules/three/build/three.module.js",
+          "three/addons/": "/node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="stage" width="800" height="800"></canvas>
+    <script type="module">
+      import { createHeadScene } from "/src/components/landing/headScene.js";
+
+      const params = new URLSearchParams(location.search);
+      const theme = params.get("theme") === "light" ? "light" : "dark";
+      const yawDeg = Number(params.get("yaw") ?? 35);
+      const pitchDeg = Number(params.get("pitch") ?? -4);
+      const quality = params.get("quality") === "touch" ? "touch" : "desktop";
+
+      document.documentElement.dataset.theme = theme;
+
+      const canvas = document.getElementById("stage");
+
+      createHeadScene(canvas, { quality, preserveDrawingBuffer: true }).then((scene) => {
+        scene.resize(canvas.width, canvas.height, 1);
+        scene.setTheme(theme === "light");
+        scene.update(0, { yaw: (yawDeg * Math.PI) / 180, pitch: (pitchDeg * Math.PI) / 180, scanT: null });
+        window.__HARNESS_SCENE__ = scene;
+        document.title = "HARNESS_READY";
+      }).catch((err) => {
+        window.__HARNESS_ERROR__ = err.message || String(err);
+        document.title = "HARNESS_ERROR";
+      });
+    </script>
+  </body>
+</html>

@@ -92,6 +92,11 @@
   --mesh-grad-2: #3b82f6;
   --mesh-grad-3: #4fb6e8;
   --mesh-scan-bright: #8be9ff;
+  /* The shaded tessellation surface + bright feature-contour strokes
+     (FaceMeshHero.jsx's drawShadedSurface/drawContour) - dark theme just
+     aliases the existing cyan-blue tokens above. */
+  --mesh-surface: #3b82f6;
+  --mesh-contour: #8be9ff;
 
   /* --- Theme-independent "always dark glass" overlay colors ---------------
      Used only by elements that must look the SAME regardless of the active
@@ -294,6 +299,12 @@
   --mesh-grad-2: #5b7ff5;
   --mesh-grad-3: #3b82f6;
   --mesh-scan-bright: #60a5fa;
+  /* Violet surface shading + a DELIBERATELY DARKER violet for the feature
+     contours than --color-primary itself - a thin stroke at the accent's
+     own violet reads too washed-out against the pastel landing background;
+     this darker shade clears a noticeably higher contrast ratio there. */
+  --mesh-surface: #6d4aff;
+  --mesh-contour: #4a2fd1;
 
   /* Checked to clear WCAG AA (4.5:1) as plain TEXT against --surface
      (white) - these are DIFFERENT hex values than dark theme's, not a
@@ -420,6 +431,8 @@
   --mesh-grad-2: #3b82f6;
   --mesh-grad-3: #4fb6e8;
   --mesh-scan-bright: #8be9ff;
+  --mesh-surface: #3b82f6;
+  --mesh-contour: #8be9ff;
 
   --color-alert: #4ade80;
   --color-mild: #fbbf24;

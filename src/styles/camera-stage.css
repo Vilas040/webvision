@@ -133,46 +133,26 @@
 /* Scaled down to fit the idle video frame - the landing hero's own version
    runs up to 420px wide. A percentage width keeps it proportional to the
    actual video box at any screen size instead of needing the hero's own
-   set of viewport-width breakpoints. */
+   set of viewport-width breakpoints. position: relative hosts the corner
+   brackets (plain position: absolute children, same markup CameraStage.jsx
+   uses). This is a static image (HeadStillImage.jsx) now, not a canvas -
+   no three.js runs for the app's idle panel. */
 .face-mesh-hero-camera {
+  position: relative;
   width: 42%;
   max-width: 190px;
   min-width: 110px;
   margin: 0 auto;
 }
-
-/* Pinned back to the dark-theme mesh colors, but DARK THEME ONLY - this
-   placeholder sits "on top of the video" (well, in place of it,
-   pre-stream); in dark mode it stays the same vivid purple/blue/cyan it
-   always has. In LIGHT mode this is deliberately NOT pinned - it falls
-   through to the normal cascading --mesh-grad-1/2/3 / --mesh-scan-bright
-   (index.css), which are the new violet/blue light-theme values, so the
-   idle camera placeholder gets the same softened, de-tealed mesh look as
-   the landing hero instead of looking creepy/dark-vivid on a light page.
-   Shadows the page-wide tokens just within this component's scope when it
-   does apply; FaceMeshHero.jsx itself reads them unchanged either way. */
-:root[data-theme="dark"] .face-mesh-hero-camera {
-  --mesh-grad-1: #8b5cf6;
-  --mesh-grad-2: #3b82f6;
-  --mesh-grad-3: #4fb6e8;
-  --mesh-scan-bright: #8be9ff;
+.face-mesh-hero-camera img {
+  width: 100%;
+  display: block;
 }
 
-/* Calmer pace than the landing hero - this is a quiet "waiting" moment,
-   not the hero's attention-grabbing centerpiece. The rotation speed and
-   scan band are controlled via the rotationPeriod/scanBand PROPS passed
-   at the call site (see CameraStage.jsx), not CSS animation timing - the
-   canvas render loop has no CSS keyframes to override here. Only the
-   corner brackets' CSS breathing loop still needs its own pace. */
+/* Calmer pace than the landing hero's own bracket breathing loop - this is
+   a quiet "waiting" moment, not the hero's attention-grabbing centerpiece. */
 .face-mesh-hero-camera .face-bracket {
   animation-duration: 4s;
-}
-
-/* The HUD chips (EAR/PERCLOS/MAR/state) are the hero's "here's what this
-   measures" flourish - not wanted here, since the real metrics are about
-   to appear for real the moment the camera turns on. */
-.face-mesh-hero-camera .face-hud-chip {
-  display: none;
 }
 
 /* Safety valve on the smallest phones: the idle box's height is capped by
