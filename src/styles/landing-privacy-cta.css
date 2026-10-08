@@ -31,8 +31,8 @@
      rounded corners, but (same as every other spotlight card) does NOT
      clip this element's own box-shadow, which paints outside the border
      box regardless - so the cyan glow below is unaffected. */
-  /* A static glow (never animated) - cyan, to tie into the face-mesh's
-     scan-line color and round out the purple-blue-cyan palette. */
+  /* A static glow (never animated) - cyan, to tie into the pixel-eye's
+     own cyan accent and round out the purple-blue-cyan palette. */
   box-shadow: var(--shadow-sm), 0 0 30px -10px rgba(34, 211, 238, 0.4);
 }
 /* Light mode only: the same white-glass + violet border + soft colored

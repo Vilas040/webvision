@@ -4,7 +4,7 @@ import SlideToStart from "../components/SlideToStart.jsx";
 import { LockIcon } from "../components/icons/Icons.jsx";
 import Header from "../components/Header.jsx";
 import AuroraBackground from "../components/landing/AuroraBackground.jsx";
-import FaceMeshHero from "../components/landing/FaceMeshHero.jsx";
+import EyeHero from "../components/landing/EyeHero.jsx";
 import Marquee from "../components/landing/Marquee.jsx";
 import FeatureGrid from "../components/landing/FeatureGrid.jsx";
 import SpotlightCard from "../components/landing/SpotlightCard.jsx";
@@ -181,7 +181,7 @@ export default function LandingPage({ onLaunch, appOpen = false }) {
               <SlideToStart onComplete={onLaunch} />
             </motion.div>
           </div>
-          <FaceMeshHero className="hero-visual" paused={appOpen} />
+          <EyeHero className="hero-visual" paused={appOpen} />
         </div>
       </section>
 

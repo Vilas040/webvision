@@ -78,25 +78,20 @@
   --color-mild-fill: #fbbf24;
   --color-high: #f87171;
 
-  /* --- Face-mesh illustration colors ---------------------------------------
-     Used by FaceMeshHero.jsx (the landing hero's face-mesh AND, scaled
-     down, the camera's idle placeholder) for its mesh gradient (3 stops)
-     and scan-line glow. Separate from --gradient-accent/--color-primary on
-     purpose - this illustration gets its OWN light-theme treatment
-     (deeper, less glowing) rather than just following the brand accent,
-     per the explicit ask. The camera's idle placeholder pins these back to
-     the dark values regardless of theme (see .face-mesh-hero-camera in
-     camera-stage.css) - the overlays on top of the video stay dark glass
-     in both themes, only the LANDING hero adapts. */
-  --mesh-grad-1: #8b5cf6;
-  --mesh-grad-2: #3b82f6;
-  --mesh-grad-3: #4fb6e8;
-  --mesh-scan-bright: #8be9ff;
-  /* The shaded tessellation surface + bright feature-contour strokes
-     (FaceMeshHero.jsx's drawShadedSurface/drawContour) - dark theme just
-     aliases the existing cyan-blue tokens above. */
-  --mesh-surface: #3b82f6;
-  --mesh-contour: #8be9ff;
+  /* --- Pixel-eye illustration colors ----------------------------------------
+     Used by PixelEye.jsx (the landing hero's pixel-art eye AND, scaled
+     down, the camera's idle placeholder - see CameraStage.jsx/EyeHero.jsx).
+     Separate from --gradient-accent/--color-primary on purpose - this
+     illustration gets its OWN light-theme treatment rather than just
+     following the brand accent. Both call sites read these live, so the
+     idle placeholder follows the current theme the same way the hero does. */
+  --eye-navy: #140f2e;
+  --eye-violet: #6d4aff;
+  --eye-cyan: #5ec8f0;
+  --eye-highlight: #ffffff;
+  --eye-sclera: #e7e4ff;
+  --eye-rgb-cyan: #00e5ff;
+  --eye-rgb-magenta: #ff2bd6;
 
   /* --- Theme-independent "always dark glass" overlay colors ---------------
      Used only by elements that must look the SAME regardless of the active
@@ -289,22 +284,17 @@
   --color-accent-from: #6d4aff;
   --color-accent-to: #3b82f6;
 
-  /* Violet-to-blue, no teal - the old 3rd stop (a deep teal/cyan) is what
-     was reading as a solid dark clump near the jaw/mouth where the
-     triangulated mesh is densest, per the "creepy" feedback. Deeper +
-     a smaller/fainter glow than dark's versions (see .face-eyes and the
-     mesh/scan-line light-theme overrides in landing-hero.css for where
-     the "reduced glow" half of this actually applies). */
-  --mesh-grad-1: #6d4aff;
-  --mesh-grad-2: #5b7ff5;
-  --mesh-grad-3: #3b82f6;
-  --mesh-scan-bright: #60a5fa;
-  /* Violet surface shading + a DELIBERATELY DARKER violet for the feature
-     contours than --color-primary itself - a thin stroke at the accent's
-     own violet reads too washed-out against the pastel landing background;
-     this darker shade clears a noticeably higher contrast ratio there. */
-  --mesh-surface: #6d4aff;
-  --mesh-contour: #4a2fd1;
+  /* Indigo/violet/sky, with a real white sclera - deeper and less glowy
+     than dark theme's versions, so the eye reads as inked pixel art on
+     the pastel landing background rather than a glowing dark-mode asset
+     transplanted unchanged. */
+  --eye-navy: #241a66;
+  --eye-violet: #6d4aff;
+  --eye-cyan: #5b9ef5;
+  --eye-highlight: #ffffff;
+  --eye-sclera: #ffffff;
+  --eye-rgb-cyan: #22b8e8;
+  --eye-rgb-magenta: #d946c4;
 
   /* Checked to clear WCAG AA (4.5:1) as plain TEXT against --surface
      (white) - these are DIFFERENT hex values than dark theme's, not a
@@ -346,9 +336,9 @@
   --landing-tint-b: rgba(234, 243, 255, 0.9);
   --landing-tint-c: rgba(247, 240, 255, 0.6);
   --landing-grid-line: rgba(109, 74, 255, 0.16);
-  /* The face-mesh's own frosted backdrop - see .face-mesh-hero::before and
-     .camera-idle-face::before in landing-hero.css/camera-stage.css. */
-  --face-mesh-glow: radial-gradient(circle, #c7b6ff 0%, #9fd3ff 55%, transparent 75%);
+  /* The pixel-eye's own aurora glow backdrop - see .eye-hero-glow in
+     landing-hero.css and .camera-idle-face::before in camera-stage.css. */
+  --eye-glow: radial-gradient(circle, #c7b6ff 0%, #9fd3ff 55%, transparent 75%);
   --blob-lilac: #c7b6ff;
   --blob-sky: #9fd3ff;
   --blob-mint: #a8eedd;
@@ -427,12 +417,13 @@
   --color-accent-from: #a855f7;
   --color-accent-to: #3b82f6;
 
-  --mesh-grad-1: #8b5cf6;
-  --mesh-grad-2: #3b82f6;
-  --mesh-grad-3: #4fb6e8;
-  --mesh-scan-bright: #8be9ff;
-  --mesh-surface: #3b82f6;
-  --mesh-contour: #8be9ff;
+  --eye-navy: #140f2e;
+  --eye-violet: #6d4aff;
+  --eye-cyan: #5ec8f0;
+  --eye-highlight: #ffffff;
+  --eye-sclera: #e7e4ff;
+  --eye-rgb-cyan: #00e5ff;
+  --eye-rgb-magenta: #ff2bd6;
 
   --color-alert: #4ade80;
   --color-mild: #fbbf24;

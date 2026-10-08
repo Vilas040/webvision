@@ -1,7 +1,8 @@
 /* The hero: headline, tagline, slide-to-start, the aurora background, and
-   the 3D head visual. See ../components/landing/FaceMeshHero.jsx (and
-   headScene.js, its lazily-loaded three.js scene) and AuroraBackground.jsx
-   for the markup these rules style. */
+   the pixel-art eye. See ../components/landing/EyeHero.jsx (the chrome:
+   brackets, HUD chips, sway/parallax, mood) and PixelEye.jsx (the actual
+   eye: grid, blink, glitch) and AuroraBackground.jsx for the markup these
+   rules style. */
 
 .hero {
   position: relative;
@@ -12,7 +13,7 @@
 .hero-inner {
   position: relative;
   /* Sits above .aurora-background (z-index: 0, see below), so the text/
-     controls/face-mesh are never hidden behind it. */
+     controls/eye are never hidden behind it. */
   z-index: 1;
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
@@ -130,115 +131,390 @@
   }
 }
 
-/* --- 3D head hero visual --------------------------------------------
-   See ../components/landing/FaceMeshHero.jsx for the markup - the actual
-   head geometry/rendering lives entirely in headScene.js (three.js, lazily
-   imported), drawn into the plain <canvas> below. Nothing in this file
-   styles the head's own content, only the element boxes around it. */
-.face-mesh-hero {
+/* --- Pixel-eye hero visual ----------------------------------------------
+   See ../components/landing/EyeHero.jsx for the chrome markup
+   (brackets/HUD/sway/parallax) and PixelEye.jsx for the eye itself - a
+   plain inline <svg> pixel grid, not a canvas. Nothing in THIS rule
+   styles the eye's own content, only the element box around it. 420-480px
+   on desktop, via PixelEye's own fluid `.pixel-eye-hero` sizing below. */
+.eye-hero {
   width: 100%;
-  max-width: 420px;
+  max-width: 480px;
   margin: 0 auto;
-  /* Hosts the light-mode glow pseudo-element below - harmless in dark
-     mode (nothing is absolutely positioned against it there). */
   position: relative;
-}
-/* Light mode only: the "soft frosted lilac-to-sky radial glow" backdrop
-   for the face mesh, scoped to .hero-visual (LandingPage.jsx's own
-   modifier class on FaceMeshHero) specifically, NOT the bare
-   .face-mesh-hero base class - the camera's idle placeholder
-   (.face-mesh-hero-camera) already has its own equivalent glow, properly
-   sized for its much smaller box (see .camera-idle-face::before in
-   camera-stage.css, which gets the same var(--face-mesh-glow) for light
-   mode) - adding a second one here too would double them up there. Sits
-   behind the SVG/HUD chips (a ::before is the first child, painted before
-   its later siblings, so no z-index is needed). Blurred and static, same
-   "never-animate a blur" rule the aurora blobs follow. */
-:root[data-theme="light"] .hero-visual::before {
-  content: "";
-  position: absolute;
-  inset: -15%;
-  background: var(--face-mesh-glow);
-  filter: blur(30px);
-  pointer-events: none;
 }
 
 /* The element that plays the one-time entrance (scale + opacity, via
-   Motion's `initial`/`animate` props in the component). The continuous
-   mouse-parallax tilt is NOT a CSS transform here - it's fed into the 3D
-   scene itself (headScene.js) as a small extra yaw/pitch offset, so it
-   doesn't double up with the canvas's own real 3D rotation. */
-.face-mesh-tilt {
+   Motion's `initial`/`animate` props in the component). */
+.eye-hero-tilt {
   /* Positioning context for the corner brackets/HUD chips below (plain
-     position: absolute children) - the canvas itself needs no such
-     context, it's sized by .face-mesh-canvas's own width: 100%. */
+     position: absolute children). */
   position: relative;
 }
 
-/* The head (point cloud + wireframe + fresnel surface, or the static
-   fallback <img> under reduced motion/no WebGL) fills this box - nothing
-   here styles its content, only the element's own box. aspect-ratio keeps
-   it square without the component needing to measure and set an explicit
-   pixel height. */
-.face-mesh-canvas {
+/* --- Pixel eye -----------------------------------------------------------
+   PixelEye.jsx renders one 32x18-cell inline SVG (shape-rendering:
+   crispEdges, set on the SVG itself) plus a handful of absolutely-
+   positioned sibling SVGs/divs for the glitch effects and the aurora glow
+   behind it - all stacked via position:absolute/inset:0 over the same
+   box. `.pixel-eye-hero` (no inline size - see PixelEye.jsx) stays fluid,
+   filling `.eye-hero`'s own max-width; the idle camera panel passes a
+   literal px size instead and never hits this rule. */
+.pixel-eye-stage {
+  position: relative;
   width: 100%;
-  aspect-ratio: 1 / 1;
-  display: block;
-  /* No-op for the <canvas> (sized by its own drawing buffer, set in JS) -
-     keeps the static <img> fallback (HeadStillImage.jsx) from stretching
-     to fill this square box instead of letter-boxing within it. */
-  object-fit: contain;
+  aspect-ratio: 32 / 18;
+  margin: 0 auto;
 }
 
-/* --- Corner brackets -------------------------------------------------- */
-/* Four independent L-shaped corner marks (two border sides each), pinned
-   to the hero box's own corners with a small outward percentage inset -
-   same positioning context/approach as the HUD chips below, not derived
-   from any mesh data (there's no more silhouette/bbox to derive from
-   now that the mesh is a plain rotating point cloud). A gentle,
-   synchronized opacity "breathing" loop - reads as an active scanner
-   without being a jarring flash. Static border width/color, never
-   animated beyond opacity. */
-.face-bracket {
+/* A soft, slowly-drifting aurora glow behind the eye, in both themes -
+   static blurred gradient, ONLY `transform` ever moves it (reusing the
+   aurora background's own aurora-drift-3 keyframe by name rather than
+   writing a near-identical one - it's already transform-only). */
+.pixel-eye-glow {
   position: absolute;
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--mesh-grad-2);
+  inset: -40% -22%;
+  background: var(--eye-glow);
+  filter: blur(34px);
+  z-index: -1;
+  pointer-events: none;
+  animation: aurora-drift-3 24s ease-in-out infinite alternate;
+}
+.pixel-eye-stage.is-paused .pixel-eye-glow {
+  animation-play-state: paused;
+}
+
+.pixel-eye-base {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: crispEdges;
+}
+/* The glitch layers (RGB-split ghosts, slice-displacement strips, pixel
+   dropout) and the scanline all sit in the exact same box as the base
+   eye, stacked via inset:0 - each one is its OWN sibling <svg> (not a
+   literal duplicate of the base's path DATA: they all <use> the base's
+   single <g id="pixel-eye-content-...">, so the ~5 merged paths are only
+   ever defined once per instance, just referenced several times). */
+.pixel-eye-ghost,
+.pixel-eye-slice,
+.pixel-eye-dropout {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  shape-rendering: crispEdges;
+  pointer-events: none;
+}
+
+/* --- Colours -------------------------------------------------------------
+   5 flat colours per theme (--eye-navy/-violet/-cyan/-highlight/-sclera,
+   src/index.css) - no gradients, no filters. */
+.pixel-eye-navy {
+  fill: var(--eye-navy);
+}
+.pixel-eye-sclera {
+  fill: var(--eye-sclera);
+}
+.pixel-eye-violet {
+  fill: var(--eye-violet);
+}
+.pixel-eye-highlight {
+  fill: var(--eye-highlight);
+}
+.pixel-eye-zzz {
+  fill: var(--eye-cyan);
+  opacity: 0;
+}
+/* The sleepy "ZZZ" only shows once the eye has actually closed for the
+   High/Microsleep mood - snaps in/out with the mood switch itself (no
+   separate transition), matching the pixel aesthetic's "hard" feel. */
+.pixel-eye-stage[data-mood="high"] .pixel-eye-zzz {
+  opacity: 1;
+}
+
+/* --- Lid + blink -----------------------------------------------------
+   Two states live on the SAME rect: a static "rest" position driven by
+   --lid-rest (0 = open, ~half = droopy, 1 = fully closed - set per mood
+   below), and the animated blink itself, which always swings from
+   whatever --lid-rest currently is, to fully closed, and back - so a
+   droopy mood still blinks fully shut rather than merely twitching.
+   clip-path pins it to the eye's own pixel-staircase silhouette (built in
+   PixelEye.jsx) so it only ever covers the almond opening, never a plain
+   rectangle poking outside it. */
+.pixel-eye-lid {
+  fill: var(--eye-navy);
+  transform-box: fill-box;
+  transform-origin: top;
+  transform: scaleY(var(--lid-rest, 0));
+}
+.pixel-eye-stage[data-mood="mild"] {
+  --lid-rest: 0.45;
+}
+.pixel-eye-stage[data-mood="high"] {
+  --lid-rest: 1;
+}
+/* steps(4, jump-end) on BOTH the closing (0%->45%) and opening (45%->100%)
+   segments is what gives the "4 hard pixel steps" each way, instead of a
+   smooth close/open - set per-keyframe-stop (not once on the whole
+   animation) so the asymmetric close/open durations each still get
+   exactly 4 steps. */
+.pixel-eye-stage.is-blinking .pixel-eye-lid {
+  animation: eye-blink 420ms 1;
+}
+@keyframes eye-blink {
+  0% {
+    transform: scaleY(var(--lid-rest, 0));
+    animation-timing-function: steps(4, jump-end);
+  }
+  45% {
+    transform: scaleY(1);
+    animation-timing-function: steps(4, jump-end);
+  }
+  100% {
+    transform: scaleY(var(--lid-rest, 0));
+  }
+}
+
+/* --- Glitch: RGB split ----------------------------------------------------
+   Two extra real copies of the eye content (PixelEye.jsx renders the same
+   `eyeFace` paths again, not a <use> of the base - a <use>'s shadow tree
+   isn't reachable by an outside descendant selector like the one below),
+   flat-tinted cyan/magenta (a single `path` tag-selector under the
+   ghost's own class beats each region's own single-class fill rule on
+   specificity), screen-blended in dark mode and multiply-blended in
+   light mode so they read as a color-fringe rather than just a dim
+   double image. Zero-cost while idle: no `animation` property at all
+   until .is-blinking/.is-burst adds it, so nothing runs continuously. */
+.pixel-eye-ghost {
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+:root[data-theme="light"] .pixel-eye-ghost {
+  mix-blend-mode: multiply;
+}
+.pixel-eye-ghost-cyan path {
+  fill: var(--eye-rgb-cyan);
+}
+.pixel-eye-ghost-magenta path {
+  fill: var(--eye-rgb-magenta);
+}
+/* Hero: every ordinary blink also gets the glitch treatment, at a modest
+   opacity. Idle: ordinary blinks stay plain - only the rare .is-burst
+   (below) ever glitches there, and more gently. */
+.pixel-eye-hero.is-blinking .pixel-eye-ghost-cyan,
+.pixel-eye-stage.is-burst .pixel-eye-ghost-cyan {
+  opacity: 0.45;
+  animation: eye-rgb-jitter 150ms steps(3, jump-end) 1;
+}
+.pixel-eye-hero.is-blinking .pixel-eye-ghost-magenta,
+.pixel-eye-stage.is-burst .pixel-eye-ghost-magenta {
+  opacity: 0.45;
+  animation: eye-rgb-jitter 150ms steps(3, jump-end) 1 reverse;
+}
+.pixel-eye-stage.is-burst .pixel-eye-ghost-cyan,
+.pixel-eye-stage.is-burst .pixel-eye-ghost-magenta {
+  opacity: 0.6;
+}
+.pixel-eye-idle.is-burst .pixel-eye-ghost-cyan,
+.pixel-eye-idle.is-burst .pixel-eye-ghost-magenta {
+  opacity: 0.3;
+}
+@keyframes eye-rgb-jitter {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(4px, -2px);
+  }
+  100% {
+    transform: translate(-3px, 2px);
+  }
+}
+
+/* --- Glitch: slice displacement -------------------------------------------
+   4 horizontal bands of the same eye content (clip-path: inset(), not a
+   second copy of the geometry), shifting sideways in whole steps -
+   staggered via --slice-delay (same "one shared keyframe, several
+   instances with their own --delay" pattern the old mesh's node twinkle
+   used). */
+.pixel-eye-slice {
+  opacity: 0;
+}
+.pixel-eye-hero.is-blinking .pixel-eye-slice,
+.pixel-eye-stage.is-burst .pixel-eye-slice {
+  opacity: 1;
+  animation: eye-slice-shift 150ms steps(3, jump-end) 1;
+  animation-delay: var(--slice-delay, 0ms);
+}
+@keyframes eye-slice-shift {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  33% {
+    transform: translateX(3%);
+  }
+  66% {
+    transform: translateX(-2%);
+  }
+}
+
+/* --- Glitch: pixel dropout -------------------------------------------------
+   A few small cells flicker to the app's flat --surface color for a
+   frame or two - one shared keyframe for the whole dropout group. */
+.pixel-eye-dropout-path {
+  fill: var(--surface);
+  opacity: 0;
+}
+.pixel-eye-hero.is-blinking .pixel-eye-dropout-path,
+.pixel-eye-stage.is-burst .pixel-eye-dropout-path {
+  animation: eye-pixel-dropout 150ms steps(4, jump-end) 1;
+}
+@keyframes eye-pixel-dropout {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 0;
+  }
+  75% {
+    opacity: 0.6;
+  }
+}
+
+/* --- Glitch burst: scanline ------------------------------------------------
+   A thin bright line sweeping top-to-bottom, ONLY during the periodic
+   stronger burst (every 8-12s on the hero) - never on an ordinary blink. */
+.pixel-eye-scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6%;
+  background: linear-gradient(180deg, transparent, var(--eye-highlight) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.pixel-eye-stage.is-burst .pixel-eye-scanline {
+  animation: eye-scanline-sweep 300ms linear 1;
+}
+.pixel-eye-idle.is-burst .pixel-eye-scanline {
+  opacity: 0.5;
+}
+@keyframes eye-scanline-sweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(1700%);
+    opacity: 0;
+  }
+}
+
+/* --- Safety valve: paused -------------------------------------------------
+   Belt-and-suspenders - PixelEye.jsx already stops scheduling new blinks/
+   bursts the instant `paused` is true (no setTimeout left running at
+   all), but this also force-stops any animation that happened to be
+   mid-flight right when it paused. */
+.pixel-eye-stage.is-paused .pixel-eye-lid,
+.pixel-eye-stage.is-paused .pixel-eye-ghost,
+.pixel-eye-stage.is-paused .pixel-eye-slice,
+.pixel-eye-stage.is-paused .pixel-eye-dropout-path,
+.pixel-eye-stage.is-paused .pixel-eye-scanline {
+  animation-play-state: paused;
+}
+
+/* --- Sway --------------------------------------------------------------
+   A slow, tiny rotateY sway on the whole eye box - perspective lives on
+   the PARENT (.eye-hero-tilt), never on the rotating element itself, or
+   the rotation reads as a flat skew instead of real depth. Parallax
+   (mouse-driven, see EyeHero.jsx) is a separate inline transform applied
+   to this SAME element via Motion's `style` prop, on top of this
+   keyframe. */
+.eye-hero-tilt {
+  perspective: 900px;
+}
+.eye-hero-sway-host {
+  display: block;
+  width: 100%;
+}
+.eye-hero-sway {
+  animation: eye-hero-sway-rotate 9s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+@keyframes eye-hero-sway-rotate {
+  0%,
+  100% {
+    rotate: y -5deg;
+  }
+  50% {
+    rotate: y 5deg;
+  }
+}
+.eye-hero.is-paused .eye-hero-sway {
+  animation-play-state: paused;
+}
+
+/* --- Corner brackets ---------------------------------------------------- */
+/* Four independent double-lined L-shaped corner marks (border-style:
+   double gives the "two parallel lines" look for free, no extra markup),
+   pinned to the hero box's own corners with a small outward percentage
+   inset - same positioning context/approach as the HUD chips below. A
+   gentle, synchronized opacity "breathing" loop - reads as an active
+   scanner without being a jarring flash. */
+.eye-bracket {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-style: double;
+  border-width: 5px;
+  border-color: var(--eye-cyan);
   border-radius: 3px;
   pointer-events: none;
-  animation: face-brackets-pulse 2.6s ease-in-out infinite;
+  animation: eye-brackets-pulse 2.6s ease-in-out infinite;
 }
-.face-bracket-tl {
+.eye-bracket-tl {
   top: -4%;
   left: -4%;
   border-right: none;
   border-bottom: none;
 }
-.face-bracket-tr {
+.eye-bracket-tr {
   top: -4%;
   right: -4%;
   border-left: none;
   border-bottom: none;
 }
-.face-bracket-bl {
+.eye-bracket-bl {
   bottom: -4%;
   left: -4%;
   border-right: none;
   border-top: none;
 }
-.face-bracket-br {
+.eye-bracket-br {
   bottom: -4%;
   right: -4%;
   border-left: none;
   border-top: none;
 }
-/* Light mode: flat violet instead of the mesh's own blue stop - "make the
-   corner brackets violet", called out as its own specific ask separate
-   from the mesh's own coloring. */
-:root[data-theme="light"] .face-bracket {
+/* Light mode: flat violet instead of the eye's own cyan-blue accent -
+   "make the corner brackets violet", matching the rest of the light
+   landing palette. */
+:root[data-theme="light"] .eye-bracket {
   border-color: var(--color-primary);
 }
-@keyframes face-brackets-pulse {
+@keyframes eye-brackets-pulse {
   0%,
   100% {
     opacity: 0.55;
@@ -247,30 +523,21 @@
     opacity: 1;
   }
 }
-
-/* --- Offscreen pause -------------------------------------------------------
-   FaceMeshHero.jsx toggles this class via an IntersectionObserver (event-
-   based, not a scroll/per-frame listener) whenever the hero scrolls out of
-   view. The canvas render loop itself already stops drawing in this case
-   (checked directly in the component, not via CSS) - only the corner
-   brackets' CSS keyframe needs an explicit pause here. Independent of
-   (and in addition to) prefers-reduced-motion, which the component also
-   checks directly. */
-.face-mesh-hero.is-offscreen .face-bracket {
+.eye-hero.is-paused .eye-bracket {
   animation-play-state: paused;
 }
 
 /* --- HUD chips ------------------------------------------------------------ */
 /* Plain positioned HTML text (Geist Mono, via --mono) floating near the
-   face's corners, echoing the viewfinder brackets' 4-corner framing.
-   Percentages are relative to .face-mesh-hero's own box, chosen to sit
-   just outside the bracket positions. */
-.face-hud-chip {
+   eye's corners, echoing the viewfinder brackets' 4-corner framing.
+   Percentages are relative to .eye-hero's own box, chosen to sit just
+   outside the bracket positions. */
+.eye-hud-chip {
   position: absolute;
   padding: 3px var(--space-2);
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--bg) 55%, transparent);
-  border: 1px solid rgba(79, 182, 232, 0.35);
+  border: 1px solid rgba(94, 200, 240, 0.35);
   color: #d6ecfb;
   /* Decorative only (this is the landing hero's mockup HUD, not a real
      metric readout - those stay Geist Mono, see .metric-row-value) - the
@@ -286,27 +553,41 @@
 /* "Light glass HUD chips": the background already adapts (color-mix tracks
    --bg), but the border/text were hardcoded to colors tuned for a dark
    backdrop - too pale to read on the light glass. Violet border + deep
-   indigo text (matching the rest of the light landing palette - teal has
-   been removed from this redesign entirely, see --mesh-grad-3 above). */
-:root[data-theme="light"] .face-hud-chip {
+   indigo text (matching the rest of the light landing palette). */
+:root[data-theme="light"] .eye-hud-chip {
   border-color: var(--landing-card-border);
   color: var(--landing-text-h);
 }
-.face-hud-chip-tl {
+.eye-hud-chip-tl {
   top: 2%;
   left: -6%;
 }
-.face-hud-chip-tr {
+.eye-hud-chip-tr {
   top: 2%;
   right: -10%;
 }
-.face-hud-chip-bl {
+.eye-hud-chip-bl {
   bottom: 6%;
   left: -8%;
 }
-.face-hud-chip-br {
+.eye-hud-chip-br {
   bottom: 6%;
   right: -6%;
+}
+/* The State chip follows PixelEye's mood loop, reusing the real fatigue-
+   state colour tokens (src/index.css) instead of a separate decorative
+   palette. Overrides the plain chip's border/text color above. */
+.eye-hud-chip-state-alert {
+  border-color: color-mix(in srgb, var(--color-alert) 55%, transparent);
+  color: var(--color-alert);
+}
+.eye-hud-chip-state-mild {
+  border-color: color-mix(in srgb, var(--color-mild) 55%, transparent);
+  color: var(--color-mild);
+}
+.eye-hud-chip-state-high {
+  border-color: color-mix(in srgb, var(--color-high) 55%, transparent);
+  color: var(--color-high);
 }
 
 /* --- Aurora background -------------------------------------------------- */
@@ -461,11 +742,11 @@
 }
 
 /* HUD chips only have room to breathe at the desktop size - below the
-   900px breakpoint the face itself shrinks down enough that they'd just
+   900px breakpoint the eye itself shrinks down enough that they'd just
    overlap the headline/tagline text, so they're hidden entirely rather
    than cramped. */
 @media (max-width: 900px) {
-  .face-hud-chip {
+  .eye-hud-chip {
     display: none;
   }
 }
@@ -475,7 +756,7 @@
    instead of a shrunk desktop layout: 100svh/100dvh tall (dvh declared
    second so it wins where supported - svh is the fallback for browsers
    without dvh support, not the other way around), safe-area-aware padding,
-   and the three content groups (face, headline+tagline+chip, slide
+   and the three content groups (eye, headline+tagline+chip, slide
    control) distributed across that full height via .hero-copy's own
    justify-content: space-between - rather than just however tall the
    content naturally is, like before. */
@@ -503,12 +784,12 @@
        that for landscape, where it sits on the SIDE rather than top. */
     padding-inline: var(--safe-left) var(--safe-right);
   }
-  /* flex (not grid) + order is what lets the face render ABOVE the
-     headline on phones (see .face-mesh-hero's order below) WITHOUT
-     changing the actual JSX/DOM order in LandingPage.jsx - the headline
-     stays first in the markup (so a screen reader, or CSS failing to
-     load, still reads copy before decoration), only the VISUAL order
-     changes. flex: 1 lets it fill the rest of .hero's now-fixed height.
+  /* flex (not grid) + order is what lets the eye render ABOVE the
+     headline on phones (see .eye-hero's order below) WITHOUT changing
+     the actual JSX/DOM order in LandingPage.jsx - the headline stays
+     first in the markup (so a screen reader, or CSS failing to load,
+     still reads copy before decoration), only the VISUAL order changes.
+     flex: 1 lets it fill the rest of .hero's now-fixed height.
      align-items: stretch (the default, but .hero-inner's own BASE rule
      above - the desktop grid one - sets align-items: center, which would
      otherwise leak through here unless re-declared) is what lets
@@ -550,15 +831,14 @@
   .hero-privacy-chip {
     display: inline-flex;
   }
-  /* First on screen - about 60-70% of the width, in front of the aurora
-     glow that's already part of this hero section. Width (not max-width)
-     is what keeps it proportional to the screen at every tested size,
-     rather than the old fixed-px tiers that read closer to ~30-49%. 70%
-     of .hero-copy's own (narrower, padded) box lands at ~62-64% of the
-     full screen width, measured and checked at 360/390/430px. */
-  .face-mesh-hero {
+  /* First on screen, above the headline - about 80% of the hero-copy
+     column's own width, in front of the aurora glow that's already part
+     of this hero section. Checked against real layouts from 360px to
+     430px wide - the slide-to-start control still has to fit below it on
+     the same screen. */
+  .eye-hero {
     order: -1;
-    width: 70%;
+    width: 80%;
     max-width: 320px;
     margin: 0 auto var(--space-3);
   }
@@ -592,16 +872,16 @@
 }
 
 /* On short phone viewports (common devices run anywhere from ~640px to
-   ~700px tall), the nav + face + headline + tagline + chip can already use
+   ~700px tall), the nav + eye + headline + tagline + chip can already use
    up most of the screen before even reaching the slide-to-start control -
-   tighten the face size and the gaps between the copy block's lines so the
+   tighten the eye size and the gaps between the copy block's lines so the
    slide control still ends up on-screen without scrolling, the same
    height-budget approach used for the Live view's gauge. Keyed on height,
    not width, so it also kicks in for a short-but-wide window. */
 @media (max-width: 900px) and (max-height: 700px) {
-  .face-mesh-hero {
-    width: 50%;
-    max-width: 160px;
+  .eye-hero {
+    width: 55%;
+    max-width: 180px;
     margin-bottom: var(--space-2);
   }
   .hero-copy {
@@ -611,22 +891,19 @@
 
 /* True landscape phones at the tested widths (360-430px wide, so under
    ~430-500px TALL in landscape) have far less height to work with than
-   the portrait "100svh" composition above assumes - a 60-70%-of-width
-   face mesh simply doesn't fit alongside headline+chip+slide control
-   there. Mirrors App.css's existing landscape-phone video rule (same
+   the portrait "100svh" composition above assumes - an 80%-of-width
+   eye simply doesn't fit alongside headline+chip+slide control there.
+   Mirrors App.css's existing landscape-phone video rule (same
    @media (orientation: landscape) and (max-height: ...) pattern) rather
    than introducing a new technique. Placed last so it wins over the
-   max-height:700px block above when both match. Checked against a real
-   360x360 landscape viewport (a 360-wide phone rotated) - the single
-   tightest case - until the full stack (mesh + headline + tagline + chip
-   + slide control + padding) actually fit without vertical overflow. */
+   max-height:700px block above when both match. */
 @media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
   .hero {
     padding-block: var(--safe-top) var(--safe-bottom);
   }
-  .face-mesh-hero {
-    width: 13%;
-    max-width: 60px;
+  .eye-hero {
+    width: 16%;
+    max-width: 70px;
     margin-bottom: 0;
   }
   .hero-copy {

@@ -15,7 +15,7 @@ export default function ThemeToggle({ className }) {
   const theme = useResolvedTheme();
   const isLight = theme === "light";
   const buttonRef = useRef(null);
-  // Same hook FeatureGrid.jsx/FaceMeshHero.jsx already use elsewhere in
+  // Same hook FeatureGrid.jsx/EyeHero.jsx already use elsewhere in
   // this app, read once here (not re-checked per click) and closed over
   // by handleClick below.
   const prefersReducedMotion = useReducedMotion();

@@ -26,20 +26,6 @@ export default function Footer() {
           An MCA project at Dayananda Sagar College of Engineering.
         </p>
         <p className="landing-footer-credit-name">Built by Vilas G V</p>
-        {/* Required by the hero's 3D head model's CC BY 3.0 license (see
-            public/models/LICENSE-LeePerrySmith.txt) - "always mention
-            where you got them from". */}
-        <p className="landing-footer-attribution">
-          3D head model: "Infinite" by Lee Perry-Smith /{" "}
-          <a href="http://www.ir-ltd.net/" target="_blank" rel="noreferrer">
-            Infinite-Realities
-          </a>
-          , licensed{" "}
-          <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">
-            CC BY 3.0
-          </a>
-          .
-        </p>
       </motion.div>
     </footer>
   );

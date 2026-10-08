@@ -63,9 +63,9 @@
 /* The blinking eye - pinches the whole eye group (outline + iris +
    pupil, see the .logo-eye group in Logo.jsx) shut and back open.
    transform-box/transform-origin keep the scale centered on the eye
-   itself instead of the SVG's corner - same technique as
-   .face-mesh-eyes/.face-mesh-idle-eyes. ~5s sits in the middle of the
-   "every 4 to 6 seconds" range asked for. */
+   itself instead of the SVG's corner - same transform-box: fill-box
+   technique the hero's pixel-eye lid (PixelEye.jsx) uses. ~5s sits in
+   the middle of the "every 4 to 6 seconds" range asked for. */
 .logo-eye {
   transform-box: fill-box;
   transform-origin: center;

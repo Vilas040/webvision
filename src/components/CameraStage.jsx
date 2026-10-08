@@ -7,15 +7,15 @@ import "../styles/live-layout.css";
 import "../styles/live-gauge.css";
 import "../styles/live-metrics.css";
 import "../styles/live-alert.css";
-// Styles FaceMeshHero's markup (mesh/brackets/HUD chips) - see the idle
-// camera-overlay branch below for why this is reused here instead of the
-// old, separate FaceMeshIdle placeholder.
+// Styles EyeHero's markup (brackets/HUD chips) - see the idle camera-
+// overlay branch below for why this is reused here instead of a separate
+// idle-only placeholder.
 import "../styles/landing-hero.css";
 import FatigueGauge from "./live/FatigueGauge.jsx";
 import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
 import Stepper from "./live/Stepper.jsx";
-import HeadStillImage from "./landing/HeadStillImage.jsx";
+import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon } from "./icons/Icons.jsx";
@@ -104,7 +104,7 @@ export default function CameraStage({
   // Every Framer Motion animation below (never the plain CSS
   // transitions/animations elsewhere in this file, which already go
   // through index.css's blanket prefers-reduced-motion rule) checks this
-  // first - same pattern ThemeToggle.jsx/FaceMeshHero.jsx already use.
+  // first - same pattern ThemeToggle.jsx/EyeHero.jsx already use.
   const shouldReduceMotion = useReducedMotion();
   // The camera panel's center -> two-column glide, and back.
   const panelTransition = { duration: shouldReduceMotion ? 0 : 0.6, ease: "easeOut" };
@@ -164,13 +164,14 @@ export default function CameraStage({
               was showing into whichever's next, instead of one vanishing
               and the next popping in on the very next render. */}
           <AnimatePresence>
-            {/* A static pre-rendered head image (see HeadStillImage.jsx) -
-                deliberately NOT the landing hero's live three.js visual:
-                three.js never loads for the app view at all, this is plain
-                markup reusing the hero's own corner-bracket/glow styling
-                (face-mesh-hero-camera, camera-stage.css). Staying inside
-                this cameraState === "idle" branch is what unmounts it the
-                instant the camera turns on. */}
+            {/* The same pixel-art eye as the landing hero (see
+                PixelEye.jsx), small and calm - just the slow blink and a
+                rare gentle glitch (no mood loop, no bursts; see the "idle"
+                variant branch inside PixelEye.jsx), reusing the hero's own
+                corner-bracket/glow styling (eye-hero-camera,
+                camera-stage.css). Staying inside this cameraState ===
+                "idle" branch is what unmounts it the instant the camera
+                turns on. */}
             {cameraState === "idle" && (
               <motion.div
                 key="idle"
@@ -181,12 +182,12 @@ export default function CameraStage({
                 transition={fadeTransition}
               >
                 <div className="camera-idle-face">
-                  <div className="face-mesh-hero-camera">
-                    <HeadStillImage />
-                    <span className="face-bracket face-bracket-tl" />
-                    <span className="face-bracket face-bracket-tr" />
-                    <span className="face-bracket face-bracket-bl" />
-                    <span className="face-bracket face-bracket-br" />
+                  <div className="eye-hero-camera">
+                    <PixelEye variant="idle" />
+                    <span className="eye-bracket eye-bracket-tl" />
+                    <span className="eye-bracket eye-bracket-tr" />
+                    <span className="eye-bracket eye-bracket-bl" />
+                    <span className="eye-bracket eye-bracket-br" />
                   </div>
                 </div>
                 <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>

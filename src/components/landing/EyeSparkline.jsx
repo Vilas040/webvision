@@ -1,7 +1,7 @@
 // A small decorative sparkline for the "Real-time detection" feature card -
 // a stylized eye-openness signal (mostly flat, with one sharp dip standing
 // in for a blink), continuously scrolling. Purely decorative (aria-hidden,
-// like FaceMeshHero's own visual) - it illustrates what the app measures,
+// like EyeHero's own visual) - it illustrates what the app measures,
 // it isn't a real readout.
 
 // One "lap" of the waveform, in the SVG's own coordinate space (0-80 wide,
@@ -47,7 +47,7 @@ export default function EyeSparkline() {
         </g>
       </svg>
       {/* Plain positioned HTML labels, not SVG <text> - same choice
-          FaceMeshHero.jsx's HUD chips already made, so these reliably
+          EyeHero.jsx's HUD chips already made, so these reliably
           pick up the page's own font (see .eye-sparkline-label in
           landing-features.css) with no separate SVG-text font-inheritance
           question to worry about. */}

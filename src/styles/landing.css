@@ -337,20 +337,6 @@
   color: transparent;
 }
 
-/* Small, muted license-attribution line - deliberately quieter than even
-   the credit line above it, since it's a legal footnote, not part of the
-   "built by" byline. */
-.landing-footer-attribution {
-  font-size: var(--text-xs);
-  color: var(--muted);
-  opacity: 0.75;
-  margin: 0;
-}
-.landing-footer-attribution a {
-  color: inherit;
-  text-decoration: underline;
-}
-
 /* --- Slide to start ------------------------------------------------------- */
 /* Shared by the hero AND the final call-to-action section - one control,
    reused as-is (see SlideToStart.jsx), so its styling lives in this

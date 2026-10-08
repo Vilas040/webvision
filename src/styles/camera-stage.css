@@ -1,5 +1,5 @@
 /* Everything specific to the video/camera area: the idle/requesting/
-   loading/denied/error placeholder states, the idle face-mesh
+   loading/denied/error placeholder states, the idle pixel-eye
    illustration, and the calibration prompt. Reuses .video-wrapper/
    .video-el/.canvas-overlay/.video-skeleton/.btn-spinner from App.css
    (already loaded by AppView.jsx) rather than redefining them here. */
@@ -73,17 +73,18 @@
   color: var(--text-h);
 }
 
-/* --- Idle face-mesh (reused from the landing hero) ------------------------
+/* --- Idle pixel-eye (reused from the landing hero) ------------------------
    Replaces the old standalone FaceMeshIdle placeholder with the SAME visual
-   used on the landing page (see ../components/landing/FaceMeshHero.jsx and
-   landing-hero.css, imported above) - the glowing low-poly mesh + viewfinder
+   used on the landing page (see ../components/landing/EyeHero.jsx and
+   landing-hero.css, imported above) - the pixel-art eye + viewfinder
    brackets, just scaled down to fit inside the video frame and calmed down
-   so it doesn't compete with the "Turn on camera" button for attention.
-   Nothing about the shared component or landing-hero.css itself changes -
+   (no mood loop, no bursts - see PixelEye.jsx's "idle" variant) so it
+   doesn't compete with the "Turn on camera" button for attention. Nothing
+   about the shared component or landing-hero.css itself changes -
    everything here is a scoped override via the camera-overlay-idle/
-   camera-idle-face/face-mesh-hero-camera classes below. */
+   camera-idle-face/eye-hero-camera classes below. */
 .camera-overlay-idle {
-  /* More breathing room between the face, the button, and the privacy
+  /* More breathing room between the eye, the button, and the privacy
      line than .camera-overlay's own default --space-3 gap. */
   gap: var(--space-5);
 }
@@ -92,7 +93,7 @@
    the same reason .hero-slide-wrapper needs it (see landing-hero.css's own
    comment): .camera-overlay uses align-items: center, so without an
    explicit width this would shrink to fit its content, leaving the
-   percentage width on .face-mesh-hero-camera below nothing definite to
+   percentage width on .eye-hero-camera below nothing definite to
    resolve against. */
 .camera-idle-face {
   position: relative;
@@ -101,17 +102,19 @@
   justify-content: center;
 }
 
-/* A soft, STATIC glow behind the mesh, in the same purple -> blue palette
+/* A soft, STATIC glow behind the eye, in the same purple -> blue palette
    as the landing hero's aurora background - not a reuse of that component
    itself, which is sized/positioned for a full-bleed hero section and
    would mostly read as one oversized, misplaced smear cropped into a small
    video-frame overlay. Static (never-animated) blur, same rule the real
    aurora blobs follow - cheap, and nothing to pause under reduced motion.
    Dark theme's purple/blue glow is unchanged; light theme swaps to the
-   same frosted lilac-to-sky glow the landing hero's face mesh uses (see
-   --face-mesh-glow in index.css, and .face-mesh-hero::before in
-   landing-hero.css) so the mesh has somewhere light to sit instead of
-   looking harsh floating over the idle panel's own light surface. */
+   same frosted lilac-to-sky glow the landing hero's eye uses (see
+   --eye-glow in index.css, and .pixel-eye-glow in landing-hero.css) so
+   the eye has somewhere light to sit instead of looking harsh floating
+   over the idle panel's own light surface. PixelEye.jsx renders its OWN
+   .pixel-eye-glow too, scaled for the hero - this is a second, smaller
+   one sized for the idle box instead of trying to reuse that one here. */
 .camera-idle-face::before {
   content: "";
   position: absolute;
@@ -127,31 +130,28 @@
   pointer-events: none;
 }
 :root[data-theme="light"] .camera-idle-face::before {
-  background: var(--face-mesh-glow);
+  background: var(--eye-glow);
 }
 
-/* Scaled down to fit the idle video frame - the landing hero's own version
-   runs up to 420px wide. A percentage width keeps it proportional to the
-   actual video box at any screen size instead of needing the hero's own
-   set of viewport-width breakpoints. position: relative hosts the corner
-   brackets (plain position: absolute children, same markup CameraStage.jsx
-   uses). This is a static image (HeadStillImage.jsx) now, not a canvas -
-   no three.js runs for the app's idle panel. */
-.face-mesh-hero-camera {
+/* Scaled down to fit the idle video frame, about 160px - the landing
+   hero's own version runs up to 480px wide. A percentage width keeps it
+   proportional to the actual video box at any screen size instead of
+   needing the hero's own set of viewport-width breakpoints. position:
+   relative hosts the corner brackets (plain position: absolute children,
+   same markup CameraStage.jsx uses). The SAME PixelEye.jsx component as
+   the landing hero, just `variant="idle"` - no mood loop, no bursts, and
+   no three.js/canvas of any kind here. */
+.eye-hero-camera {
   position: relative;
   width: 42%;
-  max-width: 190px;
-  min-width: 110px;
+  max-width: 160px;
+  min-width: 100px;
   margin: 0 auto;
-}
-.face-mesh-hero-camera img {
-  width: 100%;
-  display: block;
 }
 
 /* Calmer pace than the landing hero's own bracket breathing loop - this is
    a quiet "waiting" moment, not the hero's attention-grabbing centerpiece. */
-.face-mesh-hero-camera .face-bracket {
+.eye-hero-camera .eye-bracket {
   animation-duration: 4s;
 }
 
@@ -159,7 +159,7 @@
    the video's own 4:3 placeholder aspect ratio (see .video-el in App.css),
    which leaves much less vertical room than the hero section has (which
    is why this shrinks much further than the hero's own equivalent
-   breakpoint) - face + button + privacy line must all fit inside that
+   breakpoint) - eye + button + privacy line must all fit inside that
    fixed-ratio box without spilling past .video-wrapper's overflow:hidden
    edge. Checked against real layouts from 320px to 430px wide - same
    tightening pattern landing-hero.css/live-layout.css already use at this
@@ -168,8 +168,8 @@
   .camera-overlay-idle {
     gap: var(--space-2);
   }
-  .face-mesh-hero-camera {
-    max-width: 80px;
+  .eye-hero-camera {
+    max-width: 90px;
     min-width: 70px;
   }
 }
