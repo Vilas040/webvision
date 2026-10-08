@@ -163,7 +163,7 @@
 .pixel-eye-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 32 / 18;
+  aspect-ratio: 72 / 40;
   margin: 0 auto;
 }
 
@@ -209,22 +209,51 @@
 }
 
 /* --- Colours -------------------------------------------------------------
-   5 flat colours per theme (--eye-navy/-violet/-cyan/-highlight/-sclera,
-   src/index.css) - no gradients, no filters. */
-.pixel-eye-navy {
-  fill: var(--eye-navy);
+   Fill is now a TRANSLUCENT navy (dark) / white-glass (light) - see
+   --eye-fill in src/index.css - so the hero's own aurora glow
+   (.pixel-eye-glow below) shows through it instead of being blocked by a
+   flat near-white sclera. The outline reads its fill from the per-instance
+   <linearGradient> defined in PixelEye.jsx (violet->cyan / indigo->blue),
+   plus a STATIC drop-shadow glow - never animated, per the glitch safety
+   rules further down. */
+.pixel-eye-fill {
+  fill: var(--eye-fill);
 }
-.pixel-eye-sclera {
-  fill: var(--eye-sclera);
+.pixel-eye-outline {
+  filter: drop-shadow(0 0 1.5px var(--eye-outline-to)) drop-shadow(0 0 4px var(--eye-outline-from));
 }
-.pixel-eye-violet {
-  fill: var(--eye-violet);
+.pixel-eye-iris-outer {
+  fill: var(--eye-iris-outer);
+}
+.pixel-eye-iris-inner {
+  fill: var(--eye-iris-inner);
+}
+.pixel-eye-pupil {
+  fill: var(--eye-pupil);
 }
 .pixel-eye-highlight {
   fill: var(--eye-highlight);
 }
+/* The ONLY group that ever gets a transform: idle glances (PixelEye.jsx's
+   own setTimeout scheduler) and pointer-tracking (EyeHero.jsx, via the
+   imperative setGazeOffset ref) both just write the --gaze-x/-y custom
+   properties (in cells) on the stage div - CSS inheritance carries them
+   down into this group in the base svg AND into the duplicate copies
+   inside the RGB-split ghosts/glitch slices below, so all of them move in
+   lockstep without being set individually. steps() keeps idle glances
+   reading as whole-pixel jumps rather than a smooth slide; pointer-tracking
+   already arrives pre-snapped to whole cells (see EyeHero.jsx), so the
+   transition mostly just smooths the very last sub-cell rounding. */
+.pixel-eye-gaze {
+  transform: translate(calc(var(--gaze-x, 0) * 1px), calc(var(--gaze-y, 0) * 1px));
+  transition: transform 150ms steps(6, jump-end);
+}
+.pixel-eye-nodes {
+  fill: var(--eye-node);
+  filter: drop-shadow(0 0 2px var(--eye-node));
+}
 .pixel-eye-zzz {
-  fill: var(--eye-cyan);
+  fill: var(--eye-outline-from);
   opacity: 0;
 }
 /* The sleepy "ZZZ" only shows once the eye has actually closed for the
@@ -235,19 +264,36 @@
 }
 
 /* --- Lid + blink -----------------------------------------------------
-   Two states live on the SAME rect: a static "rest" position driven by
-   --lid-rest (0 = open, ~half = droopy, 1 = fully closed - set per mood
-   below), and the animated blink itself, which always swings from
-   whatever --lid-rest currently is, to fully closed, and back - so a
-   droopy mood still blinks fully shut rather than merely twitching.
-   clip-path pins it to the eye's own pixel-staircase silhouette (built in
-   PixelEye.jsx) so it only ever covers the almond opening, never a plain
-   rectangle poking outside it. */
-.pixel-eye-lid {
-  fill: var(--eye-navy);
-  transform-box: fill-box;
-  transform-origin: top;
+   The lid is now TWO independently-clipped rects (built in PixelEye.jsx
+   from buildHalfClipPoints, sized to each half's own natural depth -
+   TOP_H/BOT_H) instead of one. Each is anchored (transform-origin) at
+   its OWN far/outer edge - the top lid's "eyebrow" line (y = EYE_CY -
+   TOP_H = 9) and the bottom lid's "under-eye" line (y = EYE_CY + BOT_H =
+   29) - with scaleY growing from 0 (collapsed to a sliver at that outer
+   edge: open) to 1 (full natural height, its FREE edge reaching exactly
+   the hinge row y = EYE_CY = 20: closed). That free edge is the one that
+   visibly sweeps toward the pupil as the lid closes - and is exactly
+   where each lid's lash line (a separate <path> sharing this same
+   class/transform, see PixelEye.jsx's buildLashCells) sits in its own
+   un-scaled geometry, so the lash rides along that sweeping edge for
+   free, with no extra per-frame math. Explicit pixel coordinates (not
+   the top/bottom keywords, which would resolve against the whole
+   viewBox) are what anchor the origin at these exact rows regardless of
+   transform-box. */
+.pixel-eye-lid-top,
+.pixel-eye-lid-bottom {
+  fill: var(--eye-lid);
   transform: scaleY(var(--lid-rest, 0));
+  transition: transform 500ms steps(5, jump-end);
+}
+.pixel-eye-lid-top {
+  transform-origin: 36px 9px;
+}
+.pixel-eye-lid-bottom {
+  transform-origin: 36px 29px;
+}
+.pixel-eye-lid-lash {
+  fill: var(--eye-lash);
 }
 .pixel-eye-stage[data-mood="mild"] {
   --lid-rest: 0.45;
@@ -255,22 +301,25 @@
 .pixel-eye-stage[data-mood="high"] {
   --lid-rest: 1;
 }
-/* steps(4, jump-end) on BOTH the closing (0%->45%) and opening (45%->100%)
-   segments is what gives the "4 hard pixel steps" each way, instead of a
-   smooth close/open - set per-keyframe-stop (not once on the whole
-   animation) so the asymmetric close/open durations each still get
-   exactly 4 steps. */
-.pixel-eye-stage.is-blinking .pixel-eye-lid {
-  animation: eye-blink 420ms 1;
+/* steps(6, jump-end) on BOTH the closing (0%->45%) and opening
+   (45%->100%) segments is what gives the "6 hard pixel steps" each way,
+   instead of a smooth close/open - set per-keyframe-stop (not once on
+   the whole animation) so the asymmetric close/open durations each still
+   get exactly 6 steps. The CSS `animation` here wins over the resting
+   `transition` above while it's running (same property, animations take
+   precedence), then the transition resumes once it ends. */
+.pixel-eye-stage.is-blinking .pixel-eye-lid-top,
+.pixel-eye-stage.is-blinking .pixel-eye-lid-bottom {
+  animation: eye-blink-lid 360ms 1;
 }
-@keyframes eye-blink {
+@keyframes eye-blink-lid {
   0% {
     transform: scaleY(var(--lid-rest, 0));
-    animation-timing-function: steps(4, jump-end);
+    animation-timing-function: steps(6, jump-end);
   }
   45% {
     transform: scaleY(1);
-    animation-timing-function: steps(4, jump-end);
+    animation-timing-function: steps(6, jump-end);
   }
   100% {
     transform: scaleY(var(--lid-rest, 0));
@@ -300,22 +349,30 @@
 .pixel-eye-ghost-magenta path {
   fill: var(--eye-rgb-magenta);
 }
-/* Hero: every ordinary blink also gets the glitch treatment, at a modest
-   opacity. Idle: ordinary blinks stay plain - only the rare .is-burst
-   (below) ever glitches there, and more gently. */
-.pixel-eye-hero.is-blinking .pixel-eye-ghost-cyan,
+/* Hero: every ordinary blink also gets the glitch treatment, but only
+   across the LAST 2 of the blink's 6 steps (delay ~240ms into the 360ms
+   blink, ~120ms duration) - so the lid's own closing motion stays
+   visible first, and the glitch reads as a brief flash right at the end
+   rather than smearing the whole blink. Idle: ordinary blinks stay
+   plain - only the rare .is-burst (below) ever glitches there, and more
+   gently. All ghost opacities stay within the 0.3-0.5 safety range. */
+.pixel-eye-hero.is-blinking .pixel-eye-ghost-cyan {
+  opacity: 0.35;
+  animation: eye-rgb-jitter 120ms steps(3, jump-end) 1;
+  animation-delay: 240ms;
+}
+.pixel-eye-hero.is-blinking .pixel-eye-ghost-magenta {
+  opacity: 0.35;
+  animation: eye-rgb-jitter 120ms steps(3, jump-end) 1 reverse;
+  animation-delay: 240ms;
+}
 .pixel-eye-stage.is-burst .pixel-eye-ghost-cyan {
-  opacity: 0.45;
+  opacity: 0.5;
   animation: eye-rgb-jitter 150ms steps(3, jump-end) 1;
 }
-.pixel-eye-hero.is-blinking .pixel-eye-ghost-magenta,
 .pixel-eye-stage.is-burst .pixel-eye-ghost-magenta {
-  opacity: 0.45;
+  opacity: 0.5;
   animation: eye-rgb-jitter 150ms steps(3, jump-end) 1 reverse;
-}
-.pixel-eye-stage.is-burst .pixel-eye-ghost-cyan,
-.pixel-eye-stage.is-burst .pixel-eye-ghost-magenta {
-  opacity: 0.6;
 }
 .pixel-eye-idle.is-burst .pixel-eye-ghost-cyan,
 .pixel-eye-idle.is-burst .pixel-eye-ghost-magenta {
@@ -342,7 +399,11 @@
 .pixel-eye-slice {
   opacity: 0;
 }
-.pixel-eye-hero.is-blinking .pixel-eye-slice,
+.pixel-eye-hero.is-blinking .pixel-eye-slice {
+  opacity: 1;
+  animation: eye-slice-shift 120ms steps(3, jump-end) 1;
+  animation-delay: calc(240ms + var(--slice-delay, 0ms));
+}
 .pixel-eye-stage.is-burst .pixel-eye-slice {
   opacity: 1;
   animation: eye-slice-shift 150ms steps(3, jump-end) 1;
@@ -368,7 +429,10 @@
   fill: var(--surface);
   opacity: 0;
 }
-.pixel-eye-hero.is-blinking .pixel-eye-dropout-path,
+.pixel-eye-hero.is-blinking .pixel-eye-dropout-path {
+  animation: eye-pixel-dropout 120ms steps(4, jump-end) 1;
+  animation-delay: 240ms;
+}
 .pixel-eye-stage.is-burst .pixel-eye-dropout-path {
   animation: eye-pixel-dropout 150ms steps(4, jump-end) 1;
 }
@@ -427,7 +491,8 @@
    bursts the instant `paused` is true (no setTimeout left running at
    all), but this also force-stops any animation that happened to be
    mid-flight right when it paused. */
-.pixel-eye-stage.is-paused .pixel-eye-lid,
+.pixel-eye-stage.is-paused .pixel-eye-lid-top,
+.pixel-eye-stage.is-paused .pixel-eye-lid-bottom,
 .pixel-eye-stage.is-paused .pixel-eye-ghost,
 .pixel-eye-stage.is-paused .pixel-eye-slice,
 .pixel-eye-stage.is-paused .pixel-eye-dropout-path,
@@ -525,6 +590,31 @@
 }
 .eye-hero.is-paused .eye-bracket {
   animation-play-state: paused;
+}
+
+/* --- Action tag ------------------------------------------------------------
+   A small, thin pixel-font label next to the eye, mirroring whatever the
+   eye is actually doing right now (BLINK/LOOK LEFT/LOOK RIGHT/TRACKING/
+   MICROSLEEP - see EyeHero.jsx's onAction handling). Opacity-only fade
+   (never a layout change - it's always in the DOM, just invisible when
+   there's no current action) so it never shifts neighboring elements. */
+.eye-action-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -9%;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--eye-outline-to);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.eye-action-tag.is-visible {
+  opacity: 0.85;
 }
 
 /* --- HUD chips ------------------------------------------------------------ */

@@ -92,6 +92,20 @@
   --eye-sclera: #e7e4ff;
   --eye-rgb-cyan: #00e5ff;
   --eye-rgb-magenta: #ff2bd6;
+  /* Finer-grid redesign: a translucent navy fill (so the hero's own
+     aurora glow shows through), a violet->cyan gradient outline with a
+     static glow, 3-ring iris colors, a violet lid distinct from the navy
+     fill, a bright lash line, and a cyan node glow matching the HUD
+     brackets. */
+  --eye-fill: rgba(20, 15, 46, 0.45);
+  --eye-outline-from: #8a6bff;
+  --eye-outline-to: #5ec8f0;
+  --eye-iris-outer: #6d4aff;
+  --eye-iris-inner: #5ec8f0;
+  --eye-pupil: #140f2e;
+  --eye-lid: #4a35b8;
+  --eye-lash: #c9d9ff;
+  --eye-node: #5ec8f0;
 
   /* --- Theme-independent "always dark glass" overlay colors ---------------
      Used only by elements that must look the SAME regardless of the active
@@ -295,6 +309,19 @@
   --eye-sclera: #ffffff;
   --eye-rgb-cyan: #22b8e8;
   --eye-rgb-magenta: #d946c4;
+  /* Finer-grid redesign: white-glass fill, a tighter indigo outline
+     gradient (reads as "indigo," not a loud rainbow), the same iris/lid
+     family a touch deeper so it still inks clearly against the pastel
+     landing background. */
+  --eye-fill: rgba(255, 255, 255, 0.7);
+  --eye-outline-from: #4f3bc4;
+  --eye-outline-to: #3b5fd9;
+  --eye-iris-outer: #5a3fe0;
+  --eye-iris-inner: #3b7fe0;
+  --eye-pupil: #241a66;
+  --eye-lid: #5a46d6;
+  --eye-lash: #ffffff;
+  --eye-node: #3b7fe0;
 
   /* Checked to clear WCAG AA (4.5:1) as plain TEXT against --surface
      (white) - these are DIFFERENT hex values than dark theme's, not a
@@ -424,6 +451,15 @@
   --eye-sclera: #e7e4ff;
   --eye-rgb-cyan: #00e5ff;
   --eye-rgb-magenta: #ff2bd6;
+  --eye-fill: rgba(20, 15, 46, 0.45);
+  --eye-outline-from: #8a6bff;
+  --eye-outline-to: #5ec8f0;
+  --eye-iris-outer: #6d4aff;
+  --eye-iris-inner: #5ec8f0;
+  --eye-pupil: #140f2e;
+  --eye-lid: #4a35b8;
+  --eye-lash: #c9d9ff;
+  --eye-node: #5ec8f0;
 
   --color-alert: #4ade80;
   --color-mild: #fbbf24;
