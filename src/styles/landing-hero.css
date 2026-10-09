@@ -153,7 +153,7 @@
 }
 
 /* --- Pixel eye -----------------------------------------------------------
-   PixelEye.jsx renders one 32x18-cell inline SVG (shape-rendering:
+   PixelEye.jsx renders one 72x40-cell inline SVG (shape-rendering:
    crispEdges, set on the SVG itself) plus a handful of absolutely-
    positioned sibling SVGs/divs for the glitch effects and the aurora glow
    behind it - all stacked via position:absolute/inset:0 over the same
@@ -183,24 +183,52 @@
 .pixel-eye-stage.is-paused .pixel-eye-glow {
   animation-play-state: paused;
 }
-
-.pixel-eye-base {
-  display: block;
-  width: 100%;
-  height: 100%;
-  shape-rendering: crispEdges;
+/* A static duplicate of the outline/node paths (see PixelEye.jsx), with
+   the glow filters that USED to sit on the live .pixel-eye-outline/-nodes
+   paths inside the crisp, sometimes-moving-adjacent base svg - moved here
+   so no filter/blur ever touches the same SVG as the tracked iris. Sits
+   behind the base svg (same z-index as the ambient .pixel-eye-glow above,
+   painted after it) but in front of nothing else. */
+.pixel-eye-glow-layer {
+  z-index: -1;
 }
-/* The glitch layers (RGB-split ghosts, slice-displacement strips, pixel
-   dropout) and the scanline all sit in the exact same box as the base
-   eye, stacked via inset:0 - each one is its OWN sibling <svg> (not a
-   literal duplicate of the base's path DATA: they all <use> the base's
+.pixel-eye-outline-glow {
+  filter: drop-shadow(0 0 1.5px var(--eye-outline-to)) drop-shadow(0 0 4px var(--eye-outline-from));
+}
+.pixel-eye-nodes-glow {
+  fill: var(--eye-node);
+  filter: drop-shadow(0 0 2px var(--eye-node));
+}
+
+/* Houses everything crisp (base + the static outline/node glow backdrop +
+   the glitch layers), sized in whole pixels by PixelEye.jsx's own
+   ResizeObserver (see the `cellPx`/`svgPxStyle` comment there) so the cell
+   grid never lands on fractional pixels - kept as its OWN overflow:hidden
+   box, separate from the stage's direct child .pixel-eye-glow (the big
+   blurred ambient div, which intentionally bleeds past the stage via a
+   negative inset and must never be clipped by this). The rare few-px
+   remainder at very small rendered sizes (ResizeObserver clamps to a
+   minimum of 1px/cell) is what this overflow:hidden actually exists to
+   absorb. */
+.pixel-eye-crisp-stack {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* Each one is its OWN sibling <svg> stacked via inset:0 + margin:auto
+   (centers the explicit cellPx*GRID_W/H box the JS sets once it has
+   measured, falling back to 100% until then) - the glitch layers (RGB-split
+   ghosts, slice-displacement strips, pixel dropout) all <use> the base's
    single <g id="pixel-eye-content-...">, so the ~5 merged paths are only
-   ever defined once per instance, just referenced several times). */
+   ever defined once per instance, just referenced several times. */
+.pixel-eye-base,
+.pixel-eye-glow-layer,
 .pixel-eye-ghost,
 .pixel-eye-slice,
 .pixel-eye-dropout {
   position: absolute;
   inset: 0;
+  margin: auto;
   width: 100%;
   height: 100%;
   display: block;
@@ -219,9 +247,11 @@
 .pixel-eye-fill {
   fill: var(--eye-fill);
 }
-.pixel-eye-outline {
-  filter: drop-shadow(0 0 1.5px var(--eye-outline-to)) drop-shadow(0 0 4px var(--eye-outline-from));
-}
+/* .pixel-eye-outline itself needs no rule here anymore: its fill comes from
+   the per-instance gradient via the inline fill="url(...)" attribute in
+   PixelEye.jsx, and its glow (previously a filter right on this crisp,
+   sometimes pointer-tracked-adjacent path) now lives on the separate,
+   never-moving .pixel-eye-outline-glow layer below instead. */
 .pixel-eye-iris-outer {
   fill: var(--eye-iris-outer);
 }
@@ -248,9 +278,17 @@
   transform: translate(calc(var(--gaze-x, 0) * 1px), calc(var(--gaze-y, 0) * 1px));
   transition: transform 150ms steps(6, jump-end);
 }
+/* While the pointer is actively tracked, the iris should jump straight to
+   each new throttled position - no easing/steps smear mid-drag. The
+   steps() transition above still applies for idle glances and for the
+   snap back to center once tracking ends (the stage's data-tracking
+   attribute clears 600ms after the pointer leaves - see EyeHero.jsx). */
+.pixel-eye-stage[data-tracking="true"] .pixel-eye-gaze {
+  transition: none;
+}
+/* No filter here - see .pixel-eye-nodes-glow below. */
 .pixel-eye-nodes {
   fill: var(--eye-node);
-  filter: drop-shadow(0 0 2px var(--eye-node));
 }
 .pixel-eye-zzz {
   fill: var(--eye-outline-from);
@@ -264,15 +302,18 @@
 }
 
 /* --- Lid + blink -----------------------------------------------------
-   The lid is now TWO independently-clipped rects (built in PixelEye.jsx
-   from buildHalfClipPoints, sized to each half's own natural depth -
-   TOP_H/BOT_H) instead of one. Each is anchored (transform-origin) at
-   its OWN far/outer edge - the top lid's "eyebrow" line (y = EYE_CY -
-   TOP_H = 9) and the bottom lid's "under-eye" line (y = EYE_CY + BOT_H =
-   29) - with scaleY growing from 0 (collapsed to a sliver at that outer
+   The lid is TWO independently-clipped rects (built in PixelEye.jsx from
+   buildHalfClipPoints, each sized to the shape's own half-height - EYE_H,
+   symmetric top/bottom) instead of one. Each is anchored (transform-origin)
+   at its OWN far/outer edge - the top lid's "eyebrow" line (y = EYE_CY -
+   EYE_H = 10) and the bottom lid's "under-eye" line (y = EYE_CY + EYE_H =
+   30) - with scaleY growing from 0 (collapsed to a sliver at that outer
    edge: open) to 1 (full natural height, its FREE edge reaching exactly
-   the hinge row y = EYE_CY = 20: closed). That free edge is the one that
-   visibly sweeps toward the pupil as the lid closes - and is exactly
+   the hinge row y = EYE_CY = 20: closed). Because the lens is now
+   symmetric about that hinge row, a full close brings both free edges to
+   meet at exactly the row equidistant from the lens's own two pointed
+   tips - a single line straight through them. That free edge is the one
+   that visibly sweeps toward the pupil as the lid closes - and is exactly
    where each lid's lash line (a separate <path> sharing this same
    class/transform, see PixelEye.jsx's buildLashCells) sits in its own
    un-scaled geometry, so the lash rides along that sweeping edge for
@@ -287,10 +328,10 @@
   transition: transform 500ms steps(5, jump-end);
 }
 .pixel-eye-lid-top {
-  transform-origin: 36px 9px;
+  transform-origin: 36px 10px;
 }
 .pixel-eye-lid-bottom {
-  transform-origin: 36px 29px;
+  transform-origin: 36px 30px;
 }
 .pixel-eye-lid-lash {
   fill: var(--eye-lash);
@@ -355,13 +396,17 @@
    visible first, and the glitch reads as a brief flash right at the end
    rather than smearing the whole blink. Idle: ordinary blinks stay
    plain - only the rare .is-burst (below) ever glitches there, and more
-   gently. All ghost opacities stay within the 0.3-0.5 safety range. */
-.pixel-eye-hero.is-blinking .pixel-eye-ghost-cyan {
+   gently. All ghost opacities stay within the 0.3-0.5 safety range.
+   Suppressed entirely while the pointer is tracking (data-tracking) - a
+   blink still happens on schedule, just with no glitch overlay, per the
+   "calm while hovering" interaction rule (see EyeHero.jsx's pointer
+   handler and PixelEye.jsx's fireBurst pointer-gating). */
+.pixel-eye-hero.is-blinking:not([data-tracking="true"]) .pixel-eye-ghost-cyan {
   opacity: 0.35;
   animation: eye-rgb-jitter 120ms steps(3, jump-end) 1;
   animation-delay: 240ms;
 }
-.pixel-eye-hero.is-blinking .pixel-eye-ghost-magenta {
+.pixel-eye-hero.is-blinking:not([data-tracking="true"]) .pixel-eye-ghost-magenta {
   opacity: 0.35;
   animation: eye-rgb-jitter 120ms steps(3, jump-end) 1 reverse;
   animation-delay: 240ms;
@@ -399,7 +444,7 @@
 .pixel-eye-slice {
   opacity: 0;
 }
-.pixel-eye-hero.is-blinking .pixel-eye-slice {
+.pixel-eye-hero.is-blinking:not([data-tracking="true"]) .pixel-eye-slice {
   opacity: 1;
   animation: eye-slice-shift 120ms steps(3, jump-end) 1;
   animation-delay: calc(240ms + var(--slice-delay, 0ms));
@@ -429,7 +474,7 @@
   fill: var(--surface);
   opacity: 0;
 }
-.pixel-eye-hero.is-blinking .pixel-eye-dropout-path {
+.pixel-eye-hero.is-blinking:not([data-tracking="true"]) .pixel-eye-dropout-path {
   animation: eye-pixel-dropout 120ms steps(4, jump-end) 1;
   animation-delay: 240ms;
 }
@@ -452,40 +497,6 @@
   }
 }
 
-/* --- Glitch burst: scanline ------------------------------------------------
-   A thin bright line sweeping top-to-bottom, ONLY during the periodic
-   stronger burst (every 8-12s on the hero) - never on an ordinary blink. */
-.pixel-eye-scanline {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 6%;
-  background: linear-gradient(180deg, transparent, var(--eye-highlight) 55%, transparent);
-  opacity: 0;
-  pointer-events: none;
-}
-.pixel-eye-stage.is-burst .pixel-eye-scanline {
-  animation: eye-scanline-sweep 300ms linear 1;
-}
-.pixel-eye-idle.is-burst .pixel-eye-scanline {
-  opacity: 0.5;
-}
-@keyframes eye-scanline-sweep {
-  0% {
-    transform: translateY(-100%);
-    opacity: 0;
-  }
-  15%,
-  80% {
-    opacity: 0.85;
-  }
-  100% {
-    transform: translateY(1700%);
-    opacity: 0;
-  }
-}
-
 /* --- Safety valve: paused -------------------------------------------------
    Belt-and-suspenders - PixelEye.jsx already stops scheduling new blinks/
    bursts the instant `paused` is true (no setTimeout left running at
@@ -495,8 +506,7 @@
 .pixel-eye-stage.is-paused .pixel-eye-lid-bottom,
 .pixel-eye-stage.is-paused .pixel-eye-ghost,
 .pixel-eye-stage.is-paused .pixel-eye-slice,
-.pixel-eye-stage.is-paused .pixel-eye-dropout-path,
-.pixel-eye-stage.is-paused .pixel-eye-scanline {
+.pixel-eye-stage.is-paused .pixel-eye-dropout-path {
   animation-play-state: paused;
 }
 

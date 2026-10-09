@@ -13,35 +13,37 @@ const GRID_W = 72;
 const GRID_H = 40;
 const EYE_CX = 36;
 const EYE_CY = 20; // also the eyelids' hinge row - see the lid-split comment below
-const EYE_A = 24; // half-width of the almond opening
-const TOP_H = 11; // upper lid arc height (taller/rounder)
-const BOT_H = 9; // lower lid arc height (shallower)
-const IRIS_OUTER_R = 7.6; // violet ring
-const IRIS_INNER_R = 4.6; // cyan-blue ring
-const PUPIL_R = 2.3; // dark pupil
-const HIGHLIGHT_CELL = [33, 17]; // a single glint, inside the inner ring near the pupil
+const EYE_A = 22; // half-width of the almond lens -> 44 cells wide
+const EYE_H = 10; // half-height, symmetric top/bottom -> 20 cells tall
+const PLATEAU_HALF_W = 6; // the flat top/bottom segment's half-width (12 cells flat)
+const TIP_HALF_H = 1; // half-height the stepped sides taper down to at the pointed tips
+const IRIS_OUTER_R = 5.5; // violet ring
+const IRIS_INNER_R = 4; // cyan-blue ring/gap
+const PUPIL_R = 3; // dark pupil
+const HIGHLIGHT_OFFSET_X = 1.6; // the highlight notch's own center, offset up-right from the
+const HIGHLIGHT_OFFSET_Y = -1.6; // pupil's center - carved OUT of the pupil disk below, not painted on top
+const HIGHLIGHT_R = 1.3;
 const GAZE_MAX_X = 12; // cells - pointer-tracking clamp (idle glances stay well under this)
 const GAZE_MAX_Y = 6;
-// A few trailing "lash" strokes off the outer (right) corner - decorative
-// ink, painted with the outline's own gradient/glow.
-const LASH_CELLS = [
-  [58, 11],
-  [60, 9],
-  [62, 9],
-  [60, 13],
-];
 
-// True if cell (x, y)'s center falls inside the almond opening - a simple
-// quarter-ellipse boundary per column, asymmetric top/bottom so the upper
-// lid arcs higher than the lower one (a normal eye shape, not a lens).
+// True if cell (x, y)'s center falls inside the almond lens: pointed tips
+// at the left/right extremes, stepped diagonal sides rising toward a flat,
+// wider top/bottom plateau at the center - mirrored top/bottom (unlike the
+// old quarter-ellipse this replaces), so the lid hinge at EYE_CY is exactly
+// the shape's own vertical center (see the lid-split comment below for why
+// that symmetry is what makes a full blink close to a single line between
+// the two tips, with no special-casing needed).
+function lensHalfHeight(absDx) {
+  if (absDx >= EYE_A) return 0;
+  if (absDx <= PLATEAU_HALF_W) return EYE_H;
+  const t = (absDx - PLATEAU_HALF_W) / (EYE_A - PLATEAU_HALF_W);
+  return EYE_H - t * (EYE_H - TIP_HALF_H);
+}
 function insideLens(x, y) {
-  const dx = x + 0.5 - EYE_CX;
-  if (Math.abs(dx) > EYE_A) return false;
-  const t = Math.max(0, 1 - (dx / EYE_A) ** 2);
-  const topBound = TOP_H * Math.sqrt(t);
-  const botBound = BOT_H * Math.sqrt(t);
+  const absDx = Math.abs(x + 0.5 - EYE_CX);
+  if (absDx > EYE_A) return false;
   const dy = y + 0.5 - EYE_CY;
-  return dy >= -topBound && dy <= botBound;
+  return Math.abs(dy) <= lensHalfHeight(absDx);
 }
 // A lens cell is part of the OUTLINE ring if any 4-neighbor falls outside
 // the lens - gives a clean 1-cell staircase border for free, no separate
@@ -53,6 +55,12 @@ function isOutlineCell(x, y) {
 function irisDist(x, y) {
   return Math.hypot(x + 0.5 - EYE_CX, y + 0.5 - EYE_CY);
 }
+// The highlight notch: a small bite taken out of the pupil disk (not
+// painted over it), offset up-right from the pupil's own center - reads as
+// a glint, same as the reference icon's notch.
+function isHighlightCell(x, y) {
+  return Math.hypot(x + 0.5 - (EYE_CX + HIGHLIGHT_OFFSET_X), y + 0.5 - (EYE_CY + HIGHLIGHT_OFFSET_Y)) <= HIGHLIGHT_R;
+}
 
 // Builds one merged <path> `d` string from a list of integer grid cells -
 // each cell becomes its own "M x y h1 v1 h-1 Z" unit-square subpath, same
@@ -62,6 +70,37 @@ function cellsToPath(cells) {
   return cells.map(([x, y]) => `M${x} ${y} h1 v1 h-1 Z`).join(" ");
 }
 
+// The lens's own extremities (left tip, right tip, top/bottom center),
+// scanned once directly from insideLens - rather than hand-guessed
+// coordinates, so NODE_CELLS/LASH_CELLS below stay correct through any
+// later tuning of the shape constants above.
+function findLensExtremes() {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let y = 0; y < GRID_H; y += 1) {
+    for (let x = 0; x < GRID_W; x += 1) {
+      if (!insideLens(x, y)) continue;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return { minX, maxX, minY, maxY };
+}
+const { minX: LENS_MIN_X, maxX: LENS_MAX_X, minY: LENS_MIN_Y, maxY: LENS_MAX_Y } = findLensExtremes();
+
+// A few trailing "lash" strokes off the outer (right) corner - decorative
+// ink, painted with the outline's own gradient/glow.
+const LASH_CELLS = [
+  [LENS_MAX_X - 1, EYE_CY - 9],
+  [LENS_MAX_X + 1, EYE_CY - 11],
+  [LENS_MAX_X + 3, EYE_CY - 11],
+  [LENS_MAX_X + 1, EYE_CY - 7],
+];
+
 // Classifies every one of the 72x40 cells exactly once, at module load -
 // never recomputed per render, per instance, or per frame.
 const outlineCells = [];
@@ -69,6 +108,7 @@ const fillCells = [];
 const irisOuterCells = [];
 const irisInnerCells = [];
 const pupilCells = [];
+const highlightCells = [];
 for (let y = 0; y < GRID_H; y += 1) {
   for (let x = 0; x < GRID_W; x += 1) {
     if (!insideLens(x, y)) continue;
@@ -85,7 +125,7 @@ for (let y = 0; y < GRID_H; y += 1) {
     fillCells.push([x, y]);
     const dist = irisDist(x, y);
     if (dist <= PUPIL_R) {
-      pupilCells.push([x, y]);
+      (isHighlightCell(x, y) ? highlightCells : pupilCells).push([x, y]);
     } else if (dist <= IRIS_INNER_R) {
       irisInnerCells.push([x, y]);
     } else if (dist <= IRIS_OUTER_R) {
@@ -94,32 +134,27 @@ for (let y = 0; y < GRID_H; y += 1) {
   }
 }
 outlineCells.push(...LASH_CELLS);
-const highlightCells = [HIGHLIGHT_CELL];
-// Remove the highlight cell from whichever ring it landed in, so it isn't
-// painted over by that ring's path drawn before it.
-const highlightKey = HIGHLIGHT_CELL.join(",");
-const irisInnerCellsFinal = irisInnerCells.filter(([x, y]) => `${x},${y}` !== highlightKey);
 
 // 4 small 2x2 "node" clusters at the lens's own extremities (left tip,
 // right tip, top/bottom center) - tiny glowing marks echoing the HUD's own
 // corner brackets, always visible (never clipped by the lid).
 const NODE_CELLS = [
-  [9, 19],
-  [10, 19],
-  [9, 20],
-  [10, 20],
-  [61, 19],
-  [62, 19],
-  [61, 20],
-  [62, 20],
-  [35, 5],
-  [36, 5],
-  [35, 6],
-  [36, 6],
-  [35, 31],
-  [36, 31],
-  [35, 32],
-  [36, 32],
+  [LENS_MIN_X, EYE_CY - 1],
+  [LENS_MIN_X + 1, EYE_CY - 1],
+  [LENS_MIN_X, EYE_CY],
+  [LENS_MIN_X + 1, EYE_CY],
+  [LENS_MAX_X - 1, EYE_CY - 1],
+  [LENS_MAX_X, EYE_CY - 1],
+  [LENS_MAX_X - 1, EYE_CY],
+  [LENS_MAX_X, EYE_CY],
+  [EYE_CX - 1, LENS_MIN_Y],
+  [EYE_CX, LENS_MIN_Y],
+  [EYE_CX - 1, LENS_MIN_Y + 1],
+  [EYE_CX, LENS_MIN_Y + 1],
+  [EYE_CX - 1, LENS_MAX_Y - 1],
+  [EYE_CX, LENS_MAX_Y - 1],
+  [EYE_CX - 1, LENS_MAX_Y],
+  [EYE_CX, LENS_MAX_Y],
 ];
 
 // A tiny blocky "Z" glyph (3 wide, 4 tall: top bar, a bold 2-cell-wide
@@ -145,16 +180,16 @@ const zzzCells = [...zGlyph(44, 0), ...zGlyph(51, 0), ...zGlyph(58, 0)];
 // a frame or two during a glitch - filled with the app's own flat surface
 // color so they read as a dropped-out notch, not a new hue.
 const DROPOUT_CELLS = [
-  [20, 14],
-  [50, 25],
-  [44, 12],
+  [22, 16],
+  [48, 24],
+  [44, 13],
   [28, 27],
 ];
 
 const OUTLINE_PATH = cellsToPath(outlineCells);
 const FILL_PATH = cellsToPath(fillCells);
 const IRIS_OUTER_PATH = cellsToPath(irisOuterCells);
-const IRIS_INNER_PATH = cellsToPath(irisInnerCellsFinal);
+const IRIS_INNER_PATH = cellsToPath(irisInnerCells);
 const PUPIL_PATH = cellsToPath(pupilCells);
 const HIGHLIGHT_PATH = cellsToPath(highlightCells);
 const NODE_PATH = cellsToPath(NODE_CELLS);
@@ -284,8 +319,31 @@ const PixelEye = forwardRef(function PixelEye({ variant = "hero", paused = false
   const [gazeDirection, setGazeDirection] = useState("center");
   const [isTracking, setIsTracking] = useState(false);
   const [actionTag, setActionTag] = useState(null);
+  const [cellPx, setCellPx] = useState(null);
   const pendingDoubleBlinkRef = useRef(false);
   const pointerActiveRef = useRef(false);
+
+  // Measures the stage's actually-available width and snaps the rendered
+  // SVGs to a whole-number pixel size that's also a whole multiple of
+  // GRID_W/GRID_H cells - a fluid width:100% box can land the grid on
+  // fractional/half pixels (blur despite shape-rendering: crispEdges
+  // below), whole-pixel cells can't. The outer .pixel-eye-stage box stays
+  // fluid for layout purposes; only the crisp SVGs themselves (see
+  // .pixel-eye-crisp-stack in landing-hero.css) get this explicit size,
+  // centered within that box.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (!width) return;
+      const cell = Math.max(1, Math.floor(width / GRID_W));
+      setCellPx((prev) => (prev === cell ? prev : cell));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const svgPxStyle = cellPx ? { width: cellPx * GRID_W, height: cellPx * GRID_H } : undefined;
   // Read inside the scheduler's setTimeout chain, which intentionally
   // doesn't restart on every mood change (see the effect below) - a plain
   // closure over `mood` would go stale, so the latest value is mirrored
@@ -418,13 +476,16 @@ const PixelEye = forwardRef(function PixelEye({ variant = "hero", paused = false
         setMood((prev) => {
           const nextIndex = (MOOD_SEQUENCE.indexOf(prev) + 1) % MOOD_SEQUENCE.length;
           const next = MOOD_SEQUENCE[nextIndex];
-          if (prev === "high") fireBurst(); // snaps open with a glitch burst
+          // Snaps open with a glitch burst, UNLESS the pointer is currently
+          // tracking - the mood still advances either way, only the burst
+          // itself is held back while the eye should read as calm/focused.
+          if (prev === "high" && !pointerActiveRef.current) fireBurst();
           return next;
         });
         nextMoodAt = t + randomBetween(MOOD_INTERVAL);
       }
       if (t >= nextBurstAt) {
-        fireBurst();
+        if (!pointerActiveRef.current) fireBurst();
         nextBurstAt = t + randomBetween(isHero ? BURST_INTERVAL : [9000, 15000]);
       }
       const delay = Math.max(150, Math.min(400, Math.min(nextBlinkAt, nextGlanceAt, nextMoodAt, nextBurstAt) - Date.now()));
@@ -474,78 +535,99 @@ const PixelEye = forwardRef(function PixelEye({ variant = "hero", paused = false
     >
       <div className="pixel-eye-glow" />
 
-      <svg className="pixel-eye-base" viewBox={`0 0 ${GRID_W} ${GRID_H}`} shapeRendering="crispEdges">
-        <defs>
-          <linearGradient id={outlineGradId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" style={{ stopColor: "var(--eye-outline-from)" }} />
-            <stop offset="100%" style={{ stopColor: "var(--eye-outline-to)" }} />
-          </linearGradient>
-          <clipPath id={lensClipId}>
-            <polygon points={LENS_CLIP_POINTS.map(([x, y]) => `${x},${y}`).join(" ")} />
-          </clipPath>
-          <clipPath id={topClipId}>
-            <polygon points={TOP_LID_CLIP_POINTS.map(([x, y]) => `${x},${y}`).join(" ")} />
-          </clipPath>
-          <clipPath id={bottomClipId}>
-            <polygon points={BOTTOM_LID_CLIP_POINTS.map(([x, y]) => `${x},${y}`).join(" ")} />
-          </clipPath>
-        </defs>
-        <g id={contentId}>{eyeFace}</g>
+      {/* Everything crisp (base + the static outline/node glow backdrop +
+          the glitch layers) lives in one overflow:hidden stack, sized in
+          whole pixels by the ResizeObserver above - kept separate from
+          .pixel-eye-glow (just above) so that div's own intentional bleed
+          past the stage box is never clipped. */}
+      <div className="pixel-eye-crisp-stack">
+        {/* A static duplicate of the outline/node paths, glow filters
+            applied HERE instead of on the crisp base svg below - a
+            drop-shadow filter living inside the same crisp-rendered SVG as
+            the moving iris can soften the whole thing, so the glow is kept
+            on this separate, never-moving layer instead (same "duplicate
+            the precomputed path string" trick as the RGB-split ghosts). */}
+        <svg className="pixel-eye-glow-layer" viewBox={`0 0 ${GRID_W} ${GRID_H}`} style={svgPxStyle} aria-hidden="true">
+          <path className="pixel-eye-outline-glow" d={OUTLINE_PATH} fill={`url(#${outlineGradId})`} />
+          <path className="pixel-eye-nodes-glow" d={NODE_PATH} />
+        </svg>
 
-        {/* Two independently-clipped+scaled lid halves (see the comment
-            on buildHalfClipPoints above and .pixel-eye-lid-top/-bottom in
-            landing-hero.css) - the top descends from y=0, the bottom
-            rises from y=GRID_H, meeting at the hinge row when fully
-            closed. Each lash path shares its lid's own transform class
-            (not wrapped in a <g>) so both animate together without an
-            extra nesting level. */}
-        <rect
-          className="pixel-eye-lid-top"
-          x="0"
-          y={EYE_CY - TOP_H}
-          width={GRID_W}
-          height={TOP_H}
-          style={{ clipPath: `url(#${topClipId})` }}
-        />
-        <path className="pixel-eye-lid-top pixel-eye-lid-lash" d={TOP_LASH_PATH} />
-        <rect className="pixel-eye-lid-bottom" x="0" y={EYE_CY} width={GRID_W} height={BOT_H} style={{ clipPath: `url(#${bottomClipId})` }} />
-        <path className="pixel-eye-lid-bottom pixel-eye-lid-lash" d={BOTTOM_LASH_PATH} />
+        <svg className="pixel-eye-base" viewBox={`0 0 ${GRID_W} ${GRID_H}`} style={svgPxStyle} shapeRendering="crispEdges">
+          <defs>
+            <linearGradient id={outlineGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" style={{ stopColor: "var(--eye-outline-from)" }} />
+              <stop offset="100%" style={{ stopColor: "var(--eye-outline-to)" }} />
+            </linearGradient>
+            <clipPath id={lensClipId}>
+              <polygon points={LENS_CLIP_POINTS.map(([x, y]) => `${x},${y}`).join(" ")} />
+            </clipPath>
+            <clipPath id={topClipId}>
+              <polygon points={TOP_LID_CLIP_POINTS.map(([x, y]) => `${x},${y}`).join(" ")} />
+            </clipPath>
+            <clipPath id={bottomClipId}>
+              <polygon points={BOTTOM_LID_CLIP_POINTS.map(([x, y]) => `${x},${y}`).join(" ")} />
+            </clipPath>
+          </defs>
+          <g id={contentId}>{eyeFace}</g>
 
-        <path className="pixel-eye-nodes" d={NODE_PATH} />
-      </svg>
+          {/* Two independently-clipped+scaled lid halves (see the comment
+              on buildHalfClipPoints above and .pixel-eye-lid-top/-bottom in
+              landing-hero.css) - the top descends from y=0, the bottom
+              rises from y=GRID_H, meeting at the hinge row when fully
+              closed. Each lash path shares its lid's own transform class
+              (not wrapped in a <g>) so both animate together without an
+              extra nesting level. */}
+          <rect
+            className="pixel-eye-lid-top"
+            x="0"
+            y={EYE_CY - EYE_H}
+            width={GRID_W}
+            height={EYE_H}
+            style={{ clipPath: `url(#${topClipId})` }}
+          />
+          <path className="pixel-eye-lid-top pixel-eye-lid-lash" d={TOP_LASH_PATH} />
+          <rect className="pixel-eye-lid-bottom" x="0" y={EYE_CY} width={GRID_W} height={EYE_H} style={{ clipPath: `url(#${bottomClipId})` }} />
+          <path className="pixel-eye-lid-bottom pixel-eye-lid-lash" d={BOTTOM_LASH_PATH} />
 
-      {!prefersReducedMotion && (
-        <>
-          {/* Two real extra copies of the eye content (not a <use> of the
-              base) - an SVG <use>'s shadow tree isn't reachable by an
-              outside descendant selector, so a rule like
-              ".pixel-eye-ghost-cyan .pixel-eye-fill" would silently never
-              match it. Direct duplicate paths (cheap: same precomputed
-              string constants, no extra geometry work) let the higher-
-              specificity ".pixel-eye-ghost-cyan path" rule win instead. */}
-          <svg className="pixel-eye-ghost pixel-eye-ghost-cyan" viewBox={`0 0 ${GRID_W} ${GRID_H}`} aria-hidden="true">
-            {eyeFace}
-          </svg>
-          <svg className="pixel-eye-ghost pixel-eye-ghost-magenta" viewBox={`0 0 ${GRID_W} ${GRID_H}`} aria-hidden="true">
-            {eyeFace}
-          </svg>
-          {Array.from({ length: SLICE_COUNT }).map((_, i) => (
-            <svg
-              key={i}
-              className={`pixel-eye-slice pixel-eye-slice-${i}`}
-              viewBox={`0 0 ${GRID_W} ${GRID_H}`}
-              style={{ "--slice-delay": `${i * 24}ms`, clipPath: `inset(${(i * 100) / SLICE_COUNT}% 0 ${100 - ((i + 1) * 100) / SLICE_COUNT}% 0)` }}
-              aria-hidden="true"
-            >
-              <use href={`#${contentId}`} />
+          <path className="pixel-eye-nodes" d={NODE_PATH} />
+        </svg>
+
+        {!prefersReducedMotion && (
+          <>
+            {/* Two real extra copies of the eye content (not a <use> of the
+                base) - an SVG <use>'s shadow tree isn't reachable by an
+                outside descendant selector, so a rule like
+                ".pixel-eye-ghost-cyan .pixel-eye-fill" would silently never
+                match it. Direct duplicate paths (cheap: same precomputed
+                string constants, no extra geometry work) let the higher-
+                specificity ".pixel-eye-ghost-cyan path" rule win instead. */}
+            <svg className="pixel-eye-ghost pixel-eye-ghost-cyan" viewBox={`0 0 ${GRID_W} ${GRID_H}`} style={svgPxStyle} aria-hidden="true">
+              {eyeFace}
             </svg>
-          ))}
-          <svg className="pixel-eye-dropout" viewBox={`0 0 ${GRID_W} ${GRID_H}`} aria-hidden="true">
-            <path className="pixel-eye-dropout-path" d={DROPOUT_PATH} />
-          </svg>
-          <div className="pixel-eye-scanline" />
-        </>
-      )}
+            <svg className="pixel-eye-ghost pixel-eye-ghost-magenta" viewBox={`0 0 ${GRID_W} ${GRID_H}`} style={svgPxStyle} aria-hidden="true">
+              {eyeFace}
+            </svg>
+            {Array.from({ length: SLICE_COUNT }).map((_, i) => (
+              <svg
+                key={i}
+                className={`pixel-eye-slice pixel-eye-slice-${i}`}
+                viewBox={`0 0 ${GRID_W} ${GRID_H}`}
+                style={{
+                  ...svgPxStyle,
+                  "--slice-delay": `${i * 24}ms`,
+                  clipPath: `inset(${(i * 100) / SLICE_COUNT}% 0 ${100 - ((i + 1) * 100) / SLICE_COUNT}% 0)`,
+                }}
+                aria-hidden="true"
+              >
+                <use href={`#${contentId}`} />
+              </svg>
+            ))}
+            <svg className="pixel-eye-dropout" viewBox={`0 0 ${GRID_W} ${GRID_H}`} style={svgPxStyle} aria-hidden="true">
+              <path className="pixel-eye-dropout-path" d={DROPOUT_PATH} />
+            </svg>
+          </>
+        )}
+      </div>
     </div>
   );
 });

@@ -145,6 +145,17 @@ export default function EyeHero({ className, paused = false }) {
     let lastGazeUpdate = 0;
     let wasInside = false;
     let leaveTimeoutId = null;
+    // The last whole-cell gaze offset actually sent to PixelEye - a
+    // throttled tick that rounds to the SAME cell as last time would
+    // otherwise still write the --gaze-x/-y CSS vars (and re-trigger the
+    // transform) for no visible change, which is what reads as blur/jitter
+    // while the mouse is held roughly still over the eye.
+    let lastGazeCellX = 0;
+    let lastGazeCellY = 0;
+
+    function roundClampCell(value, max) {
+      return Math.max(-max, Math.min(max, Math.round(value)));
+    }
 
     function handlePointerMove(event) {
       const el = wrapperRef.current;
@@ -170,12 +181,20 @@ export default function EyeHero({ className, paused = false }) {
         const now = performance.now();
         if (now - lastGazeUpdate >= POINTER_THROTTLE_MS) {
           lastGazeUpdate = now;
-          pixelEyeRef.current?.setGazeOffset(clampedOffsetX * GAZE_MAX_X, clampedOffsetY * GAZE_MAX_Y);
+          const nextCellX = roundClampCell(clampedOffsetX * GAZE_MAX_X, GAZE_MAX_X);
+          const nextCellY = roundClampCell(clampedOffsetY * GAZE_MAX_Y, GAZE_MAX_Y);
+          if (nextCellX !== lastGazeCellX || nextCellY !== lastGazeCellY) {
+            lastGazeCellX = nextCellX;
+            lastGazeCellY = nextCellY;
+            pixelEyeRef.current?.setGazeOffset(nextCellX, nextCellY);
+          }
         }
       } else if (wasInside && !leaveTimeoutId) {
         wasInside = false;
         leaveTimeoutId = setTimeout(() => {
           leaveTimeoutId = null;
+          lastGazeCellX = 0;
+          lastGazeCellY = 0;
           pixelEyeRef.current?.setGazeOffset(0, 0);
           pixelEyeRef.current?.setPointerActive(false);
         }, POINTER_LEAVE_HOLD_MS);
