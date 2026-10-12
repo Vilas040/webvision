@@ -14,12 +14,18 @@ export default function SummaryCards({
   totalAlerts,
   totalDistractions,
   secondsDistracted,
+  avgBlinkRate,
+  avgBlinkDurationMs,
+  slowBlinks,
 }) {
   const cards = [
     { label: "Duration", value: formatDuration(durationSeconds) },
     { label: "Average score", value: Math.round(avgScore) },
     { label: "Peak score", value: formatPeakScore(peakScore) },
     { label: "Blinks", value: totalBlinks },
+    { label: "Blink rate", value: `${Math.round(avgBlinkRate)}/min` },
+    { label: "Avg blink duration", value: `${Math.round(avgBlinkDurationMs)}ms` },
+    { label: "Slow blinks", value: slowBlinks },
     { label: "Yawns", value: totalYawns },
     { label: "Nods", value: totalNods },
     { label: "Microsleeps", value: totalMicrosleeps },

@@ -9,6 +9,7 @@ import { formatDuration, computeScoreStats, formatPeakScore } from "../utils/for
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
+import BlinkDurationChart from "./BlinkDurationChart.jsx";
 import { ArrowLeftIcon, DownloadIcon, TrashIcon } from "./icons/Icons.jsx";
 
 // A session still being recorded has `endTime: null`. Rather than compare
@@ -197,6 +198,10 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
         // `?? 0` covers sessions saved before distraction tracking existed.
         totalDistractions={session.summary.totalDistractions ?? 0}
         secondsDistracted={session.summary.secondsDistracted ?? 0}
+        // `?? 0` covers sessions saved before blink-quality tracking existed.
+        avgBlinkRate={session.summary.avgBlinkRate ?? 0}
+        avgBlinkDurationMs={session.summary.avgBlinkDurationMs ?? 0}
+        slowBlinks={session.summary.slowBlinks ?? 0}
       />
 
       <div className="charts-row">
@@ -210,6 +215,9 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
           secondsMild={session.summary.secondsMild}
           secondsHigh={session.summary.secondsHigh}
         />
+      </div>
+      <div className="charts-row">
+        <BlinkDurationChart samples={session.samples} startTime={session.startTime} />
       </div>
     </div>
   );

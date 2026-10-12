@@ -15,6 +15,7 @@ import {
   computeHeadPose,
   createHeadNodDetector,
 } from "../utils/fatigue.js";
+import { createBlinkQualityTracker } from "../utils/blinkQuality.js";
 import {
   createCalibrationSession,
   createPerclosTracker,
@@ -76,6 +77,9 @@ const EMPTY_SUMMARY = {
   secondsHigh: 0,
   totalDistractions: 0,
   secondsDistracted: 0,
+  avgBlinkDurationMs: 0,
+  slowBlinks: 0,
+  avgBlinkRate: 0,
 };
 
 // Distraction/away alerts use their OWN cooldown tracker (see
@@ -190,6 +194,12 @@ export default function AppView({ onExit }) {
   const [ear, setEar] = useState(0);
   const [blinkCount, setBlinkCount] = useState(0);
   const [blinksPerMinute, setBlinksPerMinute] = useState(0);
+  // Rolling blink-quality stats (see blinkQuality.js) - blinkRate/avgBlinkDurationMs
+  // stay null (render "-") until hasEnoughBlinkData flips true.
+  const [blinkRate, setBlinkRate] = useState(null);
+  const [avgBlinkDurationMs, setAvgBlinkDurationMs] = useState(null);
+  const [slowBlinkCount, setSlowBlinkCount] = useState(0);
+  const [hasEnoughBlinkData, setHasEnoughBlinkData] = useState(false);
   const [mar, setMar] = useState(0);
   const [yawnCount, setYawnCount] = useState(0);
   const [pitch, setPitch] = useState(0);
@@ -335,6 +345,7 @@ export default function AppView({ onExit }) {
   //      able to rebuild blinkDetector/headNodDetector with calibrated values,
   //      and refs let it do that without re-running the whole detection effect.
   const blinkDetectorRef = useRef(createBlinkDetector());
+  const blinkQualityRef = useRef(createBlinkQualityTracker());
   const yawnDetectorRef = useRef(createYawnDetector());
   const headNodDetectorRef = useRef(createHeadNodDetector());
   const perclosTrackerRef = useRef(createPerclosTracker());
@@ -528,12 +539,12 @@ export default function AppView({ onExit }) {
   // event on the NEXT 5s sample tick, while the live HUD chip counters
   // (blinkCount/yawnCount/nodCount, updated every frame) were already
   // current - so Analytics visibly lagged the real counter by up to 5s.
-  function recordSessionEvent(type, nowMs) {
+  function recordSessionEvent(type, nowMs, extra = {}) {
     // Same gate as the recordFrame call below: no real session exists until
     // calibration is done, and "Stop session" should actually stop
     // recording even though the camera/detection loop keeps running.
     if (calibrationStatusRef.current !== "done" || !sessionActiveRef.current) return;
-    sessionRecorderRef.current.recordEvent(type, nowMs);
+    sessionRecorderRef.current.recordEvent(type, nowMs, extra);
     setCurrentSummary(sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary);
   }
 
@@ -1054,6 +1065,7 @@ export default function AppView({ onExit }) {
 
             // Rebuild the detectors that depend on the calibrated values.
             blinkDetectorRef.current = createBlinkDetector({ threshold: newThreshold });
+            blinkQualityRef.current = createBlinkQualityTracker();
             headNodDetectorRef.current = createHeadNodDetector({ initialBaseline: baselinePitch });
             perclosTrackerRef.current = createPerclosTracker();
             microsleepTrackerRef.current = createMicrosleepTracker();
@@ -1061,6 +1073,10 @@ export default function AppView({ onExit }) {
 
             setBlinkCount(0);
             setBlinksPerMinute(0);
+            setBlinkRate(null);
+            setAvgBlinkDurationMs(null);
+            setSlowBlinkCount(0);
+            setHasEnoughBlinkData(false);
             setNodCount(0);
 
             calibrationStatusRef.current = "done";
@@ -1098,7 +1114,11 @@ export default function AppView({ onExit }) {
 
         if (!isPaused) {
           const didBlink = blinkDetectorRef.current.update(avgEAR, now);
-          if (didBlink) recordSessionEvent("blink", Date.now());
+          if (didBlink) {
+            const blinkDurationMs = blinkDetectorRef.current.getLastBlinkDurationMs();
+            recordSessionEvent("blink", Date.now(), { durationMs: blinkDurationMs });
+            blinkQualityRef.current.recordBlink(blinkDurationMs, now);
+          }
 
           const isClosed = avgEAR < earThresholdRef.current;
           perclosTrackerRef.current.update(isClosed, now);
@@ -1133,6 +1153,21 @@ export default function AppView({ onExit }) {
         }
         setBlinkCount(blinkDetectorRef.current.getBlinkCount());
         setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
+
+        // Rounded before setState so React's Object.is bailout actually skips a
+        // re-render when nothing meaningfully changed, instead of a fresh float
+        // (which can differ by a tiny fraction frame-to-frame) always re-rendering.
+        const blinkQualitySnapshot = blinkQualityRef.current.getSnapshot(now);
+        const roundedBlinkRate =
+          blinkQualitySnapshot.blinkRate == null ? null : Math.round(blinkQualitySnapshot.blinkRate);
+        const roundedAvgBlinkDurationMs =
+          blinkQualitySnapshot.avgBlinkDurationMs == null
+            ? null
+            : Math.round(blinkQualitySnapshot.avgBlinkDurationMs);
+        setBlinkRate(roundedBlinkRate);
+        setAvgBlinkDurationMs(roundedAvgBlinkDurationMs);
+        setSlowBlinkCount(blinkQualitySnapshot.slowBlinks);
+        setHasEnoughBlinkData(blinkQualitySnapshot.hasEnoughData);
 
         // --- Fatigue score: PERCLOS + recent yawns + recent nods, smoothed ---
         const currentPerclos = perclosTrackerRef.current.getPerclos();
@@ -1284,6 +1319,7 @@ export default function AppView({ onExit }) {
             perclos: currentPerclos,
             ear: avgEAR,
             bpm: blinkDetectorRef.current.getBlinksPerMinute(now),
+            avgBlinkMs: blinkQualitySnapshot.hasEnoughData ? roundedAvgBlinkDurationMs : 0,
             fatigueState: currentFatigueState,
             // Always true here - this whole branch only runs when a face was
             // found this frame (see the `else` below). Passed explicitly so
@@ -1463,6 +1499,7 @@ export default function AppView({ onExit }) {
     setYawBaseline(null);
     setIsYawning(false);
     blinkDetectorRef.current = createBlinkDetector();
+    blinkQualityRef.current = createBlinkQualityTracker();
     yawnDetectorRef.current = createYawnDetector();
     headNodDetectorRef.current = createHeadNodDetector();
     perclosTrackerRef.current = createPerclosTracker();
@@ -1600,10 +1637,15 @@ export default function AppView({ onExit }) {
     // restart, not a recalibration - compare handleTurnOffCamera, which
     // resets all the way back to the uncalibrated defaults instead).
     blinkDetectorRef.current = createBlinkDetector({ threshold: earThresholdRef.current });
+    blinkQualityRef.current = createBlinkQualityTracker();
     yawnDetectorRef.current = createYawnDetector();
     headNodDetectorRef.current = createHeadNodDetector({ initialBaseline: manualPitchBaselineRef.current });
     setBlinkCount(0);
     setBlinksPerMinute(0);
+    setBlinkRate(null);
+    setAvgBlinkDurationMs(null);
+    setSlowBlinkCount(0);
+    setHasEnoughBlinkData(false);
     setYawnCount(0);
     setNodCount(0);
 
@@ -1725,6 +1767,9 @@ export default function AppView({ onExit }) {
         totalAlerts={currentSummary.totalAlerts}
         totalDistractions={currentSummary.totalDistractions}
         secondsDistracted={currentSummary.secondsDistracted}
+        avgBlinkRate={currentSummary.avgBlinkRate}
+        avgBlinkDurationMs={currentSummary.avgBlinkDurationMs}
+        slowBlinks={currentSummary.slowBlinks}
         distractionEpisodes={liveDistractionEpisodes}
         liveChartSamples={liveChartSamples}
         sessionStartTime={sessionStartTime}
@@ -1799,6 +1844,10 @@ export default function AppView({ onExit }) {
           pitch={pitch}
           blinkCount={blinkCount}
           blinksPerMinute={blinksPerMinute}
+          blinkRate={blinkRate}
+          avgBlinkDurationMs={avgBlinkDurationMs}
+          slowBlinkCount={slowBlinkCount}
+          hasEnoughBlinkData={hasEnoughBlinkData}
           yawnCount={yawnCount}
           nodCount={nodCount}
           earThreshold={earThreshold}

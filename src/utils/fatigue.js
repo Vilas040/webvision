@@ -15,6 +15,11 @@ export const EAR_THRESHOLD = 0.2;
 // rising again, so a single noisy/jittery frame doesn't get counted as a blink.
 export const MIN_CONSECUTIVE_FRAMES = 2;
 
+// A closure at or above this length is a long closure/microsleep (see
+// fatigueScore.js's MICROSLEEP_MIN_DURATION_MS), not a blink - excluded from blinkCount
+// and every blink-duration stat built on top of it, so they all agree with each other.
+export const MAX_BLINK_DURATION_MS = 1000;
+
 // Straight-line distance between two {x, y} pixel points.
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -51,8 +56,10 @@ export function calculateAverageEAR(landmarks, videoWidth, videoHeight) {
 
 // Stateful blink tracker. Call `update(ear, timestampMs)` once per frame; it counts a
 // blink whenever EAR dips below the threshold for at least `minConsecutiveFrames`
-// frames and then rises back above it. Also keeps a rolling log of blink timestamps
-// so blinks-per-minute can be derived from a trailing 60s window.
+// frames and then rises back above it within MAX_BLINK_DURATION_MS (a longer closure is
+// a long closure/microsleep, not a blink - see MAX_BLINK_DURATION_MS above). Also keeps
+// a rolling log of blink timestamps so blinks-per-minute can be derived from a trailing
+// 60s window.
 export function createBlinkDetector({
   threshold = EAR_THRESHOLD,
   minConsecutiveFrames = MIN_CONSECUTIVE_FRAMES,
@@ -60,21 +67,32 @@ export function createBlinkDetector({
   let framesBelowThreshold = 0;
   let blinkCount = 0;
   const blinkTimestamps = [];
+  let closedSinceMs = null; // timestamp of the first frame below threshold this closure
+  let lastBlinkDurationMs = null; // duration of the most recently completed blink
 
   return {
     // Returns true if this call just completed a blink.
     update(ear, timestampMs) {
       if (ear < threshold) {
+        if (framesBelowThreshold === 0) {
+          closedSinceMs = timestampMs;
+        }
         framesBelowThreshold += 1;
         return false;
       }
 
-      const completedBlink = framesBelowThreshold >= minConsecutiveFrames;
+      const durationMs = closedSinceMs !== null ? timestampMs - closedSinceMs : null;
+      const completedBlink =
+        framesBelowThreshold >= minConsecutiveFrames &&
+        durationMs !== null &&
+        durationMs <= MAX_BLINK_DURATION_MS;
       if (completedBlink) {
         blinkCount += 1;
         blinkTimestamps.push(timestampMs);
+        lastBlinkDurationMs = durationMs;
       }
       framesBelowThreshold = 0;
+      closedSinceMs = null;
       return completedBlink;
     },
 
@@ -90,6 +108,11 @@ export function createBlinkDetector({
         blinkTimestamps.shift();
       }
       return blinkTimestamps.length;
+    },
+
+    // Duration (ms) of the most recently completed blink, or null if none yet.
+    getLastBlinkDurationMs() {
+      return lastBlinkDurationMs;
     },
   };
 }

@@ -57,6 +57,10 @@ export default function CameraStage({
   pitch,
   blinkCount,
   blinksPerMinute,
+  blinkRate,
+  avgBlinkDurationMs,
+  slowBlinkCount,
+  hasEnoughBlinkData,
   yawnCount,
   nodCount,
   earThreshold,
@@ -519,6 +523,9 @@ export default function CameraStage({
                       { label: "EAR", value: ear.toFixed(3) },
                       { label: "Total blinks", value: blinkCount },
                       { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
+                      { label: "Blink rate", value: hasEnoughBlinkData ? `${blinkRate}/min` : "—" },
+                      { label: "Avg blink", value: hasEnoughBlinkData ? `${avgBlinkDurationMs}ms` : "—" },
+                      { label: "Slow blinks", value: hasEnoughBlinkData ? `${slowBlinkCount}` : "—" },
                     ]}
                     expanded={eyesExpanded}
                     onToggleExpanded={() => setEyesExpanded((prev) => !prev)}

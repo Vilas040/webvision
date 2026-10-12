@@ -4,6 +4,8 @@
 // fatigueScore.js's trackers - so it's easy to read and unit test on its
 // own. storage.js is what actually saves the objects this file produces.
 
+import { SLOW_BLINK_MS } from "./blinkQuality.js";
+
 // ---------------------------------------------------------------------------
 // Named constants - tune timing/limits here, nowhere else.
 // ---------------------------------------------------------------------------
@@ -102,7 +104,7 @@ export function createSessionRecorder() {
     // face" frame must never look like a genuine score of 0. Only the
     // frame-delta timer still updates, so the very next real frame's delta
     // stays accurate instead of looking like a huge gap.
-    recordFrame({ nowMs, score, perclos, ear, bpm, fatigueState, faceDetected }) {
+    recordFrame({ nowMs, score, perclos, ear, bpm, avgBlinkMs, fatigueState, faceDetected }) {
       if (!faceDetected) {
         lastFrameAtMs = nowMs;
         return null;
@@ -124,15 +126,16 @@ export function createSessionRecorder() {
       if (!dueForSample) return null;
 
       lastSampleAtMs = nowMs;
-      const sample = { t: nowMs, score, perclos, ear, bpm, faceDetected };
+      const sample = { t: nowMs, score, perclos, ear, bpm, avgBlinkMs, faceDetected };
       samples.push(sample);
       return sample;
     },
 
     // Records a notable, timestamped moment. `type` is one of
-    // "yawn" | "nod" | "microsleep" | "alert".
-    recordEvent(type, nowMs) {
-      events.push({ t: nowMs, type });
+    // "yawn" | "nod" | "microsleep" | "blink" | "alert". `extra` carries any
+    // per-event data beyond the timestamp/type (e.g. a blink's `durationMs`).
+    recordEvent(type, nowMs, extra = {}) {
+      events.push({ t: nowMs, type, ...extra });
     },
 
     // Distraction/away episodes have a start AND end (unlike the instant
@@ -168,6 +171,25 @@ export function createSessionRecorder() {
       const secondsDistracted =
         distractionEpisodes.reduce((sum, e) => sum + (e.end - e.start), 0) / 1000;
 
+      // Every stored "blink" event already satisfies fatigue.js's
+      // MAX_BLINK_DURATION_MS cutoff by construction (the detector no longer
+      // completes a blink otherwise) - no extra filtering needed here. Old
+      // sessions saved before durationMs existed simply have none, so this
+      // filters to an empty set and the fields below default to 0.
+      const qualifyingBlinks = events.filter(
+        (e) => e.type === "blink" && typeof e.durationMs === "number"
+      );
+      const slowBlinks = qualifyingBlinks.filter((e) => e.durationMs >= SLOW_BLINK_MS).length;
+      const avgBlinkDurationMs = qualifyingBlinks.length
+        ? qualifyingBlinks.reduce((sum, e) => sum + e.durationMs, 0) / qualifyingBlinks.length
+        : 0;
+      // Same "active time" concept already used for secondsAlert/Mild/High and the
+      // Live tab's Duration card, reused here instead of inventing a second one.
+      const activeMinutes =
+        (msSpentInState.Alert + msSpentInState["Mild fatigue"] + msSpentInState["High fatigue"]) /
+        60_000;
+      const avgBlinkRate = activeMinutes > 0 ? qualifyingBlinks.length / activeMinutes : 0;
+
       return {
         id,
         startTime,
@@ -188,6 +210,9 @@ export function createSessionRecorder() {
           secondsHigh: msSpentInState["High fatigue"] / 1000,
           totalDistractions: distractionEpisodes.length,
           secondsDistracted,
+          avgBlinkDurationMs,
+          slowBlinks,
+          avgBlinkRate,
         },
       };
     },
@@ -235,9 +260,9 @@ export function buildSessionCsv(session) {
   lines.push("");
 
   lines.push("Events");
-  lines.push("time,type");
+  lines.push("time,type,durationMs");
   for (const e of session.events) {
-    lines.push(`${new Date(e.t).toISOString()},${e.type}`);
+    lines.push(`${new Date(e.t).toISOString()},${e.type},${e.durationMs ?? ""}`);
   }
   lines.push("");
 
@@ -263,6 +288,9 @@ export function buildSessionCsv(session) {
   lines.push(`Seconds in High fatigue,${summary.secondsHigh}`);
   lines.push(`Total distractions,${summary.totalDistractions ?? 0}`);
   lines.push(`Seconds distracted,${summary.secondsDistracted ?? 0}`);
+  lines.push(`Avg blink rate,${summary.avgBlinkRate ?? 0}`);
+  lines.push(`Avg blink duration,${summary.avgBlinkDurationMs ?? 0}`);
+  lines.push(`Slow blinks,${summary.slowBlinks ?? 0}`);
 
   return lines.join("\n");
 }

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
+import BlinkDurationChart from "./BlinkDurationChart.jsx";
 import { computeScoreStats } from "../utils/format.js";
 import "../styles/analytics-panel.css";
 
@@ -23,6 +24,9 @@ export default function AnalyticsPanel({
   totalAlerts,
   totalDistractions,
   secondsDistracted,
+  avgBlinkRate,
+  avgBlinkDurationMs,
+  slowBlinks,
   distractionEpisodes,
   liveChartSamples,
   sessionStartTime,
@@ -51,6 +55,9 @@ export default function AnalyticsPanel({
         totalAlerts={totalAlerts}
         totalDistractions={totalDistractions}
         secondsDistracted={secondsDistracted}
+        avgBlinkRate={avgBlinkRate}
+        avgBlinkDurationMs={avgBlinkDurationMs}
+        slowBlinks={slowBlinks}
       />
       <div className="charts-row">
         <FatigueLineChart
@@ -59,6 +66,9 @@ export default function AnalyticsPanel({
           distractionEpisodes={distractionEpisodes}
         />
         <StateTimeChart secondsAlert={secondsAlert} secondsMild={secondsMild} secondsHigh={secondsHigh} />
+      </div>
+      <div className="charts-row">
+        <BlinkDurationChart samples={liveChartSamples} startTime={sessionStartTime} />
       </div>
     </div>
   );
