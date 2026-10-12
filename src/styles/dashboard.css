@@ -146,8 +146,10 @@
 .card {
   padding: var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  /* --card-bg/--card-border only exist in light mode (index.css) - the
+     fallback is what keeps dark mode reading exactly as before. */
+  background: var(--card-bg, var(--surface));
+  border: 1px solid var(--card-border, var(--border));
   box-shadow: var(--shadow-sm);
 }
 

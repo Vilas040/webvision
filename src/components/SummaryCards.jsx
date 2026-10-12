@@ -1,4 +1,4 @@
-import { formatDuration } from "../utils/format.js";
+import { formatDuration, formatPeakScore } from "../utils/format.js";
 
 // A responsive row of small stat cards, reused on both the Live tab
 // (current session so far) and the History tab (one past session).
@@ -16,7 +16,7 @@ export default function SummaryCards({
   const cards = [
     { label: "Duration", value: formatDuration(durationSeconds) },
     { label: "Average score", value: Math.round(avgScore) },
-    { label: "Peak score", value: Math.round(peakScore) },
+    { label: "Peak score", value: formatPeakScore(peakScore) },
     { label: "Blinks", value: totalBlinks },
     { label: "Yawns", value: totalYawns },
     { label: "Nods", value: totalNods },

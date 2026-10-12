@@ -16,6 +16,31 @@ export function formatDuration(totalSeconds) {
   return `${secs}s`;
 }
 
+// Derives average/peak fatigue score directly from the same `samples` array
+// a line chart plots (each a { score, ... } object), instead of trusting a
+// separately-tracked running accumulator - guarantees the two numbers can
+// never disagree with what's actually drawn on the chart, and that peak
+// never gets stuck at 0 just because a separate accumulator hasn't been
+// flushed into state yet.
+export function computeScoreStats(samples) {
+  if (!samples || samples.length === 0) return { avg: 0, peak: 0 };
+  let sum = 0;
+  let peak = 0;
+  for (const s of samples) {
+    sum += s.score;
+    if (s.score > peak) peak = s.score;
+  }
+  return { avg: sum / samples.length, peak };
+}
+
+// Peak score display: a tiny nonzero peak (e.g. 0.4) would otherwise round
+// down to a misleading "0" - show one decimal place below 1, nearest whole
+// number (same as Average) otherwise.
+export function formatPeakScore(value) {
+  if (value > 0 && value < 1) return value.toFixed(1);
+  return String(Math.round(value));
+}
+
 // Turns a number of milliseconds into a short clock-style label:
 // "mm:ss" normally, or "h:mm:ss" once it passes an hour. Used for chart
 // x-axis labels, which need to be short and always the same width (no

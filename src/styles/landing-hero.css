@@ -294,6 +294,15 @@
   fill: var(--eye-outline-from);
   opacity: 0;
 }
+/* Light mode: a thin stroked outline instead of a solid-filled glyph, so it
+   reads as delicate inked pixel art (matching the rest of the eye's 1-cell
+   line style) rather than a bold block against the pale background. Dark
+   mode keeps the solid fill above, unchanged. */
+:root[data-theme="light"] .pixel-eye-zzz {
+  fill: none;
+  stroke: var(--eye-outline-from);
+  stroke-width: 0.5;
+}
 /* The sleepy "ZZZ" only shows once the eye has actually closed for the
    High/Microsleep mood - snaps in/out with the mood switch itself (no
    separate transition), matching the pixel aesthetic's "hard" feel. */

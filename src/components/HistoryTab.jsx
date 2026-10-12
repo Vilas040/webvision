@@ -5,7 +5,7 @@ import {
   deleteAllSessions,
 } from "../utils/storage.js";
 import { buildSessionCsv } from "../utils/session.js";
-import { formatDuration } from "../utils/format.js";
+import { formatDuration, computeScoreStats, formatPeakScore } from "../utils/format.js";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
@@ -140,13 +140,14 @@ function SessionList({ sessions, onSelect, onDeleteAll }) {
       <ul className="session-list">
         {sessions.map((session) => {
           const durationSeconds = getSessionDurationSeconds(session);
+          const { avg, peak } = computeScoreStats(session.samples);
           return (
             <li key={session.id}>
               <button type="button" className="session-list-item" onClick={() => onSelect(session.id)}>
                 <span className="session-date">{new Date(session.startTime).toLocaleString()}</span>
                 <span className="session-stat tabular-nums">{formatDuration(durationSeconds)}</span>
-                <span className="session-stat tabular-nums">avg {Math.round(session.summary.avgScore)}</span>
-                <span className="session-stat tabular-nums">peak {Math.round(session.summary.peakScore)}</span>
+                <span className="session-stat tabular-nums">avg {Math.round(avg)}</span>
+                <span className="session-stat tabular-nums">peak {formatPeakScore(peak)}</span>
               </button>
             </li>
           );
@@ -158,6 +159,10 @@ function SessionList({ sessions, onSelect, onDeleteAll }) {
 
 function SessionDetail({ session, onBack, onDelete, onExport }) {
   const durationSeconds = getSessionDurationSeconds(session);
+  // Derived from the exact samples the line chart below plots (same as the
+  // Live view's AnalyticsPanel), instead of the saved summary's own
+  // separately-tracked avgScore/peakScore - see computeScoreStats.
+  const { avg: avgScore, peak: peakScore } = computeScoreStats(session.samples);
 
   return (
     <div>
@@ -180,8 +185,8 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
 
       <SummaryCards
         durationSeconds={durationSeconds}
-        avgScore={session.summary.avgScore}
-        peakScore={session.summary.peakScore}
+        avgScore={avgScore}
+        peakScore={peakScore}
         // `?? 0` covers sessions saved before the Blinks card existed - old
         // records simply don't have this field yet.
         totalBlinks={session.summary.totalBlinks ?? 0}

@@ -8,13 +8,16 @@ import { useResolvedTheme, getStateColors } from "../utils/theme.js";
 // (same reason theme.js's STATE_COLORS_LIGHT/DARK are duplicated instead
 // of read from CSS).
 const AXIS_COLOR = { light: "#6b6b80", dark: "#8b8592" };
-// Matching --surface/--text-h/--border per theme - the doughnut's slice
-// border (so segments separate cleanly against either card background
-// instead of relying on Chart.js's own default border color) and the
-// tooltip (otherwise entirely Chart.js defaults, which don't adapt).
-const SURFACE_COLOR = { light: "#f7f8fc", dark: "#14131f" };
+// Matching --card-bg/--text-h/--card-border per theme - the doughnut's
+// slice border (so segments separate cleanly against either card
+// background instead of relying on Chart.js's own default border color)
+// and the tooltip (otherwise entirely Chart.js defaults, which don't
+// adapt). Light values match the --card-bg/--card-border tokens
+// (index.css) rather than the old --surface/--border, which were almost
+// the same lightness as the new tinted --bg and read as too faint.
+const SURFACE_COLOR = { light: "#fbfbfe", dark: "#14131f" };
 const TEXT_H_COLOR = { light: "#12142b", dark: "#ffffff" };
-const BORDER_COLOR = { light: "#e4e7f0", dark: "#27253a" };
+const BORDER_COLOR = { light: "rgba(109, 74, 255, 0.18)", dark: "#27253a" };
 
 // Doughnut chart of how many seconds were spent in each fatigue state.
 // Used on both tabs: the Live tab passes the current session's running
@@ -63,18 +66,26 @@ export default function StateTimeChart({ secondsAlert, secondsMild, secondsHigh 
           borderColor: borderColorValue,
           borderWidth: 1,
           callbacks: {
-            // Show minutes:seconds instead of raw seconds in the tooltip.
+            // Chart.js's own default title callback already renders the
+            // slice's name (e.g. "Alert") above the body - suppressing it
+            // here is what stops that name showing up TWICE, since the
+            // label callback below also needs it (to build one single
+            // "Alert: 0m 20s (100%)" line).
+            title: () => "",
+            // One line: name, minutes:seconds, and this slice's share of
+            // the total (not just raw seconds).
             label(context) {
               const seconds = Math.round(context.parsed);
               const minutes = Math.floor(seconds / 60);
               const remainder = seconds % 60;
-              return `${context.label}: ${minutes}m ${remainder}s`;
+              const percent = total > 0 ? Math.round((context.parsed / total) * 100) : 0;
+              return `${context.label}: ${minutes}m ${remainder}s (${percent}%)`;
             },
           },
         },
       },
     }),
-    [axisColor, surfaceColor, textHColor, borderColorValue]
+    [axisColor, surfaceColor, textHColor, borderColorValue, total]
   );
 
   // The empty state gets the same card treatment as the real chart (see

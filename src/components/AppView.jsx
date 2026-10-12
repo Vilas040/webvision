@@ -298,19 +298,10 @@ export default function AppView({ onExit }) {
   // finishes - see beginSessionRecording below - so this starts at null,
   // not Date.now().
   const [sessionStartTime, setSessionStartTime] = useState(null);
-  // Set only once the session is stopped, so the "Duration" card freezes
-  // instead of continuing to count up after the camera is turned off.
-  const [sessionEndTime, setSessionEndTime] = useState(null);
   // No session is active until calibration finishes (see
   // beginSessionRecording) - unlike before this restructuring, this no
   // longer starts true.
   const [sessionActive, setSessionActive] = useState(false);
-  // Ticks once a second while a session is active, purely so the "Duration"
-  // card can update live without calling Date.now() directly during render
-  // (which React's purity rules disallow) - this is the recommended
-  // pattern instead: subscribe in an effect, call setState from the
-  // subscription's callback.
-  const [liveNowMs, setLiveNowMs] = useState(() => Date.now());
 
   // --- Detector/tracker instances, created once and mutated in place ---
   // These live in refs (not useState) because:
@@ -471,11 +462,26 @@ export default function AppView({ onExit }) {
     currentSessionIdRef.current = generateSessionId();
     sessionRecorderRef.current.start(nowMs);
     setSessionStartTime(nowMs);
-    setSessionEndTime(null);
-    setLiveNowMs(nowMs);
     setLiveChartSamples([]);
     setCurrentSummary(EMPTY_SUMMARY);
     setSessionActive(true);
+  }
+
+  // Records a notable event AND immediately refreshes currentSummary from
+  // it - unlike recordFrame's sample/chart updates (which only need to
+  // happen roughly every SAMPLE_INTERVAL_MS), a count like "total blinks"
+  // should reflect a just-recorded event right away. Without this,
+  // currentSummary (what the Analytics panel reads) only picked up a new
+  // event on the NEXT 5s sample tick, while the live HUD chip counters
+  // (blinkCount/yawnCount/nodCount, updated every frame) were already
+  // current - so Analytics visibly lagged the real counter by up to 5s.
+  function recordSessionEvent(type, nowMs) {
+    // Same gate as the recordFrame call below: no real session exists until
+    // calibration is done, and "Stop session" should actually stop
+    // recording even though the camera/detection loop keeps running.
+    if (calibrationStatusRef.current !== "done" || !sessionActiveRef.current) return;
+    sessionRecorderRef.current.recordEvent(type, nowMs);
+    setCurrentSummary(sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary);
   }
 
   // Makes the canvas's pixel dimensions match the video's actual captured
@@ -634,12 +640,18 @@ export default function AppView({ onExit }) {
     return () => clearInterval(intervalId);
   }, [showPerformancePanel]);
 
-  // Ticks liveNowMs once a second while a session is active, so the
-  // "Duration" card can count up without any component ever calling
-  // Date.now() directly during render.
+  // Ticks once a second while a session is active, so the Duration card
+  // (now active monitoring time - secondsAlert+Mild+High, see currentSummary
+  // below) counts up live without any component ever calling Date.now()
+  // directly during render. msSpentInState is already updated every
+  // detected frame inside the recorder - this just surfaces that already-
+  // live number into React state regularly, instead of only on the next 5s
+  // chart sample or discrete blink/yawn/etc. event.
   useEffect(() => {
     if (!sessionActive) return undefined;
-    const intervalId = setInterval(() => setLiveNowMs(Date.now()), 1_000);
+    const intervalId = setInterval(() => {
+      setCurrentSummary(sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary);
+    }, 1_000);
     return () => clearInterval(intervalId);
   }, [sessionActive]);
 
@@ -920,7 +932,7 @@ export default function AppView({ onExit }) {
           const didNod = headNodDetectorRef.current.update(currentPitch, now);
           setPitch(currentPitch);
           setNodCount(headNodDetectorRef.current.getNodCount());
-          if (didNod) sessionRecorderRef.current.recordEvent("nod", Date.now());
+          if (didNod) recordSessionEvent("nod", Date.now());
         }
 
         // --- Calibration: feed samples while running, apply results once done ---
@@ -979,7 +991,7 @@ export default function AppView({ onExit }) {
         // yawns should still be counted/feed the fatigue score either way).
         const didYawn = yawnDetectorRef.current.update(avgMAR, now);
         setYawnCount(yawnDetectorRef.current.getYawnCount());
-        if (didYawn) sessionRecorderRef.current.recordEvent("yawn", Date.now());
+        if (didYawn) recordSessionEvent("yawn", Date.now());
 
         // True only on the exact frame a microsleep begins (set inside the
         // block below) - this is what's allowed to bypass the alert
@@ -988,7 +1000,7 @@ export default function AppView({ onExit }) {
 
         if (!isPaused) {
           const didBlink = blinkDetectorRef.current.update(avgEAR, now);
-          if (didBlink) sessionRecorderRef.current.recordEvent("blink", Date.now());
+          if (didBlink) recordSessionEvent("blink", Date.now());
 
           const isClosed = avgEAR < earThresholdRef.current;
           perclosTrackerRef.current.update(isClosed, now);
@@ -1018,7 +1030,7 @@ export default function AppView({ onExit }) {
           setMicrosleepActive(microsleepActiveRef.current);
           if (!wasMicrosleepActive && microsleepActiveRef.current) {
             microsleepJustStarted = true;
-            sessionRecorderRef.current.recordEvent("microsleep", Date.now());
+            recordSessionEvent("microsleep", Date.now());
           }
         }
         setBlinkCount(blinkDetectorRef.current.getBlinkCount());
@@ -1063,7 +1075,7 @@ export default function AppView({ onExit }) {
           });
 
           if (alertAllowed) {
-            sessionRecorderRef.current.recordEvent("alert", Date.now());
+            recordSessionEvent("alert", Date.now());
 
             // Mild still plays its own one-shot note here, exactly as
             // before. High fatigue/microsleep's sound is the continuous
@@ -1129,24 +1141,38 @@ export default function AppView({ onExit }) {
         // in session.js) so the 30fps loop above is never slowed down by a
         // chart re-render. Date.now() is used here (not `now`/performance.now())
         // because sessions need real calendar timestamps for display.
-        const newSample = sessionRecorderRef.current.recordFrame({
-          nowMs: Date.now(),
-          score: smoothedScore,
-          perclos: currentPerclos,
-          ear: avgEAR,
-          bpm: blinkDetectorRef.current.getBlinksPerMinute(now),
-          fatigueState: currentFatigueState,
-          // Always true here - this whole branch only runs when a face was
-          // found this frame (see the `else` below). Passed explicitly so
-          // recordFrame can never silently treat a future "no face" call
-          // path as a real 0 score (see its comment in session.js).
-          faceDetected: true,
-        });
-        if (newSample) {
-          setLiveChartSamples(sessionRecorderRef.current.getLiveWindow(Date.now()));
-          setCurrentSummary(
-            sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary
-          );
+        //
+        // Gated on calibration actually being done (there's no real session,
+        // and no sessionStartTime, until then - see beginSessionRecording's
+        // own comment) AND the session still being active (otherwise "Stop
+        // session" wouldn't actually stop recording while the camera/
+        // detection loop keeps running). Recording frames before calibration
+        // finished used to let samples/events land in the recorder (and then
+        // in liveChartSamples/currentSummary) while sessionStartTime was
+        // still null, which is exactly how a sample's raw epoch timestamp
+        // ended up formatted as if it were an elapsed duration, and how
+        // secondsAlert/Mild/High could already be nonzero while the
+        // Duration card still read 0.
+        if (calibrationStatusRef.current === "done" && sessionActiveRef.current) {
+          const newSample = sessionRecorderRef.current.recordFrame({
+            nowMs: Date.now(),
+            score: smoothedScore,
+            perclos: currentPerclos,
+            ear: avgEAR,
+            bpm: blinkDetectorRef.current.getBlinksPerMinute(now),
+            fatigueState: currentFatigueState,
+            // Always true here - this whole branch only runs when a face was
+            // found this frame (see the `else` below). Passed explicitly so
+            // recordFrame can never silently treat a future "no face" call
+            // path as a real 0 score (see its comment in session.js).
+            faceDetected: true,
+          });
+          if (newSample) {
+            setLiveChartSamples(sessionRecorderRef.current.getLiveWindow(Date.now()));
+            setCurrentSummary(
+              sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary
+            );
+          }
         }
       } else {
         // No face this frame: don't update the fatigue score, just flag it.
@@ -1267,7 +1293,11 @@ export default function AppView({ onExit }) {
     const finalSnapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
     persistSessionIfWorthKeeping(finalSnapshot, nowMs);
     setSessionActive(false);
-    setSessionEndTime(nowMs);
+    // Freeze the displayed summary at the exact numbers just saved - the
+    // once-a-second refresh above stops the instant sessionActive flips, so
+    // without this the Duration/donut could be left showing whatever they
+    // last read up to ~1s before this precise stop moment.
+    setCurrentSummary(finalSnapshot.summary);
   }
 
   function handleTurnOffCamera() {
@@ -1386,6 +1416,21 @@ export default function AppView({ onExit }) {
   function handleRestartSession() {
     // A fresh session starts with a clean slate for the alarm too.
     alarmSilencedRef.current = false;
+    // Also reset the live detectors/counters - without this, the HUD chip's
+    // blink/yawn/nod counts (and their underlying detector state) kept
+    // counting straight through the restart, while Analytics' own counts
+    // (reset by beginSessionRecording below) went back to 0 - the two
+    // readouts would permanently disagree for the rest of the session.
+    // Rebuilt with the SAME calibrated threshold/baseline (this is a
+    // restart, not a recalibration - compare handleTurnOffCamera, which
+    // resets all the way back to the uncalibrated defaults instead).
+    blinkDetectorRef.current = createBlinkDetector({ threshold: earThresholdRef.current });
+    yawnDetectorRef.current = createYawnDetector();
+    headNodDetectorRef.current = createHeadNodDetector({ initialBaseline: manualPitchBaselineRef.current });
+    setBlinkCount(0);
+    setBlinksPerMinute(0);
+    setYawnCount(0);
+    setNodCount(0);
     beginSessionRecording(Date.now());
   }
 
@@ -1400,8 +1445,15 @@ export default function AppView({ onExit }) {
       : fatigueState === "Mild fatigue"
       ? "fatigue-state-mild"
       : "fatigue-state-alert";
-  const sessionElapsedSeconds =
-    sessionStartTime === null ? 0 : ((sessionEndTime ?? liveNowMs) - sessionStartTime) / 1000;
+  // Duration is active MONITORING time (seconds actually spent in a fatigue
+  // state), not wall-clock time - refreshed live by the once-a-second effect
+  // above (and frozen at the exact saved numbers by handleStopSession).
+  // This is what makes it always equal the donut's own three segments, and
+  // keeps hidden-tab time from counting as time "in" a fatigue state.
+  // History keeps showing wall-clock duration for a finished session - see
+  // getSessionDurationSeconds in HistoryTab.jsx.
+  const activeDurationSeconds =
+    currentSummary.secondsAlert + currentSummary.secondsMild + currentSummary.secondsHigh;
 
   // --- Alert toast bookkeeping ---
   // Whether the toast SHOULD be showing right now, purely based on the
@@ -1474,9 +1526,7 @@ export default function AppView({ onExit }) {
         </button>
       </div>
       <AnalyticsPanel
-        durationSeconds={sessionElapsedSeconds}
-        avgScore={currentSummary.avgScore}
-        peakScore={currentSummary.peakScore}
+        durationSeconds={activeDurationSeconds}
         totalBlinks={currentSummary.totalBlinks}
         totalYawns={currentSummary.totalYawns}
         totalNods={currentSummary.totalNods}

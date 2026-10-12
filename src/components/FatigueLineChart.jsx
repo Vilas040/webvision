@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Line } from "react-chartjs-2";
-import { useResolvedTheme, getStateColors } from "../utils/theme.js";
+import { useResolvedTheme } from "../utils/theme.js";
 import { formatElapsedClock } from "../utils/format.js";
 
 // How many x-axis labels Chart.js is allowed to show at once. It picks
@@ -10,16 +10,28 @@ const MAX_X_AXIS_TICKS = 8;
 
 // Chart.js draws on a <canvas>, which can only accept literal color
 // strings - not CSS var(--x) references - so the axis/legend/gridline
-// colors are written out here per theme, matching --muted/--border in
+// colors are written out here per theme, matching --muted/--card-border in
 // src/index.css by hand (same reason theme.js's STATE_COLORS_LIGHT/DARK
-// are duplicated instead of read from CSS).
+// are duplicated instead of read from CSS). Light's gridline color is
+// tied to the indigo --card-border hue (not the old neutral --border),
+// which was almost the same lightness as the new tinted --bg and nearly
+// disappeared.
 const AXIS_COLOR = { light: "#6b6b80", dark: "#8b8592" };
-const GRID_COLOR = { light: "#e4e7f0", dark: "#33323d" };
-// Matching --surface/--text-h/--border per theme, for the tooltip below -
-// Chart.js's own tooltip defaults don't adapt to the page theme at all.
-const SURFACE_COLOR = { light: "#f7f8fc", dark: "#14131f" };
+const GRID_COLOR = { light: "rgba(109, 74, 255, 0.15)", dark: "#33323d" };
+// Matching --card-bg/--text-h/--card-border per theme, for the tooltip
+// below - Chart.js's own tooltip defaults don't adapt to the page theme at
+// all.
+const SURFACE_COLOR = { light: "#fbfbfe", dark: "#14131f" };
 const TEXT_H_COLOR = { light: "#12142b", dark: "#ffffff" };
-const BORDER_COLOR = { light: "#e4e7f0", dark: "#27253a" };
+const BORDER_COLOR = { light: "rgba(109, 74, 255, 0.18)", dark: "#27253a" };
+// Light mode only: the two lines get their OWN dedicated colors, distinct
+// from the donut's green/amber/red fatigue-state palette - reusing that
+// palette here (e.g. fatigue score in "High fatigue" red) made every score
+// line look like a standing error regardless of its actual value. Dark
+// mode keeps its original colors (the same stateColors["High fatigue"]/
+// ["Mild fatigue"] values this used to read) exactly as-is.
+const SCORE_LINE_COLOR = { light: "#6d4aff", dark: "#f87171" }; // light: --color-primary violet; dark: unchanged
+const PERCLOS_LINE_COLOR = { light: "#0d9488", dark: "#fbbf24" }; // light: teal; dark: unchanged
 
 // Line chart of fatigue score + PERCLOS over time. Used two places:
 //  - the Live tab, fed the trailing 5-minute rolling window of samples
@@ -32,25 +44,31 @@ export default function FatigueLineChart({ samples, startTime }) {
   // toggles light/dark mode - see useResolvedTheme's comment in theme.js
   // for why this is a hook instead of a prop passed down from App.jsx.
   const theme = useResolvedTheme();
-  const stateColors = getStateColors(theme);
   const axisColor = AXIS_COLOR[theme];
   const gridColor = GRID_COLOR[theme];
   const surfaceColor = SURFACE_COLOR[theme];
   const textHColor = TEXT_H_COLOR[theme];
   const borderColor = BORDER_COLOR[theme];
+  const scoreLineColor = SCORE_LINE_COLOR[theme];
+  const perclosLineColor = PERCLOS_LINE_COLOR[theme];
 
   // useMemo avoids rebuilding these objects on every render for no reason -
   // they only need to change when the underlying samples, or the theme
   // (which changes the line colors), do.
   const data = useMemo(() => {
-    const labels = samples.map((s) => formatElapsedClock(s.t - startTime));
+    // Defensive: `startTime` should always be a real timestamp by the time
+    // any sample exists (see AppView.jsx's calibration gate), but guarding
+    // against a null/undefined startTime here too is what stops a raw
+    // epoch-ms timestamp from ever being formatted as if it were itself an
+    // elapsed duration (`s.t - null` would otherwise coerce to `s.t`).
+    const labels = samples.map((s) => formatElapsedClock(startTime == null ? 0 : s.t - startTime));
     return {
       labels,
       datasets: [
         {
           label: "Fatigue score",
           data: samples.map((s) => s.score),
-          borderColor: stateColors["High fatigue"],
+          borderColor: scoreLineColor,
           backgroundColor: "transparent",
           pointRadius: 0,
           borderWidth: 2,
@@ -59,7 +77,7 @@ export default function FatigueLineChart({ samples, startTime }) {
         {
           label: "PERCLOS %",
           data: samples.map((s) => s.perclos),
-          borderColor: stateColors["Mild fatigue"],
+          borderColor: perclosLineColor,
           backgroundColor: "transparent",
           pointRadius: 0,
           borderWidth: 2,
@@ -67,7 +85,7 @@ export default function FatigueLineChart({ samples, startTime }) {
         },
       ],
     };
-  }, [samples, startTime, stateColors]);
+  }, [samples, startTime, scoreLineColor, perclosLineColor]);
 
   const options = useMemo(
     () => ({

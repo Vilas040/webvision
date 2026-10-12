@@ -27,7 +27,19 @@
    .landing, so it's unaffected. See --landing-bg/--landing-text-h/
    --landing-text in index.css for the actual values. */
 :root[data-theme="light"] .landing {
-  background: var(--landing-bg);
+  /* The same site-wide grid/dot texture as index.css's body rule (24px
+     hairlines + a dot at each intersection, violet at 6-8% alpha),
+     layered UNDER .landing's own gradient wash so the "site-wide" pattern
+     reads consistently here too, instead of being hidden behind this
+     page's opaque background like the app view's used to be. */
+  background-image:
+    var(--landing-bg),
+    linear-gradient(to right, var(--app-bg-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-bg-line) 1px, transparent 1px),
+    radial-gradient(circle, var(--app-bg-dot) 1px, transparent 1.1px);
+  background-size: auto, 24px 24px, 24px 24px, 24px 24px;
+  background-repeat: no-repeat, repeat, repeat, repeat;
+  background-attachment: fixed, fixed, fixed, fixed;
   --text-h: var(--landing-text-h);
   --text: var(--landing-text);
   --muted: var(--landing-text);

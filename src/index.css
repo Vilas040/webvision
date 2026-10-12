@@ -279,7 +279,7 @@
      landing page overrides --text-h/--text/--muted (and its own
      background) further below to a distinct indigo/lavender palette; the
      values here are what the APP VIEW actually uses. */
-  --bg: #ffffff;
+  --bg: #f3f2fa;
   --surface: #f7f8fc;
   --border: #e4e7f0;
   --text: #3f3f52;
@@ -341,6 +341,17 @@
   --shadow-sm: 0 1px 2px rgba(20, 15, 25, 0.06), 0 1px 3px rgba(20, 15, 25, 0.08);
   --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
 
+  /* --- Card surface (light mode only) --------------------------------
+     A touch whiter than --surface and bordered in a faint indigo instead
+     of neutral gray, so cards visibly separate from the new tinted --bg
+     instead of nearly blending into it. Only .card/.chart-card read
+     these (via a var(--card-bg, var(--surface)) fallback) - every other
+     --surface/--border consumer (inputs, dividers, the session-list rows)
+     is intentionally untouched. Not defined under dark mode, so that
+     fallback keeps dark mode byte-for-byte the same. */
+  --card-bg: #fbfbfe;
+  --card-border: rgba(109, 74, 255, 0.12);
+
   /* --- Landing-page-only palette --------------------------------------
      Consumed only by `.landing`-scoped rules (landing.css, landing-
      features.css, landing-privacy-cta.css, landing-hero.css) - the app
@@ -371,54 +382,58 @@
   --blob-mint: #a8eedd;
   --blob-pink: #ffc9e0;
 
-  /* --- App-view background pattern (light mode only) ----------------------
-     The app view's own wrapper (.app, App.css) has no background of its
-     own, which is exactly why it's been rendering as flat --bg (pitch
-     white) - these two tokens are the dot-grid/line-grid tint, reused below
-     in this same block's background-image. Violet (--color-primary), at an
-     alpha low enough to stay a subtle texture rather than a pattern. */
-  --app-bg-dot: rgba(109, 74, 255, 0.18);
+  /* --- Site-wide background pattern (light mode only) ---------------------
+     An 8-bit-style pixel grid: fine 1px hairlines every 24px with a small
+     2x2px dot at each intersection, both in violet (--color-primary) at a
+     6-8% alpha - a subtle texture, not a loud pattern. Reused below on
+     `body` (so it actually paints - .app/.landing have no opaque
+     background of their own to hide it behind) and merged into .landing's
+     own background (landing.css) so the same grid shows through there too. */
+  --app-bg-dot: rgba(109, 74, 255, 0.08);
   --app-bg-line: rgba(109, 74, 255, 0.07);
 
   /* Tells the BROWSER (not just this page's own CSS) that the active look
      is light - native form controls and scrollbars then render in their
      own light variants to match, with no scrollbar CSS of our own needed. */
   color-scheme: light;
+}
 
-  /* --- App-view background pattern, continued ------------------------------
-     Painted on :root itself, not on .app - this is deliberate: .landing's
-     own full-bleed, opaque background (--landing-bg, above) already paints
-     over every bit of this on the landing page, so it only ever becomes
-     visible wherever NEITHER view has painted its own opaque surface on
-     top - which today is exactly the app view's empty page gutters. That
-     means no extra class, no JS, and the landing page/dark theme can't be
-     affected by this even by accident.
-     Layers below are listed topmost-first:
-       1) a radial "fade to the edges" vignette, fully transparent at the
-          center fading out to fully opaque --bg near the edges - this is
-          what gives the "masked so it fades toward the edges" look WITHOUT
-          a literal CSS mask-image. A real mask on :root would also mask
-          every descendant element painted through it (i.e. all real page
-          content), risking exactly the contrast problem this is supposed
-          to avoid - a background-image layer only ever affects :root's own
-          background paint, never foreground text, so real content's
-          contrast is untouched by construction.
-       2) two soft corner glows (lilac top-left, sky bottom-right), reusing
-          the --blob-lilac/--blob-sky tokens above mixed down to ~13% alpha
-          via color-mix (under the 0.15 ceiling asked for).
-       3) a line grid - two 1px hairlines (vertical + horizontal), repeating
-          every 96px.
-       4) a dot grid - ~1.5px dots, repeating every 24px.
-     Never animated, never interactive (it's a background-image, not an
-     element - there's nothing to set pointer-events on). */
+/* --- Site-wide background pattern, continued (light mode only) -----------
+   Painted on `body`, not `:root`/.app - .app/.landing have no opaque
+   background of their own, but body itself always does (see the base
+   `body` rule), so a pattern declared on :root alone would just sit behind
+   it. Putting it on the SAME element as the page's own --bg fill is what
+   actually makes it visible on the app view; .landing's own background
+   (landing.css) layers in these same grid/dot gradients on top of its own
+   gradient wash, so the texture reads the same site-wide.
+   Layers below are listed topmost-first:
+     1) a radial "fade to the edges" vignette, fully transparent at the
+        center fading out to fully opaque --bg near the edges - this is
+        what gives the "masked so it fades toward the edges" look WITHOUT
+        a literal CSS mask-image. A real mask would also mask every
+        descendant painted through it (i.e. all real page content), risking
+        exactly the contrast problem this is supposed to avoid - a
+        background-image layer only ever affects body's own background
+        paint, never foreground text, so real content's contrast is
+        untouched by construction.
+     2) two soft corner glows (lilac top-left, sky bottom-right), reusing
+        the --blob-lilac/--blob-sky tokens above mixed down to ~13% alpha
+        via color-mix (under the 0.15 ceiling asked for).
+     3) a line grid - two 1px hairlines (vertical + horizontal), repeating
+        every 24px.
+     4) a dot grid - a 2x2px dot at every one of those same intersections.
+   Never animated, never interactive (it's a background-image, not an
+   element - there's nothing to set pointer-events on), and costs nothing
+   extra on scroll (plain CSS gradients, no blur/filter on this layer). */
+:root[data-theme="light"] body {
   background-image:
     radial-gradient(circle at 50% 45%, transparent 0%, transparent 45%, var(--bg) 85%),
     radial-gradient(circle 420px at 8% 6%, color-mix(in srgb, var(--blob-lilac) 13%, transparent), transparent 70%),
     radial-gradient(circle 420px at 92% 94%, color-mix(in srgb, var(--blob-sky) 13%, transparent), transparent 70%),
     linear-gradient(to right, var(--app-bg-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--app-bg-line) 1px, transparent 1px),
-    radial-gradient(circle, var(--app-bg-dot) 1.5px, transparent 1.6px);
-  background-size: auto, auto, auto, 96px 96px, 96px 96px, 24px 24px;
+    radial-gradient(circle, var(--app-bg-dot) 1px, transparent 1.1px);
+  background-size: auto, auto, auto, 24px 24px, 24px 24px, 24px 24px;
   background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat;
   background-attachment: fixed;
 }

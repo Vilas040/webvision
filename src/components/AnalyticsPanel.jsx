@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
+import { computeScoreStats } from "../utils/format.js";
 import "../styles/analytics-panel.css";
 
 // The summary cards + charts - nothing else. Whether this even mounts at
@@ -14,8 +16,6 @@ import "../styles/analytics-panel.css";
 // makes "sampling keeps running in the background" true for free.
 export default function AnalyticsPanel({
   durationSeconds,
-  avgScore,
-  peakScore,
   totalBlinks,
   totalYawns,
   totalNods,
@@ -27,6 +27,14 @@ export default function AnalyticsPanel({
   secondsMild,
   secondsHigh,
 }) {
+  // Average/peak are derived directly from the exact samples the line
+  // chart below plots, instead of a separately-tracked accumulator - see
+  // computeScoreStats's own comment for why.
+  const { avg: avgScore, peak: peakScore } = useMemo(
+    () => computeScoreStats(liveChartSamples),
+    [liveChartSamples]
+  );
+
   return (
     <div className="analytics-panel">
       <SummaryCards
