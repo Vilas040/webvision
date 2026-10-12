@@ -184,4 +184,15 @@
     gap: 0;
     font-size: var(--text-xs);
   }
+
+  /* The 4th (Attention) card spans the full row instead of sitting alone
+     in column 1 of a new row - without this, being the only item in that
+     column forces the grid to size column 1 off ITS min-content (e.g. the
+     "Attention" title/rows), which silently shrinks the Eyes/Mouth columns
+     next to it even though they're visually in the row above. Spanning
+     all 3 columns keeps the original Eyes/Mouth/Head column widths
+     unaffected by this card's own content width. */
+  .metric-group-attention {
+    grid-column: 1 / -1;
+  }
 }

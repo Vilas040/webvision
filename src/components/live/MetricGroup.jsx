@@ -8,9 +8,9 @@ import { ChevronDownIcon } from "../icons/Icons.jsx";
 // Head. Purely presentational: every number here is computed elsewhere
 // (AppView's detectFrame loop) and just handed down as props, same as
 // StatsChips.jsx.
-export default function MetricGroup({ icon: Icon, title, primaryRows, secondaryRows, expanded, onToggleExpanded }) {
+export default function MetricGroup({ icon: Icon, title, primaryRows, secondaryRows, expanded, onToggleExpanded, className = "" }) {
   return (
-    <div className="card metric-group">
+    <div className={className ? `card metric-group ${className}` : "card metric-group"}>
       <div className="metric-group-header">
         <Icon className="metric-group-icon" />
         <h3 className="metric-group-title">{title}</h3>

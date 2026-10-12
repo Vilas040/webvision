@@ -14,6 +14,7 @@ import "../styles/landing-hero.css";
 import FatigueGauge from "./live/FatigueGauge.jsx";
 import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
+import DistractionToast from "./live/DistractionToast.jsx";
 import Stepper from "./live/Stepper.jsx";
 import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
@@ -78,6 +79,13 @@ export default function CameraStage({
   onSilence,
   alarmRinging,
 
+  // --- Attention / distraction ---
+  attentionStatus,
+  yawBaseline,
+  totalDistractions,
+  attentionAlertType,
+  onDismissAttentionAlert,
+
   // --- Session + settings (control bar) ---
   sessionActive,
   onStopSession,
@@ -100,6 +108,7 @@ export default function CameraStage({
   const [eyesExpanded, setEyesExpanded] = useState(false);
   const [mouthExpanded, setMouthExpanded] = useState(false);
   const [headExpanded, setHeadExpanded] = useState(false);
+  const [attentionExpanded, setAttentionExpanded] = useState(false);
 
   // Every Framer Motion animation below (never the plain CSS
   // transitions/animations elsewhere in this file, which already go
@@ -321,6 +330,13 @@ export default function CameraStage({
               alarmRinging={alarmRinging}
             />
           )}
+
+          {/* Distraction/away toast - only while no fatigue toast already
+              occupies this overlay slot, so the two never visually
+              overlap (fatigue alerts win). */}
+          {isLive && !alertBannerOpen && (
+            <DistractionToast alertType={attentionAlertType} onDismiss={onDismissAttentionAlert} />
+          )}
         </div>
       </div>
 
@@ -529,6 +545,23 @@ export default function CameraStage({
                     ]}
                     expanded={headExpanded}
                     onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
+                  />
+                  <MetricGroup
+                    icon={TargetIcon}
+                    title="Attention"
+                    primaryRows={[
+                      {
+                        label: "Status",
+                        value: attentionStatus === "distracted" ? "Distracted" : attentionStatus === "away" ? "Away" : "Focused",
+                      },
+                    ]}
+                    secondaryRows={[
+                      { label: "Distractions", value: totalDistractions },
+                      { label: "Yaw baseline", value: yawBaseline !== null ? `${yawBaseline.toFixed(1)}°` : "Not calibrated" },
+                    ]}
+                    expanded={attentionExpanded}
+                    onToggleExpanded={() => setAttentionExpanded((prev) => !prev)}
+                    className="metric-group-attention"
                   />
                 </motion.div>
               </div>

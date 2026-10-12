@@ -71,6 +71,14 @@ export const NOTE_MIN_GAIN = 0.0001;
 export const MILD_TONE_FREQUENCY_HZ = 660;
 export const MILD_TONE_PEAK_VOLUME = 0.6; // relative loudness (0-1), scaled by the master volume
 
+// --- Distraction / "eyes off screen": a short two-note chime ---
+// Descending two-note pair (unlike Mild's single note and the High/
+// microsleep siren's harsher waveform/pitch), so it's immediately
+// distinguishable by ear from both other alert sounds.
+export const DISTRACTION_CHIME_FREQUENCIES_HZ = [880, 660];
+export const DISTRACTION_CHIME_NOTE_GAP_SECONDS = 0.12; // gap between the two notes
+export const DISTRACTION_CHIME_PEAK_VOLUME = 0.45; // quieter than Mild's - a soft, non-urgent nudge
+
 // --- High fatigue / microsleep -----------------------------------------
 // These no longer get their own one-shot chime - see
 // src/utils/alarmController.js for the continuous looping alarm that
@@ -147,6 +155,18 @@ function playNote(audioContext, masterGain, frequencyHz, peakVolume) {
 // Mild ever plays (no loop).
 export function playMildAlert(audioContext, masterGain) {
   playNote(audioContext, masterGain, MILD_TONE_FREQUENCY_HZ, MILD_TONE_PEAK_VOLUME);
+}
+
+// A short, quiet two-note chime for "Distracted"/"Away" - played once per
+// alert (no loop, unlike the High fatigue/microsleep siren), and
+// deliberately a different pitch pair/volume from playMildAlert above so
+// the two are easy to tell apart by ear.
+export function playDistractionChime(audioContext, masterGain) {
+  const [firstHz, secondHz] = DISTRACTION_CHIME_FREQUENCIES_HZ;
+  playNote(audioContext, masterGain, firstHz, DISTRACTION_CHIME_PEAK_VOLUME);
+  setTimeout(() => {
+    playNote(audioContext, masterGain, secondHz, DISTRACTION_CHIME_PEAK_VOLUME);
+  }, (NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS + DISTRACTION_CHIME_NOTE_GAP_SECONDS) * 1000);
 }
 
 // Preview sound for the "Test sound" button: the Mild note, followed

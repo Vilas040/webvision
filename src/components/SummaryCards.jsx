@@ -1,4 +1,4 @@
-import { formatDuration, formatPeakScore } from "../utils/format.js";
+import { formatDuration, formatPeakScore, formatElapsedClock } from "../utils/format.js";
 
 // A responsive row of small stat cards, reused on both the Live tab
 // (current session so far) and the History tab (one past session).
@@ -12,6 +12,8 @@ export default function SummaryCards({
   totalNods,
   totalMicrosleeps,
   totalAlerts,
+  totalDistractions,
+  secondsDistracted,
 }) {
   const cards = [
     { label: "Duration", value: formatDuration(durationSeconds) },
@@ -22,6 +24,8 @@ export default function SummaryCards({
     { label: "Nods", value: totalNods },
     { label: "Microsleeps", value: totalMicrosleeps },
     { label: "Alerts shown", value: totalAlerts },
+    { label: "Distractions", value: totalDistractions },
+    { label: "Time distracted", value: formatElapsedClock(secondsDistracted * 1000) },
   ];
 
   return (

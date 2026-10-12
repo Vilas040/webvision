@@ -21,6 +21,9 @@ export default function AnalyticsPanel({
   totalNods,
   totalMicrosleeps,
   totalAlerts,
+  totalDistractions,
+  secondsDistracted,
+  distractionEpisodes,
   liveChartSamples,
   sessionStartTime,
   secondsAlert,
@@ -46,9 +49,15 @@ export default function AnalyticsPanel({
         totalNods={totalNods}
         totalMicrosleeps={totalMicrosleeps}
         totalAlerts={totalAlerts}
+        totalDistractions={totalDistractions}
+        secondsDistracted={secondsDistracted}
       />
       <div className="charts-row">
-        <FatigueLineChart samples={liveChartSamples} startTime={sessionStartTime} />
+        <FatigueLineChart
+          samples={liveChartSamples}
+          startTime={sessionStartTime}
+          distractionEpisodes={distractionEpisodes}
+        />
         <StateTimeChart secondsAlert={secondsAlert} secondsMild={secondsMild} secondsHigh={secondsHigh} />
       </div>
     </div>

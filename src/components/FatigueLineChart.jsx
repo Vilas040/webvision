@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Line } from "react-chartjs-2";
 import { useResolvedTheme } from "../utils/theme.js";
 import { formatElapsedClock } from "../utils/format.js";
+import { createDistractionBandsPlugin } from "../utils/chartDistractionBands.js";
 
 // How many x-axis labels Chart.js is allowed to show at once. It picks
 // which ones to skip (autoSkip below) - this just caps the total so the
@@ -32,6 +33,11 @@ const BORDER_COLOR = { light: "rgba(109, 74, 255, 0.18)", dark: "#27253a" };
 // ["Mild fatigue"] values this used to read) exactly as-is.
 const SCORE_LINE_COLOR = { light: "#6d4aff", dark: "#f87171" }; // light: --color-primary violet; dark: unchanged
 const PERCLOS_LINE_COLOR = { light: "#0d9488", dark: "#fbbf24" }; // light: teal; dark: unchanged
+// Faint neutral shading for distraction/away periods - deliberately NOT one
+// of the fatigue-state colors above (this isn't a fatigue signal), derived
+// from AXIS_COLOR's own neutral grey hue at low alpha so it reads as "a
+// quiet background band", not a third data series competing with the lines.
+const DISTRACTION_BAND_COLOR = { light: "rgba(107, 107, 128, 0.12)", dark: "rgba(139, 133, 146, 0.14)" };
 
 // Line chart of fatigue score + PERCLOS over time. Used two places:
 //  - the Live tab, fed the trailing 5-minute rolling window of samples
@@ -39,7 +45,7 @@ const PERCLOS_LINE_COLOR = { light: "#0d9488", dark: "#fbbf24" }; // light: teal
 // Both pass a `samples` array of { t, score, perclos } plus the session's
 // `startTime`, so each point can be labeled with elapsed time (mm:ss) since
 // the session began, instead of a full wall-clock timestamp.
-export default function FatigueLineChart({ samples, startTime }) {
+export default function FatigueLineChart({ samples, startTime, distractionEpisodes = [] }) {
   // Re-renders (and recomputes the colors below) whenever the user
   // toggles light/dark mode - see useResolvedTheme's comment in theme.js
   // for why this is a hook instead of a prop passed down from App.jsx.
@@ -51,6 +57,7 @@ export default function FatigueLineChart({ samples, startTime }) {
   const borderColor = BORDER_COLOR[theme];
   const scoreLineColor = SCORE_LINE_COLOR[theme];
   const perclosLineColor = PERCLOS_LINE_COLOR[theme];
+  const distractionBandColor = DISTRACTION_BAND_COLOR[theme];
 
   // useMemo avoids rebuilding these objects on every render for no reason -
   // they only need to change when the underlying samples, or the theme
@@ -86,6 +93,13 @@ export default function FatigueLineChart({ samples, startTime }) {
       ],
     };
   }, [samples, startTime, scoreLineColor, perclosLineColor]);
+
+  // A one-off plugin (not globally registered) so no other chart is
+  // affected - see createDistractionBandsPlugin's own comment.
+  const distractionBandsPlugin = useMemo(
+    () => createDistractionBandsPlugin(samples, distractionEpisodes, distractionBandColor),
+    [samples, distractionEpisodes, distractionBandColor]
+  );
 
   const options = useMemo(
     () => ({
@@ -141,7 +155,7 @@ export default function FatigueLineChart({ samples, startTime }) {
         <p className="chart-empty-message">No data yet - keep monitoring to build up the chart.</p>
       ) : (
         <div className="chart-container">
-          <Line data={data} options={options} />
+          <Line data={data} options={options} plugins={[distractionBandsPlugin]} />
         </div>
       )}
     </div>

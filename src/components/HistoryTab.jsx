@@ -194,10 +194,17 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
         totalNods={session.summary.totalNods}
         totalMicrosleeps={session.summary.totalMicrosleeps}
         totalAlerts={session.summary.totalAlerts}
+        // `?? 0` covers sessions saved before distraction tracking existed.
+        totalDistractions={session.summary.totalDistractions ?? 0}
+        secondsDistracted={session.summary.secondsDistracted ?? 0}
       />
 
       <div className="charts-row">
-        <FatigueLineChart samples={session.samples} startTime={session.startTime} />
+        <FatigueLineChart
+          samples={session.samples}
+          startTime={session.startTime}
+          distractionEpisodes={session.distractionEpisodes ?? []}
+        />
         <StateTimeChart
           secondsAlert={session.summary.secondsAlert}
           secondsMild={session.summary.secondsMild}

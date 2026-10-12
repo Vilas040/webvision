@@ -32,9 +32,11 @@ import {
   createMasterAudioChain,
   setMasterVolume,
   playMildAlert,
+  playDistractionChime,
   playTestSound,
 } from "../utils/alerts.js";
 import { createAlarmController, decideAlarmAction } from "../utils/alarmController.js";
+import { createDistractionDetector } from "../utils/attention.js";
 import {
   createSessionRecorder,
   isSessionWorthSaving,
@@ -72,7 +74,14 @@ const EMPTY_SUMMARY = {
   secondsAlert: 0,
   secondsMild: 0,
   secondsHigh: 0,
+  totalDistractions: 0,
+  secondsDistracted: 0,
 };
+
+// Distraction/away alerts use their OWN cooldown tracker (see
+// distractionCooldownTrackerRef below), independent of the fatigue alert
+// cooldown - at least this long between distraction/away toasts+chimes.
+const DISTRACTION_ALERT_COOLDOWN_SECONDS = 20;
 
 // localStorage keys for the settings saved between visits.
 const SOUND_ENABLED_STORAGE_KEY = "webvision.soundEnabled";
@@ -194,6 +203,20 @@ export default function AppView({ onExit }) {
   const [earThreshold, setEarThreshold] = useState(EAR_THRESHOLD);
   const [pitchBaseline, setPitchBaseline] = useState(null);
   const [isYawning, setIsYawning] = useState(false);
+  // Calibrated yaw baseline - same role/lifecycle as pitchBaseline above,
+  // just for left/right head rotation instead of up/down.
+  const [yawBaseline, setYawBaseline] = useState(null);
+
+  // --- Distraction / attention state ---
+  const [attentionStatus, setAttentionStatus] = useState("focused"); // "focused" | "distracted" | "away"
+  // Drives DistractionToast - null means nothing to show. Set on a
+  // justEntered* transition, cleared back to null on justExited (see
+  // handleAttentionTransitions below).
+  const [attentionAlertType, setAttentionAlertType] = useState(null);
+  // Completed distraction/away episodes for the LIVE chart's shaded bands -
+  // mirrors how liveChartSamples is maintained (updated whenever an episode
+  // closes), separate from currentSummary.totalDistractions/secondsDistracted.
+  const [liveDistractionEpisodes, setLiveDistractionEpisodes] = useState([]);
 
   // --- Milestone 6 display state ---
   const [faceDetected, setFaceDetected] = useState(false);
@@ -324,12 +347,41 @@ export default function AppView({ onExit }) {
   // Manually-set pitch baseline from calibration, if any. Until calibration
   // runs, we fall back to headNodDetector's own auto-calibrated baseline.
   const manualPitchBaselineRef = useRef(null);
+  // Manually-set yaw baseline from calibration, if any. Unlike pitch above,
+  // there's no auto-calibrating detector fallback for yaw - distraction
+  // detection is gated on calibration being done anyway (see detectFrame),
+  // so this is only ever read once it's a real number.
+  const manualYawBaselineRef = useRef(null);
   // Holds the previous smoothed fatigue score between frames (EMA state).
   const fatigueScoreRef = useRef(0);
   // Current microsleep flag, read synchronously within the same frame it's
   // computed (the setMicrosleepActive state setter is async, so it can't be
   // read back later in the same detectFrame() call).
   const microsleepActiveRef = useRef(false);
+  // Mirrors fatigueState, same reason as microsleepActiveRef above - needed
+  // by the no-face branch's distraction/away handling (see detectFrame's
+  // `else` block) to know whether a fatigue toast is still showing from
+  // before the face was lost, without reading stale closure state.
+  const fatigueStateRef = useRef("Alert");
+
+  // --- Distraction / attention refs ---
+  const distractionDetectorRef = useRef(createDistractionDetector());
+  // The detector's last result object, read synchronously within the same
+  // frame it's computed - same reason microsleepActiveRef exists above.
+  const distractionResultRef = useRef({
+    status: "focused",
+    justEnteredDistracted: false,
+    justEnteredAway: false,
+    justExited: false,
+  });
+  // Mirrors attentionStatus so setAttentionStatus is only called on an
+  // actual change, not every frame (see detectFrame's distraction block).
+  const attentionStatusRef = useRef("focused");
+  // Own cooldown tracker for distraction/away toasts+chimes, independent of
+  // alertCooldownTrackerRef (fatigue alerts) below.
+  const distractionCooldownTrackerRef = useRef(
+    createAlertCooldownTracker({ cooldownSeconds: DISTRACTION_ALERT_COOLDOWN_SECONDS })
+  );
 
   // --- Mobile-friendliness refs ---
   // The live camera MediaStream, kept in a ref (not a local effect
@@ -464,6 +516,7 @@ export default function AppView({ onExit }) {
     setSessionStartTime(nowMs);
     setLiveChartSamples([]);
     setCurrentSummary(EMPTY_SUMMARY);
+    setLiveDistractionEpisodes([]);
     setSessionActive(true);
   }
 
@@ -482,6 +535,45 @@ export default function AppView({ onExit }) {
     if (calibrationStatusRef.current !== "done" || !sessionActiveRef.current) return;
     sessionRecorderRef.current.recordEvent(type, nowMs);
     setCurrentSummary(sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary);
+  }
+
+  // Reacts to a distraction-detector state transition (see
+  // distractionDetectorRef.current.update's return value in detectFrame):
+  // starts/ends the session-recorder episode, and - only if no fatigue
+  // toast already occupies the overlay slot, and the distraction cooldown
+  // allows it - shows the toast and plays the chime. `nowMs` here is
+  // performance.now()-style (matches alertCooldownTrackerRef's own usage),
+  // while session recording still uses Date.now() (see recordSessionEvent's
+  // own reasoning for why sessions need real calendar time).
+  // `fatigueToastOpen` is this exact frame's "is a fatigue toast showing"
+  // value (computed from detectFrame's own local currentFatigueState, not
+  // the component's alertBannerOpen render variable, which detectFrame's
+  // rAF-loop closure would otherwise see as one frame stale).
+  function handleAttentionTransitions(result, nowMs, fatigueToastOpen) {
+    if (result.justEnteredDistracted || result.justEnteredAway) {
+      const type = result.justEnteredAway ? "away" : "distracted";
+      if (calibrationStatusRef.current === "done" && sessionActiveRef.current) {
+        sessionRecorderRef.current.startDistractionEpisode(Date.now(), type);
+      }
+
+      const allowed = distractionCooldownTrackerRef.current.shouldFire("distraction", nowMs);
+      if (allowed && !fatigueToastOpen) {
+        setAttentionAlertType(type);
+        if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
+          playDistractionChime(audioContextRef.current, masterGainRef.current);
+        }
+      }
+    }
+
+    if (result.justExited) {
+      setAttentionAlertType(null);
+      if (calibrationStatusRef.current === "done" && sessionActiveRef.current) {
+        sessionRecorderRef.current.endDistractionEpisode(Date.now());
+        const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+        setCurrentSummary(snapshot.summary);
+        setLiveDistractionEpisodes(snapshot.distractionEpisodes);
+      }
+    }
   }
 
   // Makes the canvas's pixel dimensions match the video's actual captured
@@ -916,12 +1008,15 @@ export default function AppView({ onExit }) {
         setEar(avgEAR);
         setMar(avgMAR);
 
-        // Head pose / pitch (needed below for both nod detection and the
-        // "looking down" pause check, so compute it before anything else).
+        // Head pose / pitch+yaw (needed below for nod detection, the
+        // "looking down" pause check, and distraction detection, so compute
+        // it before anything else).
         let currentPitch = null;
+        let currentYaw = null;
         if (result.facialTransformationMatrixes.length > 0) {
           const headPose = computeHeadPose(result.facialTransformationMatrixes[0]);
           currentPitch = headPose.pitch;
+          currentYaw = headPose.yaw;
           // TEMPORARY: verify which direction pitch moves when tilting the head down.
           // See the sign-direction comment on computeHeadPose in fatigue.js for how to
           // flip it if "down" turns out to increase pitch instead of decreasing it.
@@ -941,18 +1036,21 @@ export default function AppView({ onExit }) {
             avgEAR,
             avgMAR,
             currentPitch,
+            currentYaw,
             now
           );
           setCalibrationSecondsLeft(Math.ceil(remainingMs / 1000));
 
           if (isDone) {
-            const { baselineEAR, baselinePitch } = calibrationSessionRef.current.getResults();
+            const { baselineEAR, baselinePitch, baselineYaw } = calibrationSessionRef.current.getResults();
             const newThreshold = baselineEAR * CALIBRATION_EAR_THRESHOLD_RATIO;
 
             earThresholdRef.current = newThreshold;
             manualPitchBaselineRef.current = baselinePitch;
+            manualYawBaselineRef.current = baselineYaw;
             setEarThreshold(newThreshold);
             setPitchBaseline(baselinePitch);
+            setYawBaseline(baselineYaw);
 
             // Rebuild the detectors that depend on the calibrated values.
             blinkDetectorRef.current = createBlinkDetector({ threshold: newThreshold });
@@ -1054,8 +1152,34 @@ export default function AppView({ onExit }) {
         // check right below always sees this frame's value immediately -
         // setFatigueState() is async and wouldn't be readable yet.
         const currentFatigueState = getFatigueState(smoothedScore, microsleepActiveRef.current);
+        fatigueStateRef.current = currentFatigueState;
         setFatigueState(currentFatigueState);
         setFaceDetected(true);
+
+        // --- Distraction / attention: yaw+pitch vs. calibrated baseline ---
+        // Gated on calibration being done, same as blink/yawn/nod/microsleep
+        // above, and skipped entirely while a microsleep is active - eyes-
+        // closed drowsiness logic takes priority, so the distraction state
+        // machine is simply frozen (not evaluated) for frames like that,
+        // rather than racing it for the same "what's wrong right now" slot.
+        if (calibrationStatusRef.current === "done" && !microsleepActiveRef.current) {
+          if (currentPitch !== null && currentYaw !== null) {
+            const yawBaselineForAttention = manualYawBaselineRef.current ?? 0;
+            const pitchBaselineForAttention = manualPitchBaselineRef.current ?? 0;
+            const attentionResult = distractionDetectorRef.current.update({
+              yawOffsetDeg: currentYaw - yawBaselineForAttention,
+              pitchDropDeg: pitchBaselineForAttention - currentPitch,
+              faceDetected: true,
+              nowMs: now,
+            });
+            distractionResultRef.current = attentionResult;
+            if (attentionResult.status !== attentionStatusRef.current) {
+              attentionStatusRef.current = attentionResult.status;
+              setAttentionStatus(attentionResult.status);
+            }
+            handleAttentionTransitions(attentionResult, now, currentFatigueState !== "Alert");
+          }
+        }
 
         // --- Alerts: beep/notify if allowed (only while a face is actually
         // being read, so a frozen/stale fatigue state can't trigger one) ---
@@ -1184,6 +1308,21 @@ export default function AppView({ onExit }) {
         } else if (now - noFaceSinceRef.current > NO_FACE_TIMEOUT_MS) {
           setCameraState("no-face");
         }
+
+        // "Away" only engages once a real session is running - same gate
+        // as the face-found distraction block above.
+        if (calibrationStatusRef.current === "done") {
+          const attentionResult = distractionDetectorRef.current.update({
+            faceDetected: false,
+            nowMs: now,
+          });
+          distractionResultRef.current = attentionResult;
+          if (attentionResult.status !== attentionStatusRef.current) {
+            attentionStatusRef.current = attentionResult.status;
+            setAttentionStatus(attentionResult.status);
+          }
+          handleAttentionTransitions(attentionResult, now, fatigueStateRef.current !== "Alert");
+        }
       }
     }
 
@@ -1289,6 +1428,12 @@ export default function AppView({ onExit }) {
 
     if (!sessionActiveRef.current) return;
     const nowMs = Date.now();
+    // Flush any still-open distraction/away episode so it's captured in
+    // the final snapshot, instead of silently dropped because it never
+    // got an end timestamp.
+    if (distractionResultRef.current.status !== "focused") {
+      sessionRecorderRef.current.endDistractionEpisode(nowMs);
+    }
     sessionRecorderRef.current.stop(nowMs);
     const finalSnapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
     persistSessionIfWorthKeeping(finalSnapshot, nowMs);
@@ -1312,8 +1457,10 @@ export default function AppView({ onExit }) {
     setCalibrationStatus("idle");
     earThresholdRef.current = EAR_THRESHOLD;
     manualPitchBaselineRef.current = null;
+    manualYawBaselineRef.current = null;
     setEarThreshold(EAR_THRESHOLD);
     setPitchBaseline(null);
+    setYawBaseline(null);
     setIsYawning(false);
     blinkDetectorRef.current = createBlinkDetector();
     yawnDetectorRef.current = createYawnDetector();
@@ -1321,8 +1468,25 @@ export default function AppView({ onExit }) {
     perclosTrackerRef.current = createPerclosTracker();
     microsleepTrackerRef.current = createMicrosleepTracker();
     fatigueScoreRef.current = 0;
+    fatigueStateRef.current = "Alert";
     ringingForMicrosleepRef.current = false;
     eyesOpenSinceRef.current = null;
+
+    // Full reset to uncalibrated defaults, mirroring manualPitchBaselineRef/
+    // headNodDetectorRef above - attentionStatusRef is reset too so the
+    // change-guard in detectFrame doesn't swallow the very next frame's
+    // (correct) "focused" state as a no-op.
+    distractionDetectorRef.current = createDistractionDetector();
+    distractionResultRef.current = {
+      status: "focused",
+      justEnteredDistracted: false,
+      justEnteredAway: false,
+      justExited: false,
+    };
+    attentionStatusRef.current = "focused";
+    setAttentionStatus("focused");
+    setAttentionAlertType(null);
+    setLiveDistractionEpisodes([]);
 
     // Reset the live readouts too, so going idle then live again doesn't
     // briefly flash stale numbers left over from the previous camera session.
@@ -1353,7 +1517,11 @@ export default function AppView({ onExit }) {
   }
 
   function handleSnooze() {
-    alertCooldownTrackerRef.current.snooze(performance.now());
+    const nowMs = performance.now();
+    alertCooldownTrackerRef.current.snooze(nowMs);
+    // "Snooze" means "leave me alone" across the board - also silences
+    // distraction/away toasts+chimes for the same window, not just fatigue.
+    distractionCooldownTrackerRef.current.snooze(nowMs);
     // Quiets it immediately - the snooze window itself (checked via
     // isSnoozed in decideAlarmAction) already prevents it restarting for
     // the next 5 minutes, so alarmSilencedRef doesn't need to be touched
@@ -1367,6 +1535,13 @@ export default function AppView({ onExit }) {
   function handleSilence() {
     stopAlarm();
     alarmSilencedRef.current = true;
+  }
+
+  // DistractionToast's own Dismiss button - just clears the display state;
+  // the episode itself (session recording) keeps tracking independently of
+  // whether the toast is currently visible.
+  function handleDismissAttentionAlert() {
+    setAttentionAlertType(null);
   }
 
   // Plays a short preview so the user can judge the volume slider. Also
@@ -1431,6 +1606,22 @@ export default function AppView({ onExit }) {
     setBlinksPerMinute(0);
     setYawnCount(0);
     setNodCount(0);
+
+    // Resets the detector/counters, same as above, but keeps the
+    // calibrated baseline (manualYawBaselineRef is untouched) - this is a
+    // restart, not a recalibration, same distinction as headNodDetectorRef
+    // above.
+    distractionDetectorRef.current = createDistractionDetector();
+    distractionResultRef.current = {
+      status: "focused",
+      justEnteredDistracted: false,
+      justEnteredAway: false,
+      justExited: false,
+    };
+    attentionStatusRef.current = "focused";
+    setAttentionStatus("focused");
+    setAttentionAlertType(null);
+
     beginSessionRecording(Date.now());
   }
 
@@ -1532,6 +1723,9 @@ export default function AppView({ onExit }) {
         totalNods={currentSummary.totalNods}
         totalMicrosleeps={currentSummary.totalMicrosleeps}
         totalAlerts={currentSummary.totalAlerts}
+        totalDistractions={currentSummary.totalDistractions}
+        secondsDistracted={currentSummary.secondsDistracted}
+        distractionEpisodes={liveDistractionEpisodes}
         liveChartSamples={liveChartSamples}
         sessionStartTime={sessionStartTime}
         secondsAlert={currentSummary.secondsAlert}
@@ -1610,6 +1804,11 @@ export default function AppView({ onExit }) {
           earThreshold={earThreshold}
           pitchBaseline={pitchBaseline}
           isYawning={isYawning}
+          attentionStatus={attentionStatus}
+          yawBaseline={yawBaseline}
+          totalDistractions={currentSummary.totalDistractions}
+          attentionAlertType={attentionAlertType}
+          onDismissAttentionAlert={handleDismissAttentionAlert}
           calibrationStatus={calibrationStatus}
           calibrationSecondsLeft={calibrationSecondsLeft}
           onStartCalibration={handleStartCalibration}

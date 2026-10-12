@@ -75,26 +75,29 @@ export const FATIGUE_MILD_MAX = 60; // score below this (and >= alert max) -> "M
 // Calibration session
 // ---------------------------------------------------------------------------
 
-// Stateful calibration collector. Call `update(ear, mar, pitch, timestampMs)`
-// once per frame while calibrating. Once `durationMs` has elapsed, `isDone`
-// comes back true and `getResults()` can be read for the averaged baselines.
+// Stateful calibration collector. Call
+// `update(ear, mar, pitch, yaw, timestampMs)` once per frame while
+// calibrating. Once `durationMs` has elapsed, `isDone` comes back true and
+// `getResults()` can be read for the averaged baselines.
 export function createCalibrationSession({ durationMs = CALIBRATION_DURATION_MS } = {}) {
   let startTime = null;
   const earSamples = [];
   const marSamples = [];
   const pitchSamples = [];
+  const yawSamples = [];
 
   const average = (samples) => samples.reduce((sum, v) => sum + v, 0) / samples.length;
 
   return {
     // Returns { remainingMs, isDone } so the UI can show a countdown.
-    update(ear, mar, pitch, timestampMs) {
+    update(ear, mar, pitch, yaw, timestampMs) {
       if (startTime === null) {
         startTime = timestampMs;
       }
       earSamples.push(ear);
       marSamples.push(mar);
       pitchSamples.push(pitch);
+      yawSamples.push(yaw);
 
       const elapsedMs = timestampMs - startTime;
       const remainingMs = Math.max(0, durationMs - elapsedMs);
@@ -107,6 +110,7 @@ export function createCalibrationSession({ durationMs = CALIBRATION_DURATION_MS 
         baselineEAR: average(earSamples),
         baselineMAR: average(marSamples),
         baselinePitch: average(pitchSamples),
+        baselineYaw: average(yawSamples),
       };
     },
   };

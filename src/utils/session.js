@@ -57,6 +57,8 @@ export function createSessionRecorder() {
   let endTime = null;
   let samples = [];
   let events = [];
+  let distractionEpisodes = [];
+  let openDistractionEpisode = null; // { start, type } | null
 
   // Running accumulators used to build the summary cheaply, instead of
   // re-scanning the whole `samples`/`events` arrays every time.
@@ -76,6 +78,8 @@ export function createSessionRecorder() {
       endTime = null;
       samples = [];
       events = [];
+      distractionEpisodes = [];
+      openDistractionEpisode = null;
       peakScore = 0;
       scoreSum = 0;
       scoreCount = 0;
@@ -131,6 +135,24 @@ export function createSessionRecorder() {
       events.push({ t: nowMs, type });
     },
 
+    // Distraction/away episodes have a start AND end (unlike the instant
+    // events above), so they're tracked separately. `type` is "distracted"
+    // or "away". Guarded against double-start/end so a stray extra call
+    // can never corrupt the episode list.
+    startDistractionEpisode(nowMs, type) {
+      if (openDistractionEpisode) return;
+      openDistractionEpisode = { start: nowMs, type };
+    },
+    endDistractionEpisode(nowMs) {
+      if (!openDistractionEpisode) return;
+      distractionEpisodes.push({
+        start: openDistractionEpisode.start,
+        end: nowMs,
+        type: openDistractionEpisode.type,
+      });
+      openDistractionEpisode = null;
+    },
+
     // Just the samples from the trailing LIVE_CHART_WINDOW_MS, for the Live
     // tab's rolling chart.
     getLiveWindow(nowMs) {
@@ -143,12 +165,16 @@ export function createSessionRecorder() {
       const avgScore = scoreCount > 0 ? scoreSum / scoreCount : 0;
       const countEventsOfType = (type) => events.filter((e) => e.type === type).length;
 
+      const secondsDistracted =
+        distractionEpisodes.reduce((sum, e) => sum + (e.end - e.start), 0) / 1000;
+
       return {
         id,
         startTime,
         endTime,
         samples: [...samples],
         events: [...events],
+        distractionEpisodes: [...distractionEpisodes],
         summary: {
           avgScore,
           peakScore,
@@ -160,6 +186,8 @@ export function createSessionRecorder() {
           secondsAlert: msSpentInState.Alert / 1000,
           secondsMild: msSpentInState["Mild fatigue"] / 1000,
           secondsHigh: msSpentInState["High fatigue"] / 1000,
+          totalDistractions: distractionEpisodes.length,
+          secondsDistracted,
         },
       };
     },
@@ -213,6 +241,13 @@ export function buildSessionCsv(session) {
   }
   lines.push("");
 
+  lines.push("Distraction episodes");
+  lines.push("start,end,type");
+  for (const ep of session.distractionEpisodes ?? []) {
+    lines.push(`${new Date(ep.start).toISOString()},${new Date(ep.end).toISOString()},${ep.type}`);
+  }
+  lines.push("");
+
   lines.push("Summary");
   lines.push("metric,value");
   const { summary } = session;
@@ -226,6 +261,8 @@ export function buildSessionCsv(session) {
   lines.push(`Seconds in Alert,${summary.secondsAlert}`);
   lines.push(`Seconds in Mild fatigue,${summary.secondsMild}`);
   lines.push(`Seconds in High fatigue,${summary.secondsHigh}`);
+  lines.push(`Total distractions,${summary.totalDistractions ?? 0}`);
+  lines.push(`Seconds distracted,${summary.secondsDistracted ?? 0}`);
 
   return lines.join("\n");
 }
