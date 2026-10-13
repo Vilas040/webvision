@@ -55,3 +55,14 @@ export function formatElapsedClock(totalMs) {
   const ss = String(seconds).padStart(2, "0");
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
+
+// Forecast early-warning accuracy, as a display string: hits / (hits +
+// misses), rounded to a whole percent. "Pending" warnings (no outcome yet)
+// never factor in - see session.js's own comment on why. "—" (not "0%")
+// once there's nothing resolved yet, since 0% would misleadingly read as
+// "every warning missed" rather than "no warnings resolved yet".
+export function computeForecastAccuracy(hits, misses) {
+  const totalResolved = (hits ?? 0) + (misses ?? 0);
+  if (totalResolved === 0) return "—";
+  return `${Math.round(((hits ?? 0) / totalResolved) * 100)}%`;
+}

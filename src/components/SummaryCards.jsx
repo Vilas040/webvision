@@ -17,6 +17,8 @@ export default function SummaryCards({
   avgBlinkRate,
   avgBlinkDurationMs,
   slowBlinks,
+  earlyWarnings,
+  forecastAccuracy,
 }) {
   const cards = [
     { label: "Duration", value: formatDuration(durationSeconds) },
@@ -32,6 +34,8 @@ export default function SummaryCards({
     { label: "Alerts shown", value: totalAlerts },
     { label: "Distractions", value: totalDistractions },
     { label: "Time distracted", value: formatElapsedClock(secondsDistracted * 1000) },
+    { label: "Early warnings", value: earlyWarnings ?? 0 },
+    { label: "Forecast accuracy", value: forecastAccuracy },
   ];
 
   return (

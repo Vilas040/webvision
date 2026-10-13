@@ -15,11 +15,12 @@ import FatigueGauge from "./live/FatigueGauge.jsx";
 import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
 import DistractionToast from "./live/DistractionToast.jsx";
+import ForecastToast from "./live/ForecastToast.jsx";
 import Stepper from "./live/Stepper.jsx";
 import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon } from "./icons/Icons.jsx";
+import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon, ChartIcon } from "./icons/Icons.jsx";
 
 // How long the calibration prompt keeps rendering (with a "leaving" class)
 // after calibration finishes, before actually unmounting - long enough for
@@ -90,6 +91,12 @@ export default function CameraStage({
   attentionAlertType,
   onDismissAttentionAlert,
 
+  // --- Fatigue forecast ---
+  forecastText,
+  forecastDetail, // { trend, slopePerMin, r2, minutesToHigh } | null
+  forecastWarning,
+  onDismissForecastWarning,
+
   // --- Session + settings (control bar) ---
   sessionActive,
   onStopSession,
@@ -113,6 +120,7 @@ export default function CameraStage({
   const [mouthExpanded, setMouthExpanded] = useState(false);
   const [headExpanded, setHeadExpanded] = useState(false);
   const [attentionExpanded, setAttentionExpanded] = useState(false);
+  const [forecastExpanded, setForecastExpanded] = useState(false);
 
   // Every Framer Motion animation below (never the plain CSS
   // transitions/animations elsewhere in this file, which already go
@@ -340,6 +348,14 @@ export default function CameraStage({
               overlap (fatigue alerts win). */}
           {isLive && !alertBannerOpen && (
             <DistractionToast alertType={attentionAlertType} onDismiss={onDismissAttentionAlert} />
+          )}
+
+          {/* Forecast early-warning toast - lowest priority of the three:
+              only shows once no fatigue AND no distraction toast already
+              occupies this same overlay slot (fatigue wins, then
+              distraction, then this). */}
+          {isLive && !alertBannerOpen && !attentionAlertType && (
+            <ForecastToast warning={forecastWarning} onDismiss={onDismissForecastWarning} />
           )}
         </div>
       </div>
@@ -569,6 +585,22 @@ export default function CameraStage({
                     expanded={attentionExpanded}
                     onToggleExpanded={() => setAttentionExpanded((prev) => !prev)}
                     className="metric-group-attention"
+                  />
+                  <MetricGroup
+                    icon={ChartIcon}
+                    title="Forecast"
+                    primaryRows={[{ label: "Trend", value: forecastText }]}
+                    secondaryRows={[
+                      { label: "Slope", value: forecastDetail ? `${forecastDetail.slopePerMin.toFixed(1)}/min` : "—" },
+                      { label: "R²", value: forecastDetail ? forecastDetail.r2.toFixed(2) : "—" },
+                      {
+                        label: "To High",
+                        value: forecastDetail?.minutesToHigh == null ? "—" : `~${Math.round(forecastDetail.minutesToHigh)} min`,
+                      },
+                    ]}
+                    expanded={forecastExpanded}
+                    onToggleExpanded={() => setForecastExpanded((prev) => !prev)}
+                    className="metric-group-forecast"
                   />
                 </motion.div>
               </div>

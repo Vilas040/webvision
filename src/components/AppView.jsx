@@ -38,6 +38,7 @@ import {
 } from "../utils/alerts.js";
 import { createAlarmController, decideAlarmAction } from "../utils/alarmController.js";
 import { createDistractionDetector } from "../utils/attention.js";
+import { createFatigueForecaster } from "../utils/forecast.js";
 import {
   createSessionRecorder,
   isSessionWorthSaving,
@@ -80,7 +81,27 @@ const EMPTY_SUMMARY = {
   avgBlinkDurationMs: 0,
   slowBlinks: 0,
   avgBlinkRate: 0,
+  earlyWarnings: 0,
+  forecastHits: 0,
+  forecastMisses: 0,
 };
+
+// Early-warning toast fires at most once per this many ms - same "don't
+// spam" idea as alerts.js's ALERT_COOLDOWN_SECONDS, just a much longer
+// window since this is a trend prediction, not a moment-to-moment alert.
+const FORECAST_WARNING_COOLDOWN_MS = 5 * 60 * 1000;
+
+// Once minutesToHigh drops to this or below, the early-warning toast fires
+// (if it hasn't already, and cooldown/priority allow it).
+const FORECAST_WARNING_THRESHOLD_MIN = 5;
+
+// A resolved early warning counts as a "hit" if High fatigue is actually
+// reached within this many times the originally predicted minutes - a
+// generous window (predictions this far out are inherently fuzzy), floored
+// at a minimum so a last-second (e.g. 1-minute) prediction still gets a
+// fair window rather than an unreasonably tight one.
+const FORECAST_HIT_WINDOW_MULTIPLIER = 2;
+const FORECAST_HIT_WINDOW_MIN_MINUTES = 3;
 
 // Distraction/away alerts use their OWN cooldown tracker (see
 // distractionCooldownTrackerRef below), independent of the fatigue alert
@@ -227,6 +248,22 @@ export default function AppView({ onExit }) {
   // mirrors how liveChartSamples is maintained (updated whenever an episode
   // closes), separate from currentSummary.totalDistractions/secondsDistracted.
   const [liveDistractionEpisodes, setLiveDistractionEpisodes] = useState([]);
+
+  // --- Fatigue forecast state ---
+  // The MetricGroup's "Trend" row text - only ever set when the rounded
+  // text actually changes (see the forecast block in detectFrame) so this
+  // doesn't re-render on every frame.
+  const [forecastText, setForecastText] = useState("Gathering data…");
+  // Mirrors forecasterRef's latest result for display (the Forecast card's
+  // detail rows) and for the live chart's dashed projection - `{ trend,
+  // slopePerMin, r2, minutesToHigh } | null`. Unlike forecastText, this
+  // isn't diffed before setting (it's a handful of cheap numbers, not
+  // something whose re-render cost matters).
+  const [liveForecast, setLiveForecast] = useState(null);
+  // Drives ForecastToast - `{ minutes } | null`. Always a FRESH object on
+  // each firing (not reused) so DistractionToast's own "same value twice
+  // doesn't restart the effect" pitfall never applies here.
+  const [forecastWarning, setForecastWarning] = useState(null);
 
   // --- Milestone 6 display state ---
   const [faceDetected, setFaceDetected] = useState(false);
@@ -388,11 +425,37 @@ export default function AppView({ onExit }) {
   // Mirrors attentionStatus so setAttentionStatus is only called on an
   // actual change, not every frame (see detectFrame's distraction block).
   const attentionStatusRef = useRef("focused");
+  // Mirrors attentionAlertType (kept in sync by its own effect below) so
+  // handleForecastWarning - called from inside detectFrame's rAF loop
+  // closure - can check "is a distraction toast currently showing" without
+  // reading the stale value React state would otherwise give it there.
+  const attentionAlertTypeRef = useRef(null);
   // Own cooldown tracker for distraction/away toasts+chimes, independent of
   // alertCooldownTrackerRef (fatigue alerts) below.
   const distractionCooldownTrackerRef = useRef(
     createAlertCooldownTracker({ cooldownSeconds: DISTRACTION_ALERT_COOLDOWN_SECONDS })
   );
+
+  // --- Fatigue forecast refs ---
+  // Tracks the same physiological score history fatigueScoreRef's EMA does,
+  // so it's reset wherever fatigueScoreRef is reset (calibration finishing,
+  // full camera-off) and NOT on a plain "Restart session" - see the reset
+  // sites themselves for why.
+  const forecasterRef = useRef(createFatigueForecaster());
+  // Early warnings that have fired but whose hit/miss outcome isn't known
+  // yet: { event, firedAtPerfMs, predictedMinutes, windowMs }[]. Resolved
+  // (and removed) a few lines into detectFrame's face-found branch, once
+  // either High fatigue is reached in time (hit) or the window elapses
+  // (miss) - anything still here when a session ends/restarts just stays
+  // "pending" (no outcome field), per forecastWarning's own spec.
+  const pendingForecastWarningsRef = useRef([]);
+  // performance.now()-style timestamp of the last early-warning toast, so
+  // the 5-minute cooldown below can be checked without a state read.
+  const lastEarlyWarningAtMsRef = useRef(-Infinity);
+  // The previous frame's minutesToHigh, purely so the warning can be
+  // edge-detected (fires once on the frame it first drops to <= 5, not
+  // every frame it stays there).
+  const prevMinutesToHighRef = useRef(null);
 
   // --- Mobile-friendliness refs ---
   // The live camera MediaStream, kept in a ref (not a local effect
@@ -529,6 +592,15 @@ export default function AppView({ onExit }) {
     setCurrentSummary(EMPTY_SUMMARY);
     setLiveDistractionEpisodes([]);
     setSessionActive(true);
+    // A new session's events array is empty, so any warning still pending
+    // from the PREVIOUS session (which - whether this call came from
+    // calibration finishing or a manual restart - is gone without being
+    // resolved) can never be resolved against it either; clear it rather
+    // than let it linger unresolved forever. The forecaster itself (the
+    // underlying score trend) is deliberately NOT reset here - see its own
+    // reset sites for why a restart keeps it going.
+    pendingForecastWarningsRef.current = [];
+    lastEarlyWarningAtMsRef.current = -Infinity;
   }
 
   // Records a notable event AND immediately refreshes currentSummary from
@@ -543,9 +615,13 @@ export default function AppView({ onExit }) {
     // Same gate as the recordFrame call below: no real session exists until
     // calibration is done, and "Stop session" should actually stop
     // recording even though the camera/detection loop keeps running.
-    if (calibrationStatusRef.current !== "done" || !sessionActiveRef.current) return;
-    sessionRecorderRef.current.recordEvent(type, nowMs, extra);
+    if (calibrationStatusRef.current !== "done" || !sessionActiveRef.current) return null;
+    // Returned so a caller (forecastWarning's hit/miss tracking) can later
+    // mutate this exact event (e.g. add an `outcome` field) - every other
+    // existing call site already ignores this return value.
+    const event = sessionRecorderRef.current.recordEvent(type, nowMs, extra);
     setCurrentSummary(sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary);
+    return event;
   }
 
   // Reacts to a distraction-detector state transition (see
@@ -585,6 +661,66 @@ export default function AppView({ onExit }) {
         setLiveDistractionEpisodes(snapshot.distractionEpisodes);
       }
     }
+  }
+
+  // Fires the early-warning toast at most once per FORECAST_WARNING_COOLDOWN_MS,
+  // the moment minutesToHigh first drops to FORECAST_WARNING_THRESHOLD_MIN or
+  // below (edge-detected via prevMinutesToHighRef, updated unconditionally
+  // below regardless of whether a warning actually fires this frame).
+  // `nowPerfMs` is performance.now()-style (matches the cooldown trackers'
+  // own usage); `nowDateMs` is Date.now()-style (session events need real
+  // calendar time, same reasoning as recordSessionEvent elsewhere).
+  function handleForecastWarning(currentFatigueState, minutesToHigh, nowPerfMs, nowDateMs, fatigueToastOpen) {
+    const prevMinutesToHigh = prevMinutesToHighRef.current;
+    prevMinutesToHighRef.current = minutesToHigh;
+
+    if (currentFatigueState === "High fatigue") return; // never warn once already there
+    if (minutesToHigh === null || minutesToHigh > FORECAST_WARNING_THRESHOLD_MIN) return;
+    if (prevMinutesToHigh !== null && prevMinutesToHigh <= FORECAST_WARNING_THRESHOLD_MIN) return; // already warned for this episode
+
+    // Same single-overlay-slot priority as DistractionToast: a fatigue
+    // toast wins, then a distraction toast, then this.
+    if (fatigueToastOpen || attentionAlertTypeRef.current !== null) return;
+    if (nowPerfMs - lastEarlyWarningAtMsRef.current < FORECAST_WARNING_COOLDOWN_MS) return;
+
+    lastEarlyWarningAtMsRef.current = nowPerfMs;
+    const roundedMinutes = Math.round(minutesToHigh);
+    setForecastWarning({ minutes: roundedMinutes });
+    if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
+      playMildAlert(audioContextRef.current, masterGainRef.current);
+    }
+
+    const warningEvent = recordSessionEvent("forecastWarning", nowDateMs, { predictedMinutes: roundedMinutes });
+    if (warningEvent) {
+      const windowMinutes = Math.max(FORECAST_HIT_WINDOW_MIN_MINUTES, minutesToHigh * FORECAST_HIT_WINDOW_MULTIPLIER);
+      pendingForecastWarningsRef.current.push({
+        event: warningEvent,
+        firedAtPerfMs: nowPerfMs,
+        windowMs: windowMinutes * 60_000,
+      });
+    }
+  }
+
+  // Resolves any early warnings whose outcome is now knowable: a hit if
+  // High fatigue was reached within the warning's own window, a miss once
+  // that window has elapsed without it. Anything neither resolves to just
+  // stays in the list ("pending"), which is also what happens if the
+  // session stops/restarts first (see the reset sites) - a pending
+  // forecastWarning event never gets an `outcome`, so it's excluded from
+  // both hits and misses by construction (session.js's own summary tallies).
+  function resolvePendingForecastWarnings(currentFatigueState, nowPerfMs) {
+    if (pendingForecastWarningsRef.current.length === 0) return;
+    pendingForecastWarningsRef.current = pendingForecastWarningsRef.current.filter((pending) => {
+      if (currentFatigueState === "High fatigue") {
+        pending.event.outcome = "hit";
+        return false;
+      }
+      if (nowPerfMs - pending.firedAtPerfMs > pending.windowMs) {
+        pending.event.outcome = "miss";
+        return false;
+      }
+      return true;
+    });
   }
 
   // Makes the canvas's pixel dimensions match the video's actual captured
@@ -704,6 +840,9 @@ export default function AppView({ onExit }) {
   useEffect(() => {
     sessionActiveRef.current = sessionActive;
   }, [sessionActive]);
+  useEffect(() => {
+    attentionAlertTypeRef.current = attentionAlertType;
+  }, [attentionAlertType]);
   useEffect(() => {
     showPerformancePanelRef.current = showPerformancePanel;
   }, [showPerformancePanel]);
@@ -1070,6 +1209,12 @@ export default function AppView({ onExit }) {
             perclosTrackerRef.current = createPerclosTracker();
             microsleepTrackerRef.current = createMicrosleepTracker();
             fatigueScoreRef.current = 0;
+            // The forecaster tracks this same score history, so it resets
+            // on the same lifecycle fatigueScoreRef does - old (pre-
+            // calibration) score history shouldn't bias the regression.
+            forecasterRef.current = createFatigueForecaster();
+            setForecastText("Gathering data…");
+            setLiveForecast(null);
 
             setBlinkCount(0);
             setBlinksPerMinute(0);
@@ -1214,6 +1359,38 @@ export default function AppView({ onExit }) {
             }
             handleAttentionTransitions(attentionResult, now, currentFatigueState !== "Alert");
           }
+        }
+
+        // --- Fatigue forecast: fit a trend line to the smoothed score, and
+        // warn before High if it's genuinely rising (see utils/forecast.js).
+        // Gated on calibration being done only - unlike distraction above,
+        // this keeps running straight through a microsleep, since the
+        // trend itself doesn't stop being real just because the eyes are
+        // briefly closed for a couple of seconds.
+        if (calibrationStatusRef.current === "done") {
+          const forecast = forecasterRef.current.update(smoothedScore, now);
+          const forecastReady = forecasterRef.current.isReady(now);
+          const nextForecastText = !forecastReady
+            ? "Gathering data…"
+            : forecast.trend === "rising"
+            ? forecast.minutesToHigh != null
+              ? `Rising (High in ~${Math.round(forecast.minutesToHigh)} min)`
+              : "Stable"
+            : forecast.trend === "falling"
+            ? "Falling"
+            : "Stable";
+          setForecastText((prev) => (prev === nextForecastText ? prev : nextForecastText));
+          const minutesToHighForDisplay = forecastReady ? forecast.minutesToHigh : null;
+          setLiveForecast(forecastReady ? forecast : null);
+
+          resolvePendingForecastWarnings(currentFatigueState, now);
+          handleForecastWarning(
+            currentFatigueState,
+            minutesToHighForDisplay,
+            now,
+            Date.now(),
+            currentFatigueState !== "Alert"
+          );
         }
 
         // --- Alerts: beep/notify if allowed (only while a face is actually
@@ -1507,6 +1684,16 @@ export default function AppView({ onExit }) {
     fatigueScoreRef.current = 0;
     fatigueStateRef.current = "Alert";
     ringingForMicrosleepRef.current = false;
+    // Full reset to uncalibrated defaults, same lifecycle as fatigueScoreRef
+    // right above - and clears any still-pending early warnings/cooldown,
+    // since the session they'd resolve against is gone.
+    forecasterRef.current = createFatigueForecaster();
+    pendingForecastWarningsRef.current = [];
+    lastEarlyWarningAtMsRef.current = -Infinity;
+    prevMinutesToHighRef.current = null;
+    setForecastText("Gathering data…");
+    setLiveForecast(null);
+    setForecastWarning(null);
     eyesOpenSinceRef.current = null;
 
     // Full reset to uncalibrated defaults, mirroring manualPitchBaselineRef/
@@ -1579,6 +1766,14 @@ export default function AppView({ onExit }) {
   // whether the toast is currently visible.
   function handleDismissAttentionAlert() {
     setAttentionAlertType(null);
+  }
+
+  // ForecastToast's own Dismiss button - just clears the display state; the
+  // pending hit/miss tracking (pendingForecastWarningsRef) keeps resolving
+  // independently of whether the toast is currently visible, same
+  // relationship handleDismissAttentionAlert has with its own episode above.
+  function handleDismissForecastWarning() {
+    setForecastWarning(null);
   }
 
   // Plays a short preview so the user can judge the volume slider. Also
@@ -1770,12 +1965,16 @@ export default function AppView({ onExit }) {
         avgBlinkRate={currentSummary.avgBlinkRate}
         avgBlinkDurationMs={currentSummary.avgBlinkDurationMs}
         slowBlinks={currentSummary.slowBlinks}
+        earlyWarnings={currentSummary.earlyWarnings}
+        forecastHits={currentSummary.forecastHits}
+        forecastMisses={currentSummary.forecastMisses}
         distractionEpisodes={liveDistractionEpisodes}
         liveChartSamples={liveChartSamples}
         sessionStartTime={sessionStartTime}
         secondsAlert={currentSummary.secondsAlert}
         secondsMild={currentSummary.secondsMild}
         secondsHigh={currentSummary.secondsHigh}
+        liveForecast={liveForecast}
       />
     </div>
   );
@@ -1858,6 +2057,10 @@ export default function AppView({ onExit }) {
           totalDistractions={currentSummary.totalDistractions}
           attentionAlertType={attentionAlertType}
           onDismissAttentionAlert={handleDismissAttentionAlert}
+          forecastText={forecastText}
+          forecastDetail={liveForecast}
+          forecastWarning={forecastWarning}
+          onDismissForecastWarning={handleDismissForecastWarning}
           calibrationStatus={calibrationStatus}
           calibrationSecondsLeft={calibrationSecondsLeft}
           onStartCalibration={handleStartCalibration}

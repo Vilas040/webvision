@@ -5,7 +5,7 @@ import {
   deleteAllSessions,
 } from "../utils/storage.js";
 import { buildSessionCsv } from "../utils/session.js";
-import { formatDuration, computeScoreStats, formatPeakScore } from "../utils/format.js";
+import { formatDuration, computeScoreStats, formatPeakScore, computeForecastAccuracy } from "../utils/format.js";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
@@ -202,6 +202,9 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
         avgBlinkRate={session.summary.avgBlinkRate ?? 0}
         avgBlinkDurationMs={session.summary.avgBlinkDurationMs ?? 0}
         slowBlinks={session.summary.slowBlinks ?? 0}
+        // `?? 0` covers sessions saved before forecast tracking existed.
+        earlyWarnings={session.summary.earlyWarnings ?? 0}
+        forecastAccuracy={computeForecastAccuracy(session.summary.forecastHits, session.summary.forecastMisses)}
       />
 
       <div className="charts-row">

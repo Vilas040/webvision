@@ -3,6 +3,8 @@ import { Line } from "react-chartjs-2";
 import { useResolvedTheme } from "../utils/theme.js";
 import { formatElapsedClock } from "../utils/format.js";
 import { createDistractionBandsPlugin } from "../utils/chartDistractionBands.js";
+import { createForecastProjectionPlugin, PROJECTION_MAX_HORIZON_MIN } from "../utils/chartForecastProjection.js";
+import { FATIGUE_MILD_MAX } from "../utils/fatigueScore.js";
 
 // How many x-axis labels Chart.js is allowed to show at once. It picks
 // which ones to skip (autoSkip below) - this just caps the total so the
@@ -38,6 +40,10 @@ const PERCLOS_LINE_COLOR = { light: "#0d9488", dark: "#fbbf24" }; // light: teal
 // from AXIS_COLOR's own neutral grey hue at low alpha so it reads as "a
 // quiet background band", not a third data series competing with the lines.
 const DISTRACTION_BAND_COLOR = { light: "rgba(107, 107, 128, 0.12)", dark: "rgba(139, 133, 146, 0.14)" };
+// The forecast projection reuses the fatigue score line's own color (not a
+// new one), just much fainter - it should read as "a faint hint of where
+// this line is headed", not a competing data series.
+const PROJECTION_LINE_COLOR = { light: "rgba(109, 74, 255, 0.45)", dark: "rgba(248, 113, 113, 0.5)" };
 
 // Line chart of fatigue score + PERCLOS over time. Used two places:
 //  - the Live tab, fed the trailing 5-minute rolling window of samples
@@ -45,7 +51,16 @@ const DISTRACTION_BAND_COLOR = { light: "rgba(107, 107, 128, 0.12)", dark: "rgba
 // Both pass a `samples` array of { t, score, perclos } plus the session's
 // `startTime`, so each point can be labeled with elapsed time (mm:ss) since
 // the session began, instead of a full wall-clock timestamp.
-export default function FatigueLineChart({ samples, startTime, distractionEpisodes = [] }) {
+//
+// `liveForecast` is optional and Live-only (see AppView.jsx/AnalyticsPanel.jsx -
+// the History tab's session-detail view never passes it): when its trend is
+// "rising", a faint dashed projection is drawn from the last point out to the
+// High threshold or PROJECTION_MAX_HORIZON_MIN minutes ahead, whichever comes
+// first. Passing it also reserves a little extra blank horizontal room on
+// this chart (padding `labels`/`data` with empty/null entries - never
+// touching `samples` itself) so that projection has somewhere to be drawn
+// instead of being clipped at the last real point's pixel position.
+export default function FatigueLineChart({ samples, startTime, distractionEpisodes = [], liveForecast = null }) {
   // Re-renders (and recomputes the colors below) whenever the user
   // toggles light/dark mode - see useResolvedTheme's comment in theme.js
   // for why this is a hook instead of a prop passed down from App.jsx.
@@ -58,6 +73,12 @@ export default function FatigueLineChart({ samples, startTime, distractionEpisod
   const scoreLineColor = SCORE_LINE_COLOR[theme];
   const perclosLineColor = PERCLOS_LINE_COLOR[theme];
   const distractionBandColor = DISTRACTION_BAND_COLOR[theme];
+  const projectionLineColor = PROJECTION_LINE_COLOR[theme];
+
+  // Only reserve extra pixel room (and only draw the projection at all) once
+  // there's a real rising trend with a positive slope - otherwise this chart
+  // behaves exactly as it did before this feature existed.
+  const showProjection = liveForecast?.trend === "rising" && liveForecast.slopePerMin > 0;
 
   // useMemo avoids rebuilding these objects on every render for no reason -
   // they only need to change when the underlying samples, or the theme
@@ -69,12 +90,32 @@ export default function FatigueLineChart({ samples, startTime, distractionEpisod
     // epoch-ms timestamp from ever being formatted as if it were itself an
     // elapsed duration (`s.t - null` would otherwise coerce to `s.t`).
     const labels = samples.map((s) => formatElapsedClock(startTime == null ? 0 : s.t - startTime));
+    const scoreData = samples.map((s) => s.score);
+    const perclosData = samples.map((s) => s.perclos);
+
+    // Pad with a few trailing blank categories so the projection plugin has
+    // real pixel width to draw into beyond the last actual sample - an empty
+    // label never shows as an incorrect one even on the rare tick that picks
+    // one of these slots, and `null` data points mean the real lines simply
+    // stop instead of drawing into the padding.
+    if (showProjection && samples.length >= 2) {
+      const msPerIndex = samples[samples.length - 1].t - samples[samples.length - 2].t;
+      if (msPerIndex > 0) {
+        const padCount = Math.min(60, Math.ceil((PROJECTION_MAX_HORIZON_MIN * 60_000) / msPerIndex));
+        for (let i = 0; i < padCount; i += 1) {
+          labels.push("");
+          scoreData.push(null);
+          perclosData.push(null);
+        }
+      }
+    }
+
     return {
       labels,
       datasets: [
         {
           label: "Fatigue score",
-          data: samples.map((s) => s.score),
+          data: scoreData,
           borderColor: scoreLineColor,
           backgroundColor: "transparent",
           pointRadius: 0,
@@ -83,7 +124,7 @@ export default function FatigueLineChart({ samples, startTime, distractionEpisod
         },
         {
           label: "PERCLOS %",
-          data: samples.map((s) => s.perclos),
+          data: perclosData,
           borderColor: perclosLineColor,
           backgroundColor: "transparent",
           pointRadius: 0,
@@ -92,13 +133,21 @@ export default function FatigueLineChart({ samples, startTime, distractionEpisod
         },
       ],
     };
-  }, [samples, startTime, scoreLineColor, perclosLineColor]);
+  }, [samples, startTime, scoreLineColor, perclosLineColor, showProjection]);
 
   // A one-off plugin (not globally registered) so no other chart is
   // affected - see createDistractionBandsPlugin's own comment.
   const distractionBandsPlugin = useMemo(
     () => createDistractionBandsPlugin(samples, distractionEpisodes, distractionBandColor),
     [samples, distractionEpisodes, distractionBandColor]
+  );
+
+  // Live-only, and only while actually rising (see createForecastProjectionPlugin's
+  // own comment) - on the History tab liveForecast is always null, so this
+  // plugin draws nothing there, same as before this feature existed.
+  const forecastProjectionPlugin = useMemo(
+    () => createForecastProjectionPlugin(samples, liveForecast, projectionLineColor, FATIGUE_MILD_MAX),
+    [samples, liveForecast, projectionLineColor]
   );
 
   const options = useMemo(
@@ -155,7 +204,7 @@ export default function FatigueLineChart({ samples, startTime, distractionEpisod
         <p className="chart-empty-message">No data yet - keep monitoring to build up the chart.</p>
       ) : (
         <div className="chart-container">
-          <Line data={data} options={options} plugins={[distractionBandsPlugin]} />
+          <Line data={data} options={options} plugins={[distractionBandsPlugin, forecastProjectionPlugin]} />
         </div>
       )}
     </div>

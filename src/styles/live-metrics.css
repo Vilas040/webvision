@@ -195,4 +195,22 @@
   .metric-group-attention {
     grid-column: 1 / -1;
   }
+
+  /* Forecast is the 5th card, sitting after Attention (which already spans
+     the full row above) - without this it would be the lone item in its
+     own row's column 1, hitting the exact same column-shrinking problem
+     Attention's own comment above describes, so it gets the same fix. */
+  .metric-group-forecast {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Reserves enough width for the longest forecast reading ("Rising (High in
+   ~30 min)") so a shorter one ("Stable") never shifts the row - same idea
+   as metric-row-value's own 3ch reservation above, just wider for this
+   card's longer text. Scoped to this card only (via MetricGroup's
+   `className` prop, same mechanism metric-group-attention already uses)
+   so every other card keeps its existing 3ch. */
+.metric-group-forecast .metric-row-value {
+  min-width: 15ch;
 }

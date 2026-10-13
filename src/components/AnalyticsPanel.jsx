@@ -3,7 +3,7 @@ import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
 import BlinkDurationChart from "./BlinkDurationChart.jsx";
-import { computeScoreStats } from "../utils/format.js";
+import { computeScoreStats, computeForecastAccuracy } from "../utils/format.js";
 import "../styles/analytics-panel.css";
 
 // The summary cards + charts - nothing else. Whether this even mounts at
@@ -27,12 +27,16 @@ export default function AnalyticsPanel({
   avgBlinkRate,
   avgBlinkDurationMs,
   slowBlinks,
+  earlyWarnings,
+  forecastHits,
+  forecastMisses,
   distractionEpisodes,
   liveChartSamples,
   sessionStartTime,
   secondsAlert,
   secondsMild,
   secondsHigh,
+  liveForecast,
 }) {
   // Average/peak are derived directly from the exact samples the line
   // chart below plots, instead of a separately-tracked accumulator - see
@@ -41,6 +45,10 @@ export default function AnalyticsPanel({
     () => computeScoreStats(liveChartSamples),
     [liveChartSamples]
   );
+  const forecastAccuracy = useMemo(() => computeForecastAccuracy(forecastHits, forecastMisses), [
+    forecastHits,
+    forecastMisses,
+  ]);
 
   return (
     <div className="analytics-panel">
@@ -58,12 +66,15 @@ export default function AnalyticsPanel({
         avgBlinkRate={avgBlinkRate}
         avgBlinkDurationMs={avgBlinkDurationMs}
         slowBlinks={slowBlinks}
+        earlyWarnings={earlyWarnings}
+        forecastAccuracy={forecastAccuracy}
       />
       <div className="charts-row">
         <FatigueLineChart
           samples={liveChartSamples}
           startTime={sessionStartTime}
           distractionEpisodes={distractionEpisodes}
+          liveForecast={liveForecast}
         />
         <StateTimeChart secondsAlert={secondsAlert} secondsMild={secondsMild} secondsHigh={secondsHigh} />
       </div>

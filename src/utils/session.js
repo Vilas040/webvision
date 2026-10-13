@@ -132,10 +132,15 @@ export function createSessionRecorder() {
     },
 
     // Records a notable, timestamped moment. `type` is one of
-    // "yawn" | "nod" | "microsleep" | "blink" | "alert". `extra` carries any
-    // per-event data beyond the timestamp/type (e.g. a blink's `durationMs`).
+    // "yawn" | "nod" | "microsleep" | "blink" | "alert" | "forecastWarning".
+    // `extra` carries any per-event data beyond the timestamp/type (e.g. a
+    // blink's `durationMs`). Returns the stored event object so a caller
+    // (forecastWarning's hit/miss tracking) can mutate it later - e.g. add
+    // an `outcome` field once it's known - without a second lookup.
     recordEvent(type, nowMs, extra = {}) {
-      events.push({ t: nowMs, type, ...extra });
+      const event = { t: nowMs, type, ...extra };
+      events.push(event);
+      return event;
     },
 
     // Distraction/away episodes have a start AND end (unlike the instant
@@ -213,6 +218,14 @@ export function createSessionRecorder() {
           avgBlinkDurationMs,
           slowBlinks,
           avgBlinkRate,
+          // A forecastWarning event's `outcome` is set later, once it's
+          // known whether the state actually reached High in time (see
+          // AppView.jsx) - "pending" ones (no outcome yet, e.g. the session
+          // ended before the window elapsed) are deliberately excluded from
+          // both hits and misses.
+          earlyWarnings: countEventsOfType("forecastWarning"),
+          forecastHits: events.filter((e) => e.type === "forecastWarning" && e.outcome === "hit").length,
+          forecastMisses: events.filter((e) => e.type === "forecastWarning" && e.outcome === "miss").length,
         },
       };
     },
@@ -291,6 +304,9 @@ export function buildSessionCsv(session) {
   lines.push(`Avg blink rate,${summary.avgBlinkRate ?? 0}`);
   lines.push(`Avg blink duration,${summary.avgBlinkDurationMs ?? 0}`);
   lines.push(`Slow blinks,${summary.slowBlinks ?? 0}`);
+  lines.push(`Early warnings,${summary.earlyWarnings ?? 0}`);
+  lines.push(`Forecast hits,${summary.forecastHits ?? 0}`);
+  lines.push(`Forecast misses,${summary.forecastMisses ?? 0}`);
 
   return lines.join("\n");
 }
