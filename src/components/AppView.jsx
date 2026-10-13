@@ -37,6 +37,7 @@ import {
   playTestSound,
 } from "../utils/alerts.js";
 import { createAlarmController, decideAlarmAction } from "../utils/alarmController.js";
+import { createVoiceAnnouncer } from "../utils/voice.js";
 import { createDistractionDetector } from "../utils/attention.js";
 import { createFatigueForecaster } from "../utils/forecast.js";
 import {
@@ -52,6 +53,10 @@ import {
   getCameraErrorMessage,
   isPermissionDeniedError,
   requestWakeLock,
+  requestFullscreen,
+  exitFullscreen,
+  lockLandscapeOrientation,
+  unlockOrientation,
 } from "../utils/device.js";
 import Header from "./Header.jsx";
 import { CameraIcon, ClockIcon, CloseIcon } from "./icons/Icons.jsx";
@@ -60,8 +65,10 @@ import AnalyticsPanel from "./AnalyticsPanel.jsx";
 import HistoryTab from "./HistoryTab.jsx";
 import PerformancePanel from "./PerformancePanel.jsx";
 import MobileActionBar from "./live/MobileActionBar.jsx";
+import DriverModeAck from "./live/DriverModeAck.jsx";
 import "../styles/dashboard.css";
 import "../styles/mobile-action-bar.css";
+import "../styles/driver-mode.css";
 
 // The session summary's shape before any samples have been recorded yet -
 // used as the initial state and after starting a fresh session.
@@ -117,6 +124,11 @@ const DEFAULT_ALERT_VOLUME = 0.7;
 // Whether the Analytics panel is open - persisted so the choice survives a
 // reload, same pattern as the settings toggles above.
 const ANALYTICS_OPEN_STORAGE_KEY = "webvision.analyticsOpen";
+// Voice alerts (see src/utils/voice.js) and Driver mode's one-time safety
+// notice - both new, so (per their own spec) they wrap every localStorage
+// call in try/catch, unlike the older keys above.
+const VOICE_ALERTS_ENABLED_STORAGE_KEY = "webvision.voiceAlertsEnabled";
+const DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY = "webvision.driverModeAcknowledged";
 
 // Reads a "true"/"false" string setting back out of localStorage, falling
 // back to `defaultValue` the first time (before the user has touched it).
@@ -130,6 +142,25 @@ function readStoredNumber(key, defaultValue) {
   const raw = localStorage.getItem(key);
   const parsed = raw === null ? NaN : parseFloat(raw);
   return Number.isNaN(parsed) ? defaultValue : parsed;
+}
+
+// Same idea as readStoredBoolean, but tolerates localStorage throwing
+// (private browsing, storage disabled) by just falling back to
+// `defaultValue` instead - used for the two new Driver-mode-related keys.
+function readStoredBooleanSafe(key, defaultValue) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? defaultValue : raw === "true";
+  } catch {
+    return defaultValue;
+  }
+}
+function writeStoredBooleanSafe(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore - this setting just won't persist across reloads this time.
+  }
 }
 
 // Where MediaPipe's face landmark model file lives.
@@ -298,6 +329,31 @@ export default function AppView({ onExit }) {
   );
   const [currentBreakTip, setCurrentBreakTip] = useState("");
   const [snoozeSecondsLeft, setSnoozeSecondsLeft] = useState(0);
+
+  // --- Voice alerts state ---
+  // null = the user has never explicitly touched this toggle - the
+  // EFFECTIVE value (computed below, near fatigueStateClass) then follows
+  // isDriverMode: off in the normal view, on in Driver mode. The moment
+  // the user flips it (in either view), it becomes a sticky true/false
+  // choice that no longer follows isDriverMode at all.
+  const [voiceAlertsUserChoice, setVoiceAlertsUserChoice] = useState(() => {
+    try {
+      const raw = localStorage.getItem(VOICE_ALERTS_ENABLED_STORAGE_KEY);
+      return raw === null ? null : raw === "true";
+    } catch {
+      return null;
+    }
+  });
+
+  // --- Driver mode state ---
+  const [isDriverMode, setIsDriverMode] = useState(false);
+  const [driverModeAckOpen, setDriverModeAckOpen] = useState(false);
+  // Screenshot/test-only override of what's DISPLAYED (see the
+  // window.__driverModeDebug effect below) - never touches detection, the
+  // fatigue score, or any alert/session logic. Stays null (byte-identical
+  // to every value it could override) unless a ?debug=1 page explicitly
+  // calls into the debug hook, so production behavior can't be affected.
+  const [debugOverride, setDebugOverride] = useState(null);
 
   // --- Mobile-friendliness state ---
   // True while the tab is hidden or the phone is locked - the detection
@@ -542,6 +598,24 @@ export default function AppView({ onExit }) {
   // calibrationStatusRef exists above) so a toggle takes effect immediately.
   const soundEnabledRef = useRef(soundEnabled);
   const notificationsEnabledRef = useRef(notificationsEnabled);
+  // The alarm's own looping siren (see utils/alarmController.js) - created
+  // lazily inside unlockAudio(), alongside audioContextRef/masterGainRef.
+  const voiceAnnouncerRef = useRef(null);
+  // Mirrors the EFFECTIVE voiceAlertsEnabled value (computed below from
+  // voiceAlertsUserChoice + isDriverMode), same reason soundEnabledRef
+  // exists - detectFrame's rAF loop closes over the render it was created
+  // in, so a toggle (or entering/exiting Driver mode) needs a ref to take
+  // effect immediately.
+  const voiceAlertsEnabledRef = useRef(false);
+  // Same staleness reason as the ref above - startAlarm()/stopAlarm() are
+  // called from inside detectFrame's closure too, so they read these
+  // instead of the alertVolume/isDriverMode state variables directly.
+  const alertVolumeRef = useRef(alertVolume);
+  const isDriverModeRef = useRef(false);
+  // Recovery-voice edge-detect: true once fatigueState has been "High
+  // fatigue" at any point during the current episode, reset the moment the
+  // "Welcome back" message actually fires (fatigueState back to "Alert").
+  const wasHighFatigueRef = useRef(false);
 
   // --- Milestone 8 dashboard/session refs ---
   // Accumulates this session's samples/events/summary. Lives in a ref (not
@@ -649,6 +723,13 @@ export default function AppView({ onExit }) {
         if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
           playDistractionChime(audioContextRef.current, masterGainRef.current);
         }
+        if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+          if (type === "away") {
+            voiceAnnouncerRef.current?.announceAway(nowMs);
+          } else {
+            voiceAnnouncerRef.current?.announceDistracted(nowMs);
+          }
+        }
       }
     }
 
@@ -688,6 +769,9 @@ export default function AppView({ onExit }) {
     setForecastWarning({ minutes: roundedMinutes });
     if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
       playMildAlert(audioContextRef.current, masterGainRef.current);
+    }
+    if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+      voiceAnnouncerRef.current?.announceEarlyWarning(nowPerfMs);
     }
 
     const warningEvent = recordSessionEvent("forecastWarning", nowDateMs, { predictedMinutes: roundedMinutes });
@@ -784,6 +868,62 @@ export default function AppView({ onExit }) {
     };
   }, [cameraAttempt]);
 
+  // Driver mode: best-effort fullscreen + landscape lock while active (see
+  // driver-mode.css's own comment for why min-height/scroll-locking the
+  // page is ALSO needed - the real Fullscreen API alone doesn't solve
+  // that). The existing wake lock (above) is untouched - it's already
+  // held for as long as the camera is on, Driver mode or not.
+  useEffect(() => {
+    if (!isDriverMode) return undefined;
+
+    window.scrollTo(0, 0);
+    document.body.classList.add("driver-mode-no-scroll");
+    requestFullscreen(document.documentElement);
+    lockLandscapeOrientation();
+
+    // The browser's OWN Esc handling (or a phone's swipe-out-of-fullscreen
+    // gesture) can exit real fullscreen without ever going through
+    // DriverMode.jsx's own Exit button/Esc listener - this keeps
+    // isDriverMode in sync with that, instead of leaving the CSS overlay
+    // up with no real fullscreen underneath it.
+    function handleFullscreenChange() {
+      if (!document.fullscreenElement) setIsDriverMode(false);
+    }
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.body.classList.remove("driver-mode-no-scroll");
+      exitFullscreen();
+      unlockOrientation();
+    };
+  }, [isDriverMode]);
+
+  // Screenshot/test-only debug hook, reusing the SAME ?debug=1 convention
+  // the Performance panel above already uses rather than inventing a
+  // second query param. Lets scripts/screenshot-driver-mode.mjs force a
+  // state/open Driver mode without a real camera or face (which headless
+  // Chromium can't produce - see that script's own comment). Absent
+  // entirely when ?debug=1 isn't in the URL, so this can't run in
+  // production by accident.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("debug") !== "1") return undefined;
+    window.__driverModeDebug = {
+      enterDriverMode: () => setIsDriverMode(true),
+      exitDriverMode: () => setIsDriverMode(false),
+      showAck: () => setDriverModeAckOpen(true),
+      hideAck: () => setDriverModeAckOpen(false),
+      forceFatigueState: (state, { microsleep = false } = {}) =>
+        setDebugOverride((prev) => ({ ...prev, fatigueState: state, microsleep })),
+      forceAttentionAlertType: (type) => setDebugOverride((prev) => ({ ...prev, attentionAlertType: type })),
+      forceForecastText: (text) => setDebugOverride((prev) => ({ ...prev, forecastText: text })),
+      clear: () => setDebugOverride(null),
+    };
+    return () => {
+      delete window.__driverModeDebug;
+    };
+  }, []);
+
   // Drives the "Monitoring paused" message and handles coming back from the
   // background: re-acquires the wake lock (the browser silently drops it
   // while hidden) and restarts the camera stream if the phone stopped it
@@ -837,6 +977,12 @@ export default function AppView({ onExit }) {
   useEffect(() => {
     notificationsEnabledRef.current = notificationsEnabled;
   }, [notificationsEnabled]);
+  useEffect(() => {
+    alertVolumeRef.current = alertVolume;
+  }, [alertVolume]);
+  useEffect(() => {
+    isDriverModeRef.current = isDriverMode;
+  }, [isDriverMode]);
   useEffect(() => {
     sessionActiveRef.current = sessionActive;
   }, [sessionActive]);
@@ -1423,6 +1569,9 @@ export default function AppView({ onExit }) {
               if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
                 playMildAlert(audioContextRef.current, masterGainRef.current);
               }
+              if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+                voiceAnnouncerRef.current?.announceMild(now);
+              }
             }
 
             const canNotify =
@@ -1439,6 +1588,21 @@ export default function AppView({ onExit }) {
                   : "High fatigue detected",
               });
             }
+          }
+        }
+
+        // --- Recovery voice announcement (High fatigue -> back to Alert) ---
+        // Purely observes currentFatigueState's own transitions - nothing
+        // here computes or changes the fatigue score/state itself. Fires
+        // once per episode (latches true the moment High is seen, fires
+        // and resets the moment Alert is reached again), so a session that
+        // dips High -> Mild -> Alert still gets exactly one "Welcome back".
+        if (currentFatigueState === "High fatigue") {
+          wasHighFatigueRef.current = true;
+        } else if (currentFatigueState === "Alert" && wasHighFatigueRef.current) {
+          wasHighFatigueRef.current = false;
+          if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+            voiceAnnouncerRef.current?.announceRecovery(now);
           }
         }
 
@@ -1579,6 +1743,19 @@ export default function AppView({ onExit }) {
       setMasterVolume(masterGainRef.current, alertVolume);
       alarmControllerRef.current = createAlarmController(audioContextRef.current, masterGainRef.current);
     }
+    if (!voiceAnnouncerRef.current) {
+      // Ducks the siren (if it happens to be ringing) while a voice
+      // message speaks over it, and restores it once the message ends -
+      // voice.js itself knows nothing about Web Audio, it just calls these.
+      voiceAnnouncerRef.current = createVoiceAnnouncer({
+        onSpeakStart: () => {
+          if (alarmControllerRef.current?.isRinging()) alarmControllerRef.current.duck(0.35, 0.15);
+        },
+        onSpeakEnd: () => {
+          if (alarmControllerRef.current?.isRinging()) alarmControllerRef.current.unduck(0.15);
+        },
+      });
+    }
     if (audioContextRef.current.state === "suspended") {
       audioContextRef.current.resume();
     }
@@ -1590,6 +1767,18 @@ export default function AppView({ onExit }) {
   // real isRinging().
   function startAlarm() {
     if (!alarmControllerRef.current || alarmControllerRef.current.isRinging()) return;
+    // ~30% louder in Driver mode only (capped at MASTER_VOLUME_MAX via
+    // setMasterVolume's own ceiling, so this can't clip) - restored to the
+    // plain alertVolume the moment the ring actually stops, below.
+    // isDriverModeRef/alertVolumeRef (not the isDriverMode/alertVolume
+    // state directly) because this is called from inside detectFrame's
+    // rAF loop, which closes over a stale render otherwise.
+    if (masterGainRef.current) {
+      const boostedFraction = isDriverModeRef.current
+        ? Math.min(1, alertVolumeRef.current * 1.3)
+        : alertVolumeRef.current;
+      setMasterVolume(masterGainRef.current, boostedFraction);
+    }
     alarmControllerRef.current.start({
       onMaxDurationReached: () => {
         // The 2-minute cap ended the ring on its own - without this, the
@@ -1600,11 +1789,28 @@ export default function AppView({ onExit }) {
       },
     });
     setAlarmRinging(true);
+    // Voice, once per NEW ring start (this function already no-ops while
+    // already ringing, above) - not every frame, the way the siren itself
+    // keeps going.
+    if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+      const nowMs = performance.now();
+      if (microsleepActiveRef.current) {
+        voiceAnnouncerRef.current?.announceMicrosleep(nowMs);
+      } else {
+        voiceAnnouncerRef.current?.announceHigh(nowMs);
+      }
+    }
   }
   function stopAlarm() {
     if (!alarmControllerRef.current?.isRinging()) return;
     alarmControllerRef.current.stop();
     setAlarmRinging(false);
+    // Undo startAlarm's own Driver-mode boost above, so the next ordinary
+    // sound (a Mild chime, Test sound, ...) plays back at the plain
+    // user-set volume again, not the boosted one.
+    if (masterGainRef.current) {
+      setMasterVolume(masterGainRef.current, alertVolumeRef.current);
+    }
   }
 
   // Turning on the camera is already a user gesture (a click), so this is
@@ -1612,6 +1818,10 @@ export default function AppView({ onExit }) {
   // "Turn on camera" / "Enable alerts" buttons.
   function handleTurnOnCamera() {
     unlockAudio();
+    // Browsers block speech synthesis before a user gesture - this click
+    // is the first guaranteed one, same reasoning unlockAudio() itself
+    // already follows for the AudioContext.
+    voiceAnnouncerRef.current?.prime();
     setCameraAttempt((n) => n + 1);
   }
 
@@ -1684,6 +1894,7 @@ export default function AppView({ onExit }) {
     fatigueScoreRef.current = 0;
     fatigueStateRef.current = "Alert";
     ringingForMicrosleepRef.current = false;
+    wasHighFatigueRef.current = false;
     // Full reset to uncalibrated defaults, same lifecycle as fatigueScoreRef
     // right above - and clears any still-pending early warnings/cooldown,
     // since the session they'd resolve against is gone.
@@ -1811,6 +2022,48 @@ export default function AppView({ onExit }) {
     });
   }
 
+  // Flips the EFFECTIVE voice-alerts value (see voiceAlertsEnabled's own
+  // comment below) and, from that point on, pins it as an explicit choice
+  // that no longer follows isDriverMode in either view.
+  function handleToggleVoiceAlerts() {
+    setVoiceAlertsUserChoice((prev) => {
+      const prevEffective = prev === null ? isDriverMode : prev;
+      const next = !prevEffective;
+      writeStoredBooleanSafe(VOICE_ALERTS_ENABLED_STORAGE_KEY, next);
+      return next;
+    });
+  }
+
+  // The Driver mode toolbar button's handler - shows the one-time safety
+  // notice first if it hasn't been acknowledged yet, otherwise enters
+  // straight away.
+  function handleEnterDriverMode() {
+    const acknowledged = readStoredBooleanSafe(DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY, false);
+    if (!acknowledged) {
+      setDriverModeAckOpen(true);
+      return;
+    }
+    setIsDriverMode(true);
+  }
+
+  function handleAcknowledgeDriverMode() {
+    writeStoredBooleanSafe(DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY, true);
+    setDriverModeAckOpen(false);
+    setIsDriverMode(true);
+  }
+
+  function handleCancelDriverModeAck() {
+    setDriverModeAckOpen(false);
+  }
+
+  // DriverMode.jsx's own Exit button/Esc/swipe-down/long-press, plus the
+  // fullscreenchange listener above, all funnel through this one setter -
+  // the <video>/<canvas> are never touched, so the normal view reappears
+  // exactly as it was, with no camera restart or recalibration.
+  function handleExitDriverMode() {
+    setIsDriverMode(false);
+  }
+
   // Shows/hides the Performance debug panel. Not saved to localStorage
   // (unlike the toggles above) - it's a one-off debug view, so it's fine
   // for it to reset back to hidden on the next page load.
@@ -1861,6 +2114,17 @@ export default function AppView({ onExit }) {
 
     beginSessionRecording(Date.now());
   }
+
+  // The actual value the Voice alerts switch shows/acts on - see
+  // voiceAlertsUserChoice's own comment above for the tri-state logic.
+  const voiceAlertsEnabled = voiceAlertsUserChoice === null ? isDriverMode : voiceAlertsUserChoice;
+  // useEffect (not a plain assignment) because this needs to run on every
+  // render where the computed value actually changed, same as every other
+  // ref-mirroring effect in this file - see voiceAlertsEnabledRef's own
+  // comment for why detectFrame needs the ref, not this variable directly.
+  useEffect(() => {
+    voiceAlertsEnabledRef.current = voiceAlertsEnabled;
+  }, [voiceAlertsEnabled]);
 
   const scorePercent = Math.round(fatigueScore);
   // Which color the fatigue text/bar/ring should be, expressed as a CSS
@@ -1922,9 +2186,41 @@ export default function AppView({ onExit }) {
     alertVolume,
     onVolumeChange: handleVolumeChange,
     onTestSound: handleTestSound,
+    voiceAlertsEnabled,
+    onToggleVoiceAlerts: handleToggleVoiceAlerts,
     showPerformancePanel,
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
   };
+
+  // --- Debug-override display values (see window.__driverModeDebug above) ---
+  // Every one of these falls straight through to the real value whenever
+  // debugOverride is null (always, outside of a ?debug=1 screenshot run) -
+  // only CameraStage's own PROPS are substituted here, never fatigueState/
+  // attentionAlertType/lastAlertContent themselves, so session recording,
+  // alert cooldowns, and every other piece of real logic keep reading the
+  // genuine values regardless.
+  const effectiveFatigueState = debugOverride?.fatigueState ?? fatigueState;
+  const effectiveFatigueStateClass = debugOverride?.fatigueState
+    ? debugOverride.fatigueState === "High fatigue"
+      ? "fatigue-state-high"
+      : debugOverride.fatigueState === "Mild fatigue"
+      ? "fatigue-state-mild"
+      : "fatigue-state-alert"
+    : fatigueStateClass;
+  const effectiveScorePercent = debugOverride?.fatigueState
+    ? debugOverride.fatigueState === "High fatigue"
+      ? 85
+      : debugOverride.fatigueState === "Mild fatigue"
+      ? 45
+      : 10
+    : scorePercent;
+  const effectiveForecastText = debugOverride?.forecastText ?? forecastText;
+  const effectiveAttentionAlertType =
+    debugOverride && "attentionAlertType" in debugOverride ? debugOverride.attentionAlertType : attentionAlertType;
+  const effectiveAlertBannerOpen = debugOverride?.fatigueState ? debugOverride.fatigueState !== "Alert" : alertBannerOpen;
+  const effectiveLastAlertContent = debugOverride?.fatigueState
+    ? { state: debugOverride.fatigueState, microsleep: !!debugOverride.microsleep }
+    : lastAlertContent;
 
   // Mirrors CameraStage.jsx's own `isLive` derivation (cameraState is
   // "live" or "no-face") - needed here too because the dock below is a
@@ -1986,8 +2282,26 @@ export default function AppView({ onExit }) {
           there's no visible jump when switching between the two views.
           Passing onLogoClick turns the logo into a real button that
           returns to the landing page (see App.jsx's onExit). */}
-      <Header onLogoClick={onExit} scrolled={scrolled} showThemeToggle={false} />
-      <div className="app">
+      {/* Hidden while Driver mode is active - a sticky nav bar on top of
+          the full-screen state view would clutter exactly what Driver mode
+          is for; the logo/theme toggle are a tap away again the instant
+          Exit is pressed. */}
+      {!isDriverMode && <Header onLogoClick={onExit} scrolled={scrolled} showThemeToggle={false} />}
+      {/* DriverModeAck is its own portal (see that file) - rendered here
+          since it can be triggered from the camera toolbar, which can
+          exist well before this point in the tree, but it isn't tied to
+          CameraStage's own DOM shape at all. */}
+      <DriverModeAck
+        open={driverModeAckOpen}
+        onAcknowledge={handleAcknowledgeDriverMode}
+        onDismiss={handleCancelDriverModeAck}
+      />
+      {/* app-driver-mode's min-height is what makes driver-mode.css's own
+          position:fixed overlay/corner-preview rules behave like a true
+          full-viewport fixed position despite .page-enter's containing-
+          block quirk - see driver-mode.css's own comment for the full
+          explanation. */}
+      <div className={isDriverMode ? "app app-driver-mode" : "app"}>
         {/* Hidden on mobile (dashboard.css, <900px) - MobileActionBar's own
             two tab buttons near the bottom of this file replace it there,
             rather than showing the switch in two places at once. */}
@@ -2034,9 +2348,9 @@ export default function AppView({ onExit }) {
           canvasRef={canvasRef}
           monitoringPaused={monitoringPaused}
           faceDetected={faceDetected}
-          fatigueState={fatigueState}
-          fatigueStateClass={fatigueStateClass}
-          scorePercent={scorePercent}
+          fatigueState={effectiveFatigueState}
+          fatigueStateClass={effectiveFatigueStateClass}
+          scorePercent={effectiveScorePercent}
           perclos={perclos}
           ear={ear}
           mar={mar}
@@ -2055,9 +2369,9 @@ export default function AppView({ onExit }) {
           attentionStatus={attentionStatus}
           yawBaseline={yawBaseline}
           totalDistractions={currentSummary.totalDistractions}
-          attentionAlertType={attentionAlertType}
+          attentionAlertType={effectiveAttentionAlertType}
           onDismissAttentionAlert={handleDismissAttentionAlert}
-          forecastText={forecastText}
+          forecastText={effectiveForecastText}
           forecastDetail={liveForecast}
           forecastWarning={forecastWarning}
           onDismissForecastWarning={handleDismissForecastWarning}
@@ -2066,8 +2380,8 @@ export default function AppView({ onExit }) {
           onStartCalibration={handleStartCalibration}
           onRestartSession={handleRestartSession}
           sessionDiscardedNotice={sessionDiscardedNotice}
-          alertBannerOpen={alertBannerOpen}
-          lastAlertContent={lastAlertContent}
+          alertBannerOpen={effectiveAlertBannerOpen}
+          lastAlertContent={effectiveLastAlertContent}
           currentBreakTip={currentBreakTip}
           onSnooze={handleSnooze}
           snoozeSecondsLeft={snoozeSecondsLeft}
@@ -2078,6 +2392,9 @@ export default function AppView({ onExit }) {
           settingsProps={settingsProps}
           isAnalyticsOpen={isAnalyticsOpen}
           onToggleAnalytics={handleToggleAnalytics}
+          isDriverMode={isDriverMode}
+          onEnterDriverMode={handleEnterDriverMode}
+          onExitDriverMode={handleExitDriverMode}
           onPanelMoveEnd={syncCanvasSize}
         />
 
@@ -2109,22 +2426,30 @@ export default function AppView({ onExit }) {
           plumbing. Rendered once, outside both tab panels, so it persists
           across the Live/History switch it itself controls. Hidden
           entirely at >=900px (mobile-action-bar.css). */}
-      <MobileActionBar
-        activeTab={activeTab}
-        onChangeTab={setActiveTab}
-        cameraState={cameraState}
-        calibrationStatus={calibrationStatus}
-        onTurnOnCamera={handleTurnOnCamera}
-        onRetryCamera={handleRetryCamera}
-        onRecalibrate={handleStartCalibration}
-        sessionActive={sessionActive}
-        onStopSession={handleStopSession}
-        onRestartSession={handleRestartSession}
-        onTurnOffCamera={handleTurnOffCamera}
-        settingsProps={settingsProps}
-        isAnalyticsOpen={isAnalyticsOpen}
-        onToggleAnalytics={handleToggleAnalytics}
-      />
+      {/* Hidden while Driver mode is active - DriverMode.jsx's own full-
+          screen Exit button/Esc/swipe-down/long-press replace it; this bar
+          overlapping the state view would just be clutter (and its own
+          buttons - Recalibrate, Turn off camera - aren't meant to be
+          tapped while driving). */}
+      {!isDriverMode && (
+        <MobileActionBar
+          activeTab={activeTab}
+          onChangeTab={setActiveTab}
+          cameraState={cameraState}
+          calibrationStatus={calibrationStatus}
+          onTurnOnCamera={handleTurnOnCamera}
+          onRetryCamera={handleRetryCamera}
+          onRecalibrate={handleStartCalibration}
+          sessionActive={sessionActive}
+          onStopSession={handleStopSession}
+          onRestartSession={handleRestartSession}
+          onTurnOffCamera={handleTurnOffCamera}
+          settingsProps={settingsProps}
+          isAnalyticsOpen={isAnalyticsOpen}
+          onToggleAnalytics={handleToggleAnalytics}
+          onEnterDriverMode={handleEnterDriverMode}
+        />
+      )}
       </div>
     </>
   );

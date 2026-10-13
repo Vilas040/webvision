@@ -1,6 +1,6 @@
 import ControlButton from "./ControlButton.jsx";
 import SettingsDrawer from "../SettingsDrawer.jsx";
-import { TargetIcon, StopIcon, PlayIcon, CameraOffIcon, ChartIcon } from "../icons/Icons.jsx";
+import { TargetIcon, StopIcon, PlayIcon, CameraOffIcon, ChartIcon, SteeringWheelIcon } from "../icons/Icons.jsx";
 
 // The one control bar used everywhere once calibration is done - rendered
 // inline below the camera box on desktop (see .live-footer-controlbar in
@@ -18,6 +18,7 @@ export default function ControlBar({
   settingsProps,
   isAnalyticsOpen,
   onToggleAnalytics,
+  onEnterDriverMode,
 }) {
   return (
     <div className="control-bar">
@@ -68,6 +69,17 @@ export default function ControlBar({
           description="View live charts and session summary"
           onClick={onToggleAnalytics}
           active={isAnalyticsOpen}
+        />
+      </div>
+
+      <span className="control-bar-divider" aria-hidden="true" />
+
+      <div className="control-bar-group">
+        <ControlButton
+          icon={SteeringWheelIcon}
+          label="Driver mode"
+          description="Full-screen view for glancing at while driving"
+          onClick={onEnterDriverMode}
         />
       </div>
     </div>

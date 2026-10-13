@@ -194,7 +194,31 @@ export function createAlarmController(audioContext, masterGain) {
     return ringing;
   }
 
-  return { start, stop, isRinging };
+  // Temporarily lowers the ring's overall gain (e.g. while a voice alert
+  // speaks over it - see createVoiceAnnouncer's onSpeakStart/onSpeakEnd in
+  // AppView.jsx), then `unduck` ramps it back to full. Both just ramp the
+  // same envelopeGain node start()/stop() already use for the ring's own
+  // fade-in/out, so the siren's per-pulse pattern (pulseGain, scheduled
+  // separately) is untouched - only the overall volume underneath it dips
+  // and recovers. No-op if nothing is currently ringing (envelopeGain is
+  // null between rings), so callers never need to check isRinging() first.
+  function duck(fraction, rampSeconds) {
+    if (!envelopeGain) return;
+    const now = audioContext.currentTime;
+    envelopeGain.gain.cancelScheduledValues(now);
+    envelopeGain.gain.setValueAtTime(envelopeGain.gain.value, now);
+    envelopeGain.gain.linearRampToValueAtTime(fraction, now + rampSeconds);
+  }
+
+  function unduck(rampSeconds) {
+    if (!envelopeGain) return;
+    const now = audioContext.currentTime;
+    envelopeGain.gain.cancelScheduledValues(now);
+    envelopeGain.gain.setValueAtTime(envelopeGain.gain.value, now);
+    envelopeGain.gain.linearRampToValueAtTime(1, now + rampSeconds);
+  }
+
+  return { start, stop, isRinging, duck, unduck };
 }
 
 // ---------------------------------------------------------------------------

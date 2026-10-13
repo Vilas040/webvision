@@ -85,3 +85,52 @@ export async function requestWakeLock() {
     return null;
   }
 }
+
+// Driver mode's full-screen request. Not every browser supports the
+// Fullscreen API (notably iOS Safari), and even where it's supported the
+// browser can refuse (no recent-enough user gesture, etc.) - either way
+// this just resolves to false instead of throwing, since Driver mode's own
+// CSS already gives it a fixed full-viewport look regardless (see
+// driver-mode.css), so real fullscreen is a nice-to-have on top of that,
+// never something it depends on.
+export async function requestFullscreen(element) {
+  if (!element || typeof element.requestFullscreen !== "function") return false;
+  try {
+    await element.requestFullscreen();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Exits fullscreen if currently in it. Safe to call even when not (or when
+// the API doesn't exist at all) - callers don't need to check first.
+export async function exitFullscreen() {
+  if (!document.fullscreenElement || typeof document.exitFullscreen !== "function") return;
+  try {
+    await document.exitFullscreen();
+  } catch {
+    // Nothing to do - already out of fullscreen, or the browser refused.
+  }
+}
+
+// Best-effort landscape lock for phones entering Driver mode. Several
+// browsers don't implement the Screen Orientation lock API at all, and
+// even where it exists it commonly rejects unless the page is actually in
+// fullscreen - errors are swallowed either way, since this is a nicety,
+// not something Driver mode depends on to work correctly in portrait too.
+export function lockLandscapeOrientation() {
+  const orientation = screen.orientation;
+  if (!orientation || typeof orientation.lock !== "function") return;
+  orientation.lock("landscape").catch(() => {});
+}
+
+export function unlockOrientation() {
+  const orientation = screen.orientation;
+  if (!orientation || typeof orientation.unlock !== "function") return;
+  try {
+    orientation.unlock();
+  } catch {
+    // Nothing to do.
+  }
+}

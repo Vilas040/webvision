@@ -1,0 +1,163 @@
+// Spoken fatigue/attention alerts via the Web Speech API's
+// speechSynthesis - a thin, framework-free wrapper (no DOM/React/Web Audio
+// of its own) so this stays fully unit-testable with a mocked
+// window.speechSynthesis (see scripts/verify-voice.mjs), same
+// "factory function holding private state" convention as
+// alerts.js/alarmController.js.
+
+// Priority tiers: a HIGHER-priority message cancels a lower one that's
+// currently speaking; a message at the SAME or LOWER priority never
+// interrupts one already speaking - it's simply dropped. Nothing is ever
+// queued (no array of "messages waiting their turn" exists anywhere in
+// this module), which is what guarantees there's never a backlog.
+const PRIORITY = {
+  microsleep: 5,
+  high: 4,
+  distracted: 3,
+  away: 3,
+  earlyWarning: 2,
+  mild: 1,
+  recovery: 1,
+};
+
+// Per-message-type cooldown, in ms - the SAME type won't speak again
+// sooner than this, independent of every other type's own cooldown.
+// Microsleep gets a much shorter one so "Wake up!" can keep repeating for
+// as long as the microsleep itself continues.
+const DEFAULT_COOLDOWN_MS = 30_000;
+const MICROSLEEP_COOLDOWN_MS = 8_000;
+const COOLDOWN_MS_BY_TYPE = {
+  microsleep: MICROSLEEP_COOLDOWN_MS,
+};
+
+// Exact message copy, kept as named constants so scripts/verify-voice.mjs
+// (and anything else) can reference the real text instead of duplicating it.
+export const VOICE_MESSAGES = {
+  mild: "You're showing early signs of fatigue. Consider a short break.",
+  high: "High fatigue detected. Please stop and rest.",
+  microsleep: "Wake up! Your eyes were closed.",
+  distracted: "Eyes on the screen, please.",
+  away: "Are you still there?",
+  earlyWarning: "Fatigue is rising. Take a break in the next few minutes.",
+  recovery: "Welcome back. You seem alert again.",
+};
+
+// Voice language preference, most to least preferred - see pickVoice.
+const VOICE_LANG_PREFERENCE = ["en-IN", "en-GB", "en-US"];
+
+// Picks the best available voice for `voices` (the array
+// speechSynthesis.getVoices() returns): an exact match for each preferred
+// language in order, falling back to any English voice, falling back to
+// null (meaning "leave utterance.voice unset and let the browser use its
+// own default").
+function pickVoice(voices) {
+  for (const lang of VOICE_LANG_PREFERENCE) {
+    const match = voices.find((v) => v.lang === lang);
+    if (match) return match;
+  }
+  const anyEnglish = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
+  return anyEnglish ?? null;
+}
+
+// Stateful factory - call once and reuse. `onSpeakStart(type)`/
+// `onSpeakEnd(type)` fire right before an utterance is spoken and once it
+// actually finishes (or errors) - AppView.jsx uses these to duck/restore
+// the looping alarm's own volume while a message speaks over it, without
+// this module needing to know anything about Web Audio.
+export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd } = {}) {
+  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+
+  let voice = null;
+  let primed = false;
+  // The priority of whatever is currently being spoken, or null while
+  // silent - the single piece of state every gate below checks.
+  let currentlySpeakingPriority = null;
+  const lastSpokenAtMs = {};
+
+  if (supported) {
+    const synth = window.speechSynthesis;
+    const loadVoice = () => {
+      voice = pickVoice(synth.getVoices());
+    };
+    loadVoice();
+    // Edge and Chrome often report zero voices on the very first call -
+    // the real list arrives asynchronously, signaled by this event. Only
+    // needed once: if a voice was already found above, this never fires
+    // uselessly since `{ once: true }` self-removes either way.
+    if (!voice && typeof synth.addEventListener === "function") {
+      synth.addEventListener("voiceschanged", loadVoice, { once: true });
+    }
+  }
+
+  function cooldownMsFor(type) {
+    return COOLDOWN_MS_BY_TYPE[type] ?? DEFAULT_COOLDOWN_MS;
+  }
+
+  function speak(type, text, nowMs) {
+    if (!supported) return; // fail silently - no speechSynthesis at all
+
+    const lastAt = lastSpokenAtMs[type];
+    if (lastAt !== undefined && nowMs - lastAt < cooldownMsFor(type)) return;
+
+    const priority = PRIORITY[type] ?? 0;
+    if (currentlySpeakingPriority !== null && priority <= currentlySpeakingPriority) return;
+
+    lastSpokenAtMs[type] = nowMs;
+
+    const synth = window.speechSynthesis;
+    synth.cancel(); // no-op if nothing was speaking
+
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    if (voice) utterance.voice = voice;
+
+    // Set BEFORE calling speak(), not after - two calls landing in the
+    // same tick must both see the updated priority immediately, or they
+    // could both pass the gate above and both call speak().
+    currentlySpeakingPriority = priority;
+
+    function clearSpeaking() {
+      currentlySpeakingPriority = null;
+      onSpeakEnd?.(type);
+    }
+    utterance.onend = clearSpeaking;
+    utterance.onerror = clearSpeaking;
+
+    onSpeakStart?.(type);
+    synth.speak(utterance);
+  }
+
+  return {
+    // Unlocks speech synthesis on the user's first click/gesture (several
+    // browsers silently refuse to speak anything before one) by speaking
+    // one near-silent utterance. Idempotent - safe to call on every
+    // "Turn on camera" click without re-priming every time.
+    prime() {
+      if (!supported || primed) return;
+      primed = true;
+      const utterance = new window.SpeechSynthesisUtterance(" ");
+      utterance.volume = 0;
+      window.speechSynthesis.speak(utterance);
+    },
+    announceMild(nowMs) {
+      speak("mild", VOICE_MESSAGES.mild, nowMs);
+    },
+    announceHigh(nowMs) {
+      speak("high", VOICE_MESSAGES.high, nowMs);
+    },
+    announceMicrosleep(nowMs) {
+      speak("microsleep", VOICE_MESSAGES.microsleep, nowMs);
+    },
+    announceDistracted(nowMs) {
+      speak("distracted", VOICE_MESSAGES.distracted, nowMs);
+    },
+    announceAway(nowMs) {
+      speak("away", VOICE_MESSAGES.away, nowMs);
+    },
+    announceEarlyWarning(nowMs) {
+      speak("earlyWarning", VOICE_MESSAGES.earlyWarning, nowMs);
+    },
+    announceRecovery(nowMs) {
+      speak("recovery", VOICE_MESSAGES.recovery, nowMs);
+    },
+  };
+}

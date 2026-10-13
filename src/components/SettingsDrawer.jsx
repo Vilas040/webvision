@@ -20,6 +20,8 @@ export default function SettingsDrawer({
   alertVolume,
   onVolumeChange,
   onTestSound,
+  voiceAlertsEnabled,
+  onToggleVoiceAlerts,
   showPerformancePanel,
   onToggleShowPerformancePanel,
 }) {
@@ -102,6 +104,23 @@ export default function SettingsDrawer({
                 <span className="switch-thumb" />
               </span>
               Sound alerts
+            </label>
+
+            {/* Spoken alerts (see src/utils/voice.js) - off by default in
+                the normal view, on by default in Driver mode (see
+                AppView.jsx's voiceAlertsEnabled), and always subject to
+                the Sound alerts switch above, same as every other sound. */}
+            <label className="settings-item">
+              <input
+                type="checkbox"
+                className="switch-input"
+                checked={voiceAlertsEnabled}
+                onChange={onToggleVoiceAlerts}
+              />
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-thumb" />
+              </span>
+              Voice alerts
             </label>
 
             <div className="settings-notifications-row">

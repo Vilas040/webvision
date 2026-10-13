@@ -1,0 +1,192 @@
+/* Driver mode: a full-screen, distraction-minimal view for glancing at
+   while driving (see DriverMode.jsx/DriverModeAck.jsx and AppView.jsx's
+   isDriverMode). Reuses existing design tokens and fatigue-state classes
+   only - no new colors, fonts, or card/button styles are introduced here.
+
+   IMPORTANT - why this isn't simple position:fixed/100vh, like it would be
+   on a plain page: App.jsx wraps every view in .page-enter, which runs a
+   `transform` animation with animation-fill-mode:both forever - per the
+   CSS Transforms spec, that makes .page-enter itself the containing block
+   for every position:fixed DESCENDANT, no matter how deep (see
+   transition.css's own detailed comment; MobileActionBar.jsx/AnalyticsPanel's
+   dock/MobileNav.jsx all portal to document.body for exactly this reason).
+   The real <video>/<canvas> can't be portaled the same way - moving them
+   through a portal toggle would unmount/remount them (see CameraStage.jsx's
+   own warning on why its root tree shape must never change), which would
+   kill the live camera stream and detection. So instead of fighting that
+   constraint, this plays along with it: `.app-driver-mode`'s min-height
+   guarantees .page-enter's box is at least a full viewport tall, and
+   AppView.jsx's isDriverMode effect scrolls to the top and locks body
+   scrolling for as long as Driver mode is open - together, that makes
+   .page-enter's box (what position:fixed here actually measures against)
+   visually indistinguishable from the real viewport. */
+
+.app-driver-mode {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+body.driver-mode-no-scroll {
+  overflow: hidden;
+}
+
+/* Shrinks the real camera feed into a small corner preview via CSS alone -
+   the <video>/<canvas> DOM nodes themselves never move or unmount; only
+   their ancestor's size/position changes. z-index keeps this corner
+   preview above the full-screen overlay below it. */
+.driver-mode-active .video-frame {
+  position: fixed;
+  top: calc(var(--space-4) + var(--safe-top));
+  right: calc(var(--space-4) + var(--safe-right));
+  width: min(200px, 32vw);
+  z-index: 5;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.driver-mode-active .live-sidebar,
+.driver-mode-active .live-footer {
+  display: none;
+}
+
+/* The full-screen state view itself - a sibling of the video column (see
+   CameraStage.jsx), sitting BEHIND the corner camera preview above
+   (z-index 5) but above everything else. Only background-color
+   transitions, per the "opacity/background-color only" requirement. */
+.driver-mode-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  background-color: var(--bg);
+  transition: background-color var(--duration-slow) var(--ease-standard);
+}
+.driver-mode-overlay.fatigue-state-alert {
+  background-color: color-mix(in srgb, var(--color-alert) 16%, var(--bg));
+}
+.driver-mode-overlay.fatigue-state-mild {
+  background-color: color-mix(in srgb, var(--color-mild-fill) 18%, var(--bg));
+}
+.driver-mode-overlay.fatigue-state-high {
+  background-color: color-mix(in srgb, var(--color-high) 22%, var(--bg));
+}
+
+.driver-mode-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  padding: var(--space-5);
+}
+
+.driver-mode-state-word {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  /* :root's line-height is a PERCENTAGE (145%), which resolves to a FIXED
+     px value at :root's own 18px font-size and is inherited as that fixed
+     px, not recalculated at this element's much bigger font-size - the
+     same gotcha index.css's own h1 rule already documents/fixes. Without
+     this, --text-3xl/--text-4xl's glyphs are taller than the ~26px line
+     box they'd otherwise inherit, overlapping this and the next line. */
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--text-h);
+  letter-spacing: 0.02em;
+}
+
+.driver-mode-score {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  line-height: 1.1;
+  color: var(--text-h);
+}
+
+.driver-mode-forecast {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--muted);
+  max-width: 36ch;
+}
+
+.driver-mode-exit-btn {
+  position: fixed;
+  bottom: calc(var(--space-6) + var(--safe-bottom));
+  min-width: 160px;
+  font-size: var(--text-md);
+}
+
+/* --- High fatigue / microsleep pulse --------------------------------------
+   Opacity only, at most 2 cycles/sec (1s duration = 1 cycle/sec here), and
+   disabled under prefers-reduced-motion both here AND in JS (DriverMode.jsx
+   only adds the class at all when useReducedMotion() is false) - belt and
+   suspenders, same pattern CameraStage.jsx already uses for its own motion
+   checks. */
+@media (prefers-reduced-motion: no-preference) {
+  .driver-mode-pulse::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: var(--color-high);
+    pointer-events: none;
+    animation: driver-mode-pulse 1s ease-in-out infinite;
+  }
+}
+@keyframes driver-mode-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (orientation: landscape) {
+  .driver-mode-content {
+    gap: var(--space-1);
+  }
+  .driver-mode-state-word {
+    font-size: var(--text-2xl);
+  }
+  .driver-mode-score {
+    font-size: var(--text-3xl);
+  }
+}
+
+@media (max-width: 430px) {
+  .driver-mode-active .video-frame {
+    width: min(140px, 30vw);
+  }
+}
+
+/* --- One-time acknowledgement notice (DriverModeAck.jsx) ------------------
+   Clones the calibration prompt's own card chrome (camera-stage.css) -
+   centered on screen rather than in-flow, since this can be triggered from
+   anywhere the Driver mode button appears. */
+.driver-mode-ack {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 22;
+  max-width: 420px;
+  width: 92vw;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--color-primary);
+  box-shadow: var(--shadow-sm), 0 0 20px -8px color-mix(in srgb, var(--color-primary) 60%, transparent);
+  text-align: center;
+}
+.driver-mode-ack-text {
+  margin: 0 0 var(--space-4);
+  color: var(--text-h);
+  font-size: var(--text-sm);
+}

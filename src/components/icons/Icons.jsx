@@ -276,3 +276,15 @@ export function ChartIcon({ className }) {
     </svg>
   );
 }
+
+// --- Icon added for Driver mode -------------------------------------------
+
+export function SteeringWheelIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="2.3" />
+      <path d="M12 6.3v3.4M8 16.2l2.4-2.7M16 16.2l-2.4-2.7" />
+    </svg>
+  );
+}

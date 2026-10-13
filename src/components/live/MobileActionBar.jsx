@@ -64,6 +64,7 @@ export default function MobileActionBar({
   settingsProps,
   isAnalyticsOpen,
   onToggleAnalytics,
+  onEnterDriverMode,
 }) {
   const calibrationDone = calibrationStatus === "done";
 
@@ -88,6 +89,7 @@ export default function MobileActionBar({
           settingsProps={settingsProps}
           isAnalyticsOpen={isAnalyticsOpen}
           onToggleAnalytics={onToggleAnalytics}
+          onEnterDriverMode={onEnterDriverMode}
         />
       </div>,
       document.body

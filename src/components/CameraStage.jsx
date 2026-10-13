@@ -11,6 +11,7 @@ import "../styles/live-alert.css";
 // overlay branch below for why this is reused here instead of a separate
 // idle-only placeholder.
 import "../styles/landing-hero.css";
+import "../styles/driver-mode.css";
 import FatigueGauge from "./live/FatigueGauge.jsx";
 import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
@@ -19,6 +20,7 @@ import ForecastToast from "./live/ForecastToast.jsx";
 import Stepper from "./live/Stepper.jsx";
 import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
+import DriverMode from "./live/DriverMode.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon, ChartIcon } from "./icons/Icons.jsx";
 
@@ -104,6 +106,11 @@ export default function CameraStage({
   isAnalyticsOpen,
   onToggleAnalytics,
 
+  // --- Driver mode ---
+  isDriverMode,
+  onEnterDriverMode,
+  onExitDriverMode,
+
   // --- Panel move (center <-> two-column) ---
   // Called once the camera panel's layout-move animation (see
   // .live-video-column's `layout="position"` below) finishes, so the
@@ -162,7 +169,24 @@ export default function CameraStage({
   // two-column layouts below, so the video/canvas markup never has to be
   // duplicated between them.
   const videoColumn = (
-    <motion.div className="live-video-column" layout="position" transition={panelTransition} onLayoutAnimationComplete={onPanelMoveEnd}>
+    <motion.div
+      className="live-video-column"
+      // Framer Motion's layout="position" FLIPs this element whenever ITS
+      // OWN measured rect changes between renders. Driver mode's CSS
+      // (driver-mode-active) pulls .video-frame - this column's only
+      // sizeable child - out of flow via position:fixed, which collapses
+      // this column down to near-zero height while active; without
+      // disabling layout tracking for that whole span, EXITING driver
+      // mode make Framer Motion see "near-zero -> full size" as a layout
+      // change and play a ~600ms FLIP animation back, visibly overlapping
+      // whatever's below (the Live/History tabs) while it settles. Only
+      // ever false while isDriverMode is true, so normal mode's own
+      // center<->two-column glide (the reason layout="position" exists
+      // here at all) is completely unaffected.
+      layout={isDriverMode ? false : "position"}
+      transition={panelTransition}
+      onLayoutAnimationComplete={onPanelMoveEnd}
+    >
       <div className={highAlertActive ? "video-frame video-frame-alert-pulse" : "video-frame"}>
         <div className={`video-wrapper ${ringClass}`}>
           <video ref={videoRef} autoPlay playsInline muted className="video-el" />
@@ -176,8 +200,10 @@ export default function CameraStage({
               than needing to be repeated in each one. theme-toggle-on-
               video pins it to dark glass regardless of the page theme, so
               it (like everything else overlaid on the video) stays
-              readable against the feed either way. */}
-          <ThemeToggle className="theme-toggle-on-video video-theme-toggle" />
+              readable against the feed either way. Hidden in Driver mode -
+              there's no reason to change theme mid-drive, and it'd be an
+              oddly-placed tiny button on the shrunk corner preview. */}
+          {!isDriverMode && <ThemeToggle className="theme-toggle-on-video video-theme-toggle" />}
 
           {/* The idle/requesting/loading-model/denied/error/no-face
               overlays are mutually exclusive (exactly one cameraState is
@@ -305,7 +331,7 @@ export default function CameraStage({
             <div className="calibration-scan-line" aria-hidden="true" />
           )}
 
-          {cameraState === "live" && !faceDetected && (
+          {cameraState === "live" && !faceDetected && !isDriverMode && (
             <div className="face-not-detected-badge">No face detected</div>
           )}
 
@@ -317,7 +343,7 @@ export default function CameraStage({
               throughout this redesign so the video/canvas tree itself
               never has to change shape. Uses props this component already
               receives - no new plumbing. */}
-          {isLive && (
+          {isLive && !isDriverMode && (
             <div className="video-gauge-overlay">
               <FatigueGauge
                 value={scorePercent}
@@ -330,8 +356,11 @@ export default function CameraStage({
           )}
 
           {/* The only alert UI on the whole page - see AlertToast.jsx for
-              why it owns its own enter/leave/auto-dismiss timing locally. */}
-          {isLive && (
+              why it owns its own enter/leave/auto-dismiss timing locally.
+              Hidden in Driver mode - DriverMode.jsx shows its own big
+              state word/score instead; these toasts would be cramped on
+              the shrunk corner preview. */}
+          {isLive && !isDriverMode && (
             <AlertToast
               alertBannerOpen={alertBannerOpen}
               lastAlertContent={lastAlertContent}
@@ -346,7 +375,7 @@ export default function CameraStage({
           {/* Distraction/away toast - only while no fatigue toast already
               occupies this overlay slot, so the two never visually
               overlap (fatigue alerts win). */}
-          {isLive && !alertBannerOpen && (
+          {isLive && !isDriverMode && !alertBannerOpen && (
             <DistractionToast alertType={attentionAlertType} onDismiss={onDismissAttentionAlert} />
           )}
 
@@ -354,7 +383,7 @@ export default function CameraStage({
               only shows once no fatigue AND no distraction toast already
               occupies this same overlay slot (fatigue wins, then
               distraction, then this). */}
-          {isLive && !alertBannerOpen && !attentionAlertType && (
+          {isLive && !isDriverMode && !alertBannerOpen && !attentionAlertType && (
             <ForecastToast warning={forecastWarning} onDismiss={onDismissForecastWarning} />
           )}
         </div>
@@ -380,11 +409,11 @@ export default function CameraStage({
       {/* Shown whenever the tab is hidden or the phone screen locks -
           detection is fully paused then, so this explains why the numbers
           have stopped moving instead of looking like the app has frozen. */}
-      {monitoringPaused && (
+      {monitoringPaused && !isDriverMode && (
         <p className="paused-banner">Monitoring paused - it will resume automatically once this tab is visible again.</p>
       )}
 
-      {sessionDiscardedNotice && <p className="session-discarded-notice">{sessionDiscardedNotice}</p>}
+      {sessionDiscardedNotice && !isDriverMode && <p className="session-discarded-notice">{sessionDiscardedNotice}</p>}
     </motion.div>
   );
 
@@ -456,6 +485,7 @@ export default function CameraStage({
           settingsProps={settingsProps}
           isAnalyticsOpen={isAnalyticsOpen}
           onToggleAnalytics={onToggleAnalytics}
+          onEnterDriverMode={onEnterDriverMode}
         />
       )}
     </motion.div>
@@ -475,11 +505,32 @@ export default function CameraStage({
   // a real regression here once (the stream stayed on, but the freshly
   // remounted <video> never got its srcObject set again and detection
   // could never see a ready frame), so don't reintroduce it.
+  const rootClassName = ["live-layout", !isLive && "live-layout-solo", isDriverMode && "driver-mode-active"]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <LayoutGroup>
       {isLive && <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />}
-      <div className={isLive ? "live-layout" : "live-layout live-layout-solo"}>
+      <div className={rootClassName}>
         {videoColumn}
+
+        {/* A sibling of videoColumn, never a wrapper around it - see
+            driver-mode.css's own comment for why the <video>/<canvas>
+            themselves never move, and this overlay plus a CSS class on
+            .video-frame (added via driver-mode-active above) handle the
+            full-screen look and the corner preview instead. */}
+        {isDriverMode && (
+          <DriverMode
+            fatigueState={fatigueState}
+            fatigueStateClass={fatigueStateClass}
+            attentionAlertType={attentionAlertType}
+            scorePercent={scorePercent}
+            forecastText={forecastText}
+            highAlertActive={highAlertActive}
+            onExit={onExitDriverMode}
+          />
+        )}
 
         {/* AnimatePresence plays the sidebar's exit (fade+slide back out)
             when isLive flips false (camera turned off) instead of it just
