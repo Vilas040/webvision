@@ -6,6 +6,7 @@ import {
 } from "../utils/storage.js";
 import { buildSessionCsv } from "../utils/session.js";
 import { formatDuration, computeScoreStats, formatPeakScore, computeForecastAccuracy } from "../utils/format.js";
+import { useReportDownload } from "../utils/report/useReportDownload.js";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
@@ -165,6 +166,13 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
   // separately-tracked avgScore/peakScore - see computeScoreStats.
   const { avg: avgScore, peak: peakScore } = computeScoreStats(session.samples);
 
+  // `durationSeconds` is the exact value the Duration card above shows -
+  // passed straight through to the PDF so its header always matches.
+  const { downloadReport, isGenerating: isGeneratingReport } = useReportDownload();
+  function handleDownloadReport() {
+    downloadReport(session, durationSeconds);
+  }
+
   return (
     <div>
       <div className="history-toolbar">
@@ -177,6 +185,15 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
         <button type="button" className="btn btn-secondary" onClick={onExport}>
           <DownloadIcon />
           Export CSV
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={handleDownloadReport}
+          disabled={isGeneratingReport}
+        >
+          {isGeneratingReport ? <span className="btn-spinner" aria-hidden="true" /> : <DownloadIcon />}
+          {isGeneratingReport ? "Generating…" : "Download report (PDF)"}
         </button>
         <button type="button" className="btn btn-danger" onClick={onDelete}>
           <TrashIcon />

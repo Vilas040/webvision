@@ -352,6 +352,15 @@
 .analytics-dock-header h2 {
   margin: 0;
 }
+/* Groups the PDF-report button with the existing close button so the
+   header still reads as its original 2-slot space-between row (heading on
+   the left, this group on the right) instead of 3 bare children spreading
+   apart. */
+.analytics-dock-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .analytics-dock-close {
   display: flex;
   align-items: center;

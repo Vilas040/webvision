@@ -29,3 +29,7 @@ design-refs/
 # Author-time face-mesh preview renders (scripts/preview-face-mesh.mjs) -
 # visual-check scratch output, never shipped.
 scripts/preview-output/
+
+# Author-time sample PDF reports (scripts/generate-report-samples.mjs) -
+# visual-check scratch output, never shipped.
+scripts/output/

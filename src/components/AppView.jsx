@@ -61,7 +61,8 @@ import {
   unlockOrientation,
 } from "../utils/device.js";
 import Header from "./Header.jsx";
-import { CameraIcon, ClockIcon, CloseIcon } from "./icons/Icons.jsx";
+import { CameraIcon, ClockIcon, CloseIcon, DownloadIcon } from "./icons/Icons.jsx";
+import { useReportDownload } from "../utils/report/useReportDownload.js";
 import CameraStage from "./CameraStage.jsx";
 import AnalyticsPanel from "./AnalyticsPanel.jsx";
 import HistoryTab from "./HistoryTab.jsx";
@@ -2391,6 +2392,19 @@ export default function AppView({ onExit }) {
   const activeDurationSeconds =
     currentSummary.secondsAlert + currentSummary.secondsMild + currentSummary.secondsHigh;
 
+  // PDF session report for the CURRENT (possibly still-running) session.
+  // Reads the FULL snapshot (every sample/event so far, not the trailing
+  // liveChartSamples window AnalyticsPanel renders from) so the report
+  // covers the whole session - only `activeDurationSeconds` above, already
+  // computed, is passed through as-is so the PDF's header always matches
+  // this view's own Duration card exactly. Read-only: nothing here mutates
+  // sessionRecorderRef or any detection/scoring/alert state.
+  const { downloadReport: downloadLiveReport, isGenerating: isGeneratingLiveReport } = useReportDownload();
+  function handleDownloadLiveReport() {
+    const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+    downloadLiveReport(snapshot, activeDurationSeconds);
+  }
+
   // --- Alert toast bookkeeping ---
   // Whether the toast SHOULD be showing right now, purely based on the
   // current fatigue state. AlertToast.jsx owns its own enter/leave
@@ -2499,9 +2513,20 @@ export default function AppView({ onExit }) {
     <div className={isLiveView ? "analytics-dock" : "analytics-dock analytics-dock-solo"}>
       <div className="analytics-dock-header">
         <h2>Analytics</h2>
-        <button type="button" className="analytics-dock-close" onClick={handleToggleAnalytics} aria-label="Close analytics">
-          <CloseIcon />
-        </button>
+        <div className="analytics-dock-header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={handleDownloadLiveReport}
+            disabled={isGeneratingLiveReport}
+          >
+            {isGeneratingLiveReport ? <span className="btn-spinner" aria-hidden="true" /> : <DownloadIcon />}
+            {isGeneratingLiveReport ? "Generating…" : "Download report (PDF)"}
+          </button>
+          <button type="button" className="analytics-dock-close" onClick={handleToggleAnalytics} aria-label="Close analytics">
+            <CloseIcon />
+          </button>
+        </div>
       </div>
       <AnalyticsPanel
         durationSeconds={activeDurationSeconds}
