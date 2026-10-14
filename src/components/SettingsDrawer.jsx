@@ -22,6 +22,10 @@ export default function SettingsDrawer({
   onTestSound,
   voiceAlertsEnabled,
   onToggleVoiceAlerts,
+  eyeBreakRemindersEnabled,
+  onToggleEyeBreakReminders,
+  eyeBreakIntervalMinutes,
+  onEyeBreakIntervalChange,
   showPerformancePanel,
   onToggleShowPerformancePanel,
 }) {
@@ -122,6 +126,41 @@ export default function SettingsDrawer({
               </span>
               Voice alerts
             </label>
+
+            {/* 20-20-20 eye-strain break reminders (see src/utils/eyeBreak.js) -
+                its own toggle since it's an independent cadence, not tied to
+                sound/voice. The interval select only shows while this is on,
+                same "only show what's relevant right now" idea as the
+                notification-permission button above. */}
+            <label className="settings-item">
+              <input
+                type="checkbox"
+                className="switch-input"
+                checked={eyeBreakRemindersEnabled}
+                onChange={onToggleEyeBreakReminders}
+              />
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-thumb" />
+              </span>
+              Eye-break reminders
+            </label>
+
+            {eyeBreakRemindersEnabled && (
+              <div className="settings-item settings-eye-break-interval-row">
+                <label htmlFor="eye-break-interval-select">Remind every</label>
+                <select
+                  id="eye-break-interval-select"
+                  className="settings-select"
+                  value={eyeBreakIntervalMinutes}
+                  onChange={onEyeBreakIntervalChange}
+                >
+                  <option value={20}>20 minutes</option>
+                  <option value={30}>30 minutes</option>
+                  <option value={45}>45 minutes</option>
+                  <option value={1}>Demo: 1 minute</option>
+                </select>
+              </div>
+            )}
 
             <div className="settings-notifications-row">
               <label className="settings-item">

@@ -79,6 +79,14 @@ export const DISTRACTION_CHIME_FREQUENCIES_HZ = [880, 660];
 export const DISTRACTION_CHIME_NOTE_GAP_SECONDS = 0.12; // gap between the two notes
 export const DISTRACTION_CHIME_PEAK_VOLUME = 0.45; // quieter than Mild's - a soft, non-urgent nudge
 
+// --- Eye break done: a short two-note chime -----------------------------
+// Ascending two-note pair - the opposite order from the distraction chime's
+// descending pair - so completing an eye break reads as a small positive
+// "ding" by ear, distinct from the distraction nudge above.
+export const EYE_BREAK_CHIME_FREQUENCIES_HZ = [660, 880];
+export const EYE_BREAK_CHIME_NOTE_GAP_SECONDS = 0.12; // same gap as the distraction chime
+export const EYE_BREAK_CHIME_PEAK_VOLUME = 0.45; // same quiet, non-urgent loudness as the distraction chime
+
 // --- High fatigue / microsleep -----------------------------------------
 // These no longer get their own one-shot chime - see
 // src/utils/alarmController.js for the continuous looping alarm that
@@ -167,6 +175,17 @@ export function playDistractionChime(audioContext, masterGain) {
   setTimeout(() => {
     playNote(audioContext, masterGain, secondHz, DISTRACTION_CHIME_PEAK_VOLUME);
   }, (NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS + DISTRACTION_CHIME_NOTE_GAP_SECONDS) * 1000);
+}
+
+// A short, quiet two-note chime played once an eye break completes - same
+// construction as playDistractionChime, just ascending instead of
+// descending so the two are easy to tell apart by ear.
+export function playEyeBreakChime(audioContext, masterGain) {
+  const [firstHz, secondHz] = EYE_BREAK_CHIME_FREQUENCIES_HZ;
+  playNote(audioContext, masterGain, firstHz, EYE_BREAK_CHIME_PEAK_VOLUME);
+  setTimeout(() => {
+    playNote(audioContext, masterGain, secondHz, EYE_BREAK_CHIME_PEAK_VOLUME);
+  }, (NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS + EYE_BREAK_CHIME_NOTE_GAP_SECONDS) * 1000);
 }
 
 // Preview sound for the "Test sound" button: the Mild note, followed

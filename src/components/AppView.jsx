@@ -34,12 +34,14 @@ import {
   setMasterVolume,
   playMildAlert,
   playDistractionChime,
+  playEyeBreakChime,
   playTestSound,
 } from "../utils/alerts.js";
 import { createAlarmController, decideAlarmAction } from "../utils/alarmController.js";
 import { createVoiceAnnouncer } from "../utils/voice.js";
 import { createDistractionDetector } from "../utils/attention.js";
 import { createFatigueForecaster } from "../utils/forecast.js";
+import { createEyeBreakScheduler, computeNextEyeBreakText } from "../utils/eyeBreak.js";
 import {
   createSessionRecorder,
   isSessionWorthSaving,
@@ -91,6 +93,10 @@ const EMPTY_SUMMARY = {
   earlyWarnings: 0,
   forecastHits: 0,
   forecastMisses: 0,
+  eyeBreaksPrompted: 0,
+  eyeBreaksTaken: 0,
+  eyeBreaksSkipped: 0,
+  secondsFocused: 0,
 };
 
 // Early-warning toast fires at most once per this many ms - same "don't
@@ -129,6 +135,11 @@ const ANALYTICS_OPEN_STORAGE_KEY = "webvision.analyticsOpen";
 // call in try/catch, unlike the older keys above.
 const VOICE_ALERTS_ENABLED_STORAGE_KEY = "webvision.voiceAlertsEnabled";
 const DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY = "webvision.driverModeAcknowledged";
+// Eye-break reminders - same safe (try/catch) localStorage convention as
+// the two keys above.
+const EYE_BREAK_ENABLED_STORAGE_KEY = "webvision.eyeBreakRemindersEnabled";
+const EYE_BREAK_INTERVAL_MINUTES_STORAGE_KEY = "webvision.eyeBreakIntervalMinutes";
+const DEFAULT_EYE_BREAK_INTERVAL_MINUTES = 20;
 
 // Reads a "true"/"false" string setting back out of localStorage, falling
 // back to `defaultValue` the first time (before the user has touched it).
@@ -156,6 +167,25 @@ function readStoredBooleanSafe(key, defaultValue) {
   }
 }
 function writeStoredBooleanSafe(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore - this setting just won't persist across reloads this time.
+  }
+}
+
+// Numeric analogue of readStoredBooleanSafe/writeStoredBooleanSafe above,
+// for the eye-break interval setting.
+function readStoredNumberSafe(key, defaultValue) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw === null ? NaN : parseFloat(raw);
+    return Number.isNaN(parsed) ? defaultValue : parsed;
+  } catch {
+    return defaultValue;
+  }
+}
+function writeStoredNumberSafe(key, value) {
   try {
     localStorage.setItem(key, String(value));
   } catch {
@@ -345,6 +375,27 @@ export default function AppView({ onExit }) {
     }
   });
 
+  // --- Eye-break reminder state ---
+  // Whether the "Eye-break reminders" toggle is on - default true, unlike
+  // voiceAlertsUserChoice above this never depends on Driver mode (Driver
+  // mode disables the feature outright regardless of this setting - see
+  // isDriverModeRef's use in detectFrame).
+  const [eyeBreakRemindersEnabled, setEyeBreakRemindersEnabled] = useState(() =>
+    readStoredBooleanSafe(EYE_BREAK_ENABLED_STORAGE_KEY, true)
+  );
+  const [eyeBreakIntervalMinutes, setEyeBreakIntervalMinutes] = useState(() =>
+    readStoredNumberSafe(EYE_BREAK_INTERVAL_MINUTES_STORAGE_KEY, DEFAULT_EYE_BREAK_INTERVAL_MINUTES)
+  );
+  // Mirrors eyeBreakSchedulerRef's current state for render - one of the
+  // scheduler's own state strings, or null before calibration/while
+  // disabled. Only ever set via the guarded "prev === next ? prev : next"
+  // idiom in handleEyeBreakTransitions below, same as forecastText.
+  const [eyeBreakPromptState, setEyeBreakPromptState] = useState(null);
+  const [eyeBreakVerifiedSeconds, setEyeBreakVerifiedSeconds] = useState(0);
+  // The Attention card's "Next eye break" row text - same "only update on
+  // an actual change" idiom as forecastText.
+  const [nextEyeBreakText, setNextEyeBreakText] = useState("—");
+
   // --- Driver mode state ---
   const [isDriverMode, setIsDriverMode] = useState(false);
   const [driverModeAckOpen, setDriverModeAckOpen] = useState(false);
@@ -512,6 +563,23 @@ export default function AppView({ onExit }) {
   // edge-detected (fires once on the frame it first drops to <= 5, not
   // every frame it stays there).
   const prevMinutesToHighRef = useRef(null);
+
+  // --- Eye-break reminder refs ---
+  const eyeBreakSchedulerRef = useRef(
+    createEyeBreakScheduler({ intervalMs: eyeBreakIntervalMinutes * 60_000 })
+  );
+  // Mirrors eyeBreakRemindersEnabled, read inside detectFrame's rAF closure
+  // (same reason voiceAlertsEnabledRef/soundEnabledRef exist).
+  const eyeBreakRemindersEnabledRef = useRef(eyeBreakRemindersEnabled);
+  // Mirrors eyeBreakIntervalMinutes, read when detectFrame's calibration-
+  // done branch first constructs the scheduler for a session - same
+  // staleness reasoning as every other detector-affecting setting ref.
+  const eyeBreakIntervalMinutesRef = useRef(eyeBreakIntervalMinutes);
+  // True exactly while a break is due/being verified/just completed -
+  // read synchronously, same frame it's set, by handleAttentionTransitions
+  // to suppress distraction/away toasts+chimes+voice+episode recording for
+  // the duration of a break (see handleEyeBreakTransitions below).
+  const eyeBreakPromptVisibleRef = useRef(false);
 
   // --- Mobile-friendliness refs ---
   // The live camera MediaStream, kept in a ref (not a local effect
@@ -711,6 +779,13 @@ export default function AppView({ onExit }) {
   // the component's alertBannerOpen render variable, which detectFrame's
   // rAF-loop closure would otherwise see as one frame stale).
   function handleAttentionTransitions(result, nowMs, fatigueToastOpen) {
+    // Suppressed entirely while an eye break is actively due/being
+    // verified/just completed - no episode start/end, no toast, no chime,
+    // no voice. Relies on eyeBreakPromptVisibleRef already reflecting THIS
+    // frame's eye-break result, which is why detectFrame updates the
+    // eye-break scheduler before calling this function.
+    if (eyeBreakPromptVisibleRef.current) return;
+
     if (result.justEnteredDistracted || result.justEnteredAway) {
       const type = result.justEnteredAway ? "away" : "distracted";
       if (calibrationStatusRef.current === "done" && sessionActiveRef.current) {
@@ -742,6 +817,70 @@ export default function AppView({ onExit }) {
         setLiveDistractionEpisodes(snapshot.distractionEpisodes);
       }
     }
+  }
+
+  // Refreshes the Attention card's "Next eye break" row from current
+  // settings/scheduler state. Called both after a real scheduler update()
+  // AND from detectFrame's "disabled/Driver mode" branch (where update()
+  // never runs at all), so the row still reflects "Off"/"Off (Driver
+  // mode)" immediately rather than showing a stale countdown.
+  function refreshNextEyeBreakText({ calibrated, driverMode }) {
+    const text = computeNextEyeBreakText(eyeBreakSchedulerRef.current, {
+      enabled: eyeBreakRemindersEnabledRef.current,
+      calibrated,
+      driverMode,
+    });
+    setNextEyeBreakText((prev) => (prev === text ? prev : text));
+  }
+
+  // Reacts to an eyeBreakSchedulerRef.current.update() result (see
+  // detectFrame): records the prompt/done events, plays the chime/voice,
+  // and refreshes the render state the toast + "Next eye break" row read.
+  // `nowMs` is performance.now()-style for the voice announcer, matching
+  // handleAttentionTransitions' own usage; session events still use
+  // Date.now() (see recordSessionEvent's own reasoning).
+  function handleEyeBreakTransitions(result, nowMs) {
+    eyeBreakPromptVisibleRef.current =
+      result.state === "breakDue" || result.state === "verifying" || result.state === "done";
+
+    if (result.justBecamePromptDue) {
+      recordSessionEvent("eyeBreakPrompt", Date.now());
+      // A break becoming due claims the shared toast slot for itself -
+      // clear any lingering distraction/forecast toast so they don't
+      // visually overlap it (see the priority chain in CameraStage.jsx).
+      setAttentionAlertType(null);
+      setForecastWarning(null);
+      if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+        voiceAnnouncerRef.current?.announceEyeBreak(nowMs);
+      }
+    }
+    if (result.justCompleted) {
+      recordSessionEvent("eyeBreakDone", Date.now());
+      if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
+        playEyeBreakChime(audioContextRef.current, masterGainRef.current);
+      }
+      if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+        voiceAnnouncerRef.current?.announceEyeBreakDone(nowMs);
+      }
+    }
+
+    setEyeBreakPromptState((prev) => (prev === result.state ? prev : result.state));
+    const verifiedSeconds = Math.ceil(eyeBreakSchedulerRef.current.getVerifiedAwayMs() / 1000);
+    setEyeBreakVerifiedSeconds((prev) => (prev === verifiedSeconds ? prev : verifiedSeconds));
+
+    // handleEyeBreakTransitions is only ever called from detectFrame's
+    // calibration-done, non-Driver-mode branches - see its call sites.
+    refreshNextEyeBreakText({ calibrated: true, driverMode: false });
+  }
+
+  // User pressed "Skip" on the eye-break toast: resets the timer and
+  // records the skip, same way a completed/ignored break resets itself.
+  function handleSkipEyeBreak() {
+    eyeBreakSchedulerRef.current.skip();
+    recordSessionEvent("eyeBreakSkipped", Date.now());
+    eyeBreakPromptVisibleRef.current = false;
+    setEyeBreakPromptState(null);
+    setEyeBreakVerifiedSeconds(0);
   }
 
   // Fires the early-warning toast at most once per FORECAST_WARNING_COOLDOWN_MS,
@@ -917,6 +1056,18 @@ export default function AppView({ onExit }) {
         setDebugOverride((prev) => ({ ...prev, fatigueState: state, microsleep })),
       forceAttentionAlertType: (type) => setDebugOverride((prev) => ({ ...prev, attentionAlertType: type })),
       forceForecastText: (text) => setDebugOverride((prev) => ({ ...prev, forecastText: text })),
+      // Substitutes only the eye-break toast/row's DISPLAYED values (see
+      // the effectiveEyeBreak* variables below) - never the real
+      // scheduler, same "display-only override" contract as every other
+      // forceX above. `state` is one of eyeBreak.js's own state strings,
+      // or null for nothing to show.
+      forceEyeBreakState: (state, { verifiedSeconds = 0, nextText } = {}) =>
+        setDebugOverride((prev) => ({
+          ...prev,
+          eyeBreakState: state,
+          eyeBreakVerifiedSeconds: verifiedSeconds,
+          eyeBreakNextText: nextText,
+        })),
       clear: () => setDebugOverride(null),
     };
     return () => {
@@ -989,6 +1140,12 @@ export default function AppView({ onExit }) {
   useEffect(() => {
     attentionAlertTypeRef.current = attentionAlertType;
   }, [attentionAlertType]);
+  useEffect(() => {
+    eyeBreakRemindersEnabledRef.current = eyeBreakRemindersEnabled;
+  }, [eyeBreakRemindersEnabled]);
+  useEffect(() => {
+    eyeBreakIntervalMinutesRef.current = eyeBreakIntervalMinutes;
+  }, [eyeBreakIntervalMinutes]);
   useEffect(() => {
     showPerformancePanelRef.current = showPerformancePanel;
   }, [showPerformancePanel]);
@@ -1362,6 +1519,17 @@ export default function AppView({ onExit }) {
             setForecastText("Gathering data…");
             setLiveForecast(null);
 
+            // First real construction of the eye-break scheduler for this
+            // session - "only runs after calibration" is what this moment
+            // IS, same reasoning as forecasterRef/beginSessionRecording
+            // right above/below.
+            eyeBreakSchedulerRef.current = createEyeBreakScheduler({
+              intervalMs: eyeBreakIntervalMinutesRef.current * 60_000,
+            });
+            eyeBreakPromptVisibleRef.current = false;
+            setEyeBreakPromptState(null);
+            setEyeBreakVerifiedSeconds(0);
+
             setBlinkCount(0);
             setBlinksPerMinute(0);
             setBlinkRate(null);
@@ -1504,6 +1672,24 @@ export default function AppView({ onExit }) {
               setAttentionStatus(attentionResult.status);
             }
             handleAttentionTransitions(attentionResult, now, currentFatigueState !== "Alert");
+
+            // --- Eye-break reminder: only while enabled and not in Driver
+            // mode (there is no flag for either inside eyeBreak.js itself -
+            // simply not calling update() is what pauses it, same as
+            // document.hidden already pauses every detector for free).
+            if (eyeBreakRemindersEnabledRef.current && !isDriverModeRef.current) {
+              const eyeBreakResult = eyeBreakSchedulerRef.current.update({
+                nowMs: now,
+                faceDetected: true,
+                attentionStatus: attentionResult.status,
+                yawOffsetDeg: currentYaw - yawBaselineForAttention,
+                pitchDropDeg: pitchBaselineForAttention - currentPitch,
+              });
+              handleEyeBreakTransitions(eyeBreakResult, now);
+            } else {
+              eyeBreakPromptVisibleRef.current = false;
+              refreshNextEyeBreakText({ calibrated: true, driverMode: isDriverModeRef.current });
+            }
           }
         }
 
@@ -1667,6 +1853,9 @@ export default function AppView({ onExit }) {
             // recordFrame can never silently treat a future "no face" call
             // path as a real 0 score (see its comment in session.js).
             faceDetected: true,
+            // Set synchronously earlier this same frame by the distraction
+            // block above - feeds session.js's secondsFocused accumulator.
+            attentionStatus: attentionStatusRef.current,
           });
           if (newSample) {
             setLiveChartSamples(sessionRecorderRef.current.getLiveWindow(Date.now()));
@@ -1699,6 +1888,18 @@ export default function AppView({ onExit }) {
             setAttentionStatus(attentionResult.status);
           }
           handleAttentionTransitions(attentionResult, now, fatigueStateRef.current !== "Alert");
+
+          if (eyeBreakRemindersEnabledRef.current && !isDriverModeRef.current) {
+            const eyeBreakResult = eyeBreakSchedulerRef.current.update({
+              nowMs: now,
+              faceDetected: false,
+              attentionStatus: attentionResult.status,
+            });
+            handleEyeBreakTransitions(eyeBreakResult, now);
+          } else {
+            eyeBreakPromptVisibleRef.current = false;
+            refreshNextEyeBreakText({ calibrated: true, driverMode: isDriverModeRef.current });
+          }
         }
       }
     }
@@ -1907,6 +2108,17 @@ export default function AppView({ onExit }) {
     setForecastWarning(null);
     eyesOpenSinceRef.current = null;
 
+    // Full reset, same lifecycle as the other detectors above - the next
+    // real construction happens once calibration finishes again (see
+    // detectFrame's calibration-done branch).
+    eyeBreakSchedulerRef.current = createEyeBreakScheduler({
+      intervalMs: eyeBreakIntervalMinutes * 60_000,
+    });
+    eyeBreakPromptVisibleRef.current = false;
+    setEyeBreakPromptState(null);
+    setEyeBreakVerifiedSeconds(0);
+    setNextEyeBreakText("—");
+
     // Full reset to uncalibrated defaults, mirroring manualPitchBaselineRef/
     // headNodDetectorRef above - attentionStatusRef is reset too so the
     // change-guard in detectFrame doesn't swallow the very next frame's
@@ -2034,6 +2246,28 @@ export default function AppView({ onExit }) {
     });
   }
 
+  function handleToggleEyeBreakReminders() {
+    setEyeBreakRemindersEnabled((prev) => {
+      const next = !prev;
+      writeStoredBooleanSafe(EYE_BREAK_ENABLED_STORAGE_KEY, next);
+      return next;
+    });
+  }
+
+  // Changing the interval rebuilds the scheduler with the new interval
+  // (restarting the current count from 0) rather than rescaling it in
+  // place - same "settings change rebuilds the detector" approach as
+  // calibration/handleRestartSession above.
+  function handleEyeBreakIntervalChange(event) {
+    const next = Number(event.target.value);
+    setEyeBreakIntervalMinutes(next);
+    writeStoredNumberSafe(EYE_BREAK_INTERVAL_MINUTES_STORAGE_KEY, next);
+    eyeBreakSchedulerRef.current = createEyeBreakScheduler({ intervalMs: next * 60_000 });
+    eyeBreakPromptVisibleRef.current = false;
+    setEyeBreakPromptState(null);
+    setEyeBreakVerifiedSeconds(0);
+  }
+
   // The Driver mode toolbar button's handler - shows the one-time safety
   // notice first if it hasn't been acknowledged yet, otherwise enters
   // straight away.
@@ -2112,6 +2346,16 @@ export default function AppView({ onExit }) {
     setAttentionStatus("focused");
     setAttentionAlertType(null);
 
+    // Same restart-not-recalibration treatment as distractionDetectorRef
+    // above - keeps the calibrated interval setting, just restarts the
+    // count from 0.
+    eyeBreakSchedulerRef.current = createEyeBreakScheduler({
+      intervalMs: eyeBreakIntervalMinutesRef.current * 60_000,
+    });
+    eyeBreakPromptVisibleRef.current = false;
+    setEyeBreakPromptState(null);
+    setEyeBreakVerifiedSeconds(0);
+
     beginSessionRecording(Date.now());
   }
 
@@ -2188,6 +2432,10 @@ export default function AppView({ onExit }) {
     onTestSound: handleTestSound,
     voiceAlertsEnabled,
     onToggleVoiceAlerts: handleToggleVoiceAlerts,
+    eyeBreakRemindersEnabled,
+    onToggleEyeBreakReminders: handleToggleEyeBreakReminders,
+    eyeBreakIntervalMinutes,
+    onEyeBreakIntervalChange: handleEyeBreakIntervalChange,
     showPerformancePanel,
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
   };
@@ -2221,6 +2469,12 @@ export default function AppView({ onExit }) {
   const effectiveLastAlertContent = debugOverride?.fatigueState
     ? { state: debugOverride.fatigueState, microsleep: !!debugOverride.microsleep }
     : lastAlertContent;
+  const effectiveEyeBreakPromptState =
+    debugOverride && "eyeBreakState" in debugOverride ? debugOverride.eyeBreakState : eyeBreakPromptState;
+  const effectiveEyeBreakVerifiedSeconds =
+    debugOverride && "eyeBreakState" in debugOverride ? debugOverride.eyeBreakVerifiedSeconds : eyeBreakVerifiedSeconds;
+  const effectiveNextEyeBreakText =
+    debugOverride?.eyeBreakNextText ?? nextEyeBreakText;
 
   // Mirrors CameraStage.jsx's own `isLive` derivation (cameraState is
   // "live" or "no-face") - needed here too because the dock below is a
@@ -2264,6 +2518,10 @@ export default function AppView({ onExit }) {
         earlyWarnings={currentSummary.earlyWarnings}
         forecastHits={currentSummary.forecastHits}
         forecastMisses={currentSummary.forecastMisses}
+        eyeBreaksPrompted={currentSummary.eyeBreaksPrompted}
+        eyeBreaksTaken={currentSummary.eyeBreaksTaken}
+        eyeBreaksSkipped={currentSummary.eyeBreaksSkipped}
+        secondsFocused={currentSummary.secondsFocused}
         distractionEpisodes={liveDistractionEpisodes}
         liveChartSamples={liveChartSamples}
         sessionStartTime={sessionStartTime}
@@ -2375,6 +2633,10 @@ export default function AppView({ onExit }) {
           forecastDetail={liveForecast}
           forecastWarning={forecastWarning}
           onDismissForecastWarning={handleDismissForecastWarning}
+          eyeBreakPromptState={effectiveEyeBreakPromptState}
+          eyeBreakVerifiedSeconds={effectiveEyeBreakVerifiedSeconds}
+          onSkipEyeBreak={handleSkipEyeBreak}
+          nextEyeBreakText={effectiveNextEyeBreakText}
           calibrationStatus={calibrationStatus}
           calibrationSecondsLeft={calibrationSecondsLeft}
           onStartCalibration={handleStartCalibration}

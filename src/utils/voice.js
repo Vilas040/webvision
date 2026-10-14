@@ -18,6 +18,13 @@ const PRIORITY = {
   earlyWarning: 2,
   mild: 1,
   recovery: 1,
+  // Eye breaks are their own independent cadence (every N minutes of
+  // focused time, not a fatigue/attention signal), so they sit alongside
+  // earlyWarning/mild rather than competing with them - a fatigue or
+  // distraction message in progress still wins, same as everything else
+  // here, but an eye-break message won't itself interrupt one of those.
+  eyeBreak: 2,
+  eyeBreakDone: 1,
 };
 
 // Per-message-type cooldown, in ms - the SAME type won't speak again
@@ -40,6 +47,8 @@ export const VOICE_MESSAGES = {
   away: "Are you still there?",
   earlyWarning: "Fatigue is rising. Take a break in the next few minutes.",
   recovery: "Welcome back. You seem alert again.",
+  eyeBreak: "Time for an eye break. Look at something far away for 20 seconds.",
+  eyeBreakDone: "Nice. Eye break complete.",
 };
 
 // Voice language preference, most to least preferred - see pickVoice.
@@ -158,6 +167,12 @@ export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd } = {}) {
     },
     announceRecovery(nowMs) {
       speak("recovery", VOICE_MESSAGES.recovery, nowMs);
+    },
+    announceEyeBreak(nowMs) {
+      speak("eyeBreak", VOICE_MESSAGES.eyeBreak, nowMs);
+    },
+    announceEyeBreakDone(nowMs) {
+      speak("eyeBreakDone", VOICE_MESSAGES.eyeBreakDone, nowMs);
     },
   };
 }

@@ -205,6 +205,10 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
         // `?? 0` covers sessions saved before forecast tracking existed.
         earlyWarnings={session.summary.earlyWarnings ?? 0}
         forecastAccuracy={computeForecastAccuracy(session.summary.forecastHits, session.summary.forecastMisses)}
+        // `?? 0` covers sessions saved before eye-break reminders existed.
+        eyeBreaksPrompted={session.summary.eyeBreaksPrompted ?? 0}
+        eyeBreaksTaken={session.summary.eyeBreaksTaken ?? 0}
+        secondsFocused={session.summary.secondsFocused ?? 0}
       />
 
       <div className="charts-row">

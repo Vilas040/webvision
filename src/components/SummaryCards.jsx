@@ -19,6 +19,9 @@ export default function SummaryCards({
   slowBlinks,
   earlyWarnings,
   forecastAccuracy,
+  eyeBreaksPrompted,
+  eyeBreaksTaken,
+  secondsFocused,
 }) {
   const cards = [
     { label: "Duration", value: formatDuration(durationSeconds) },
@@ -36,6 +39,8 @@ export default function SummaryCards({
     { label: "Time distracted", value: formatElapsedClock(secondsDistracted * 1000) },
     { label: "Early warnings", value: earlyWarnings ?? 0 },
     { label: "Forecast accuracy", value: forecastAccuracy },
+    { label: "Eye breaks taken", value: `${eyeBreaksTaken ?? 0} / ${eyeBreaksPrompted ?? 0}` },
+    { label: "Focused screen time", value: formatElapsedClock((secondsFocused ?? 0) * 1000) },
   ];
 
   return (

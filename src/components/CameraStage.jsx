@@ -17,6 +17,7 @@ import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
 import DistractionToast from "./live/DistractionToast.jsx";
 import ForecastToast from "./live/ForecastToast.jsx";
+import EyeBreakToast from "./live/EyeBreakToast.jsx";
 import Stepper from "./live/Stepper.jsx";
 import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
@@ -99,6 +100,12 @@ export default function CameraStage({
   forecastWarning,
   onDismissForecastWarning,
 
+  // --- Eye break reminders ---
+  eyeBreakPromptState, // "breakDue" | "verifying" | "done" | null
+  eyeBreakVerifiedSeconds,
+  onSkipEyeBreak,
+  nextEyeBreakText,
+
   // --- Session + settings (control bar) ---
   sessionActive,
   onStopSession,
@@ -164,6 +171,13 @@ export default function CameraStage({
   // it's tied to the alert itself, matching "a pulsing glow ring around
   // the video" in the High-alert spec.
   const highAlertActive = alertBannerOpen && lastAlertContent.state === "High fatigue";
+  // Whether the eye-break toast currently occupies the shared overlay
+  // slot - used both to render EyeBreakToast itself and to gate
+  // Distraction/Forecast out of the same slot while it's up (see the
+  // toast priority chain below: fatigue > eye break > distraction >
+  // forecast).
+  const eyeBreakPromptActive =
+    eyeBreakPromptState === "breakDue" || eyeBreakPromptState === "verifying" || eyeBreakPromptState === "done";
 
   // Built once and reused by both the "solo" (non-live) and the full
   // two-column layouts below, so the video/canvas markup never has to be
@@ -372,18 +386,26 @@ export default function CameraStage({
             />
           )}
 
-          {/* Distraction/away toast - only while no fatigue toast already
-              occupies this overlay slot, so the two never visually
-              overlap (fatigue alerts win). */}
+          {/* Eye-break prompt - next priority after a fatigue toast (which
+              always wins and hides this), and ABOVE distraction/forecast:
+              while a break is due/in progress, AppView already suppresses
+              distraction detection's own toasts/chimes/voice entirely, and
+              this gating keeps the visual slot exclusive to match. */}
           {isLive && !isDriverMode && !alertBannerOpen && (
+            <EyeBreakToast state={eyeBreakPromptState} verifiedSeconds={eyeBreakVerifiedSeconds} onSkip={onSkipEyeBreak} />
+          )}
+
+          {/* Distraction/away toast - only while no fatigue toast AND no
+              eye-break toast already occupies this overlay slot, so none
+              of these ever visually overlap. */}
+          {isLive && !isDriverMode && !alertBannerOpen && !eyeBreakPromptActive && (
             <DistractionToast alertType={attentionAlertType} onDismiss={onDismissAttentionAlert} />
           )}
 
-          {/* Forecast early-warning toast - lowest priority of the three:
-              only shows once no fatigue AND no distraction toast already
-              occupies this same overlay slot (fatigue wins, then
-              distraction, then this). */}
-          {isLive && !isDriverMode && !alertBannerOpen && !attentionAlertType && (
+          {/* Forecast early-warning toast - lowest priority of all: only
+              shows once no fatigue, eye-break, AND no distraction toast
+              already occupies this same overlay slot. */}
+          {isLive && !isDriverMode && !alertBannerOpen && !eyeBreakPromptActive && !attentionAlertType && (
             <ForecastToast warning={forecastWarning} onDismiss={onDismissForecastWarning} />
           )}
         </div>
@@ -632,6 +654,7 @@ export default function CameraStage({
                     secondaryRows={[
                       { label: "Distractions", value: totalDistractions },
                       { label: "Yaw baseline", value: yawBaseline !== null ? `${yawBaseline.toFixed(1)}°` : "Not calibrated" },
+                      { label: "Next eye break", value: nextEyeBreakText },
                     ]}
                     expanded={attentionExpanded}
                     onToggleExpanded={() => setAttentionExpanded((prev) => !prev)}

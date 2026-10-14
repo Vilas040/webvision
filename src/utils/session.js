@@ -70,6 +70,11 @@ export function createSessionRecorder() {
   let lastFrameAtMs = null; // for computing the frame-to-frame delta below
   let lastSampleAtMs = null; // for the "has 5s passed?" check below
   let msSpentInState = { Alert: 0, "Mild fatigue": 0, "High fatigue": 0 };
+  // Cumulative time spent with attentionStatus "focused" - independent of
+  // the eye-break scheduler's own interval-resetting focused-time count
+  // (see utils/eyeBreak.js), this one only resets with the session itself,
+  // same lifecycle as msSpentInState above.
+  let msFocused = 0;
 
   return {
     // Resets everything and starts a new session at `nowMs` (pass Date.now()
@@ -88,6 +93,7 @@ export function createSessionRecorder() {
       lastFrameAtMs = null;
       lastSampleAtMs = null;
       msSpentInState = { Alert: 0, "Mild fatigue": 0, "High fatigue": 0 };
+      msFocused = 0;
     },
 
     // Call once per detected frame. Cheap (a handful of number operations,
@@ -104,7 +110,7 @@ export function createSessionRecorder() {
     // face" frame must never look like a genuine score of 0. Only the
     // frame-delta timer still updates, so the very next real frame's delta
     // stays accurate instead of looking like a huge gap.
-    recordFrame({ nowMs, score, perclos, ear, bpm, avgBlinkMs, fatigueState, faceDetected }) {
+    recordFrame({ nowMs, score, perclos, ear, bpm, avgBlinkMs, fatigueState, faceDetected, attentionStatus }) {
       if (!faceDetected) {
         lastFrameAtMs = nowMs;
         return null;
@@ -118,6 +124,9 @@ export function createSessionRecorder() {
         const delta = Math.min(nowMs - lastFrameAtMs, MAX_FRAME_DELTA_MS);
         if (delta > 0 && msSpentInState[fatigueState] !== undefined) {
           msSpentInState[fatigueState] += delta;
+        }
+        if (delta > 0 && attentionStatus === "focused") {
+          msFocused += delta;
         }
       }
       lastFrameAtMs = nowMs;
@@ -226,6 +235,10 @@ export function createSessionRecorder() {
           earlyWarnings: countEventsOfType("forecastWarning"),
           forecastHits: events.filter((e) => e.type === "forecastWarning" && e.outcome === "hit").length,
           forecastMisses: events.filter((e) => e.type === "forecastWarning" && e.outcome === "miss").length,
+          eyeBreaksPrompted: countEventsOfType("eyeBreakPrompt"),
+          eyeBreaksTaken: countEventsOfType("eyeBreakDone"),
+          eyeBreaksSkipped: countEventsOfType("eyeBreakSkipped"),
+          secondsFocused: msFocused / 1000,
         },
       };
     },
@@ -307,6 +320,10 @@ export function buildSessionCsv(session) {
   lines.push(`Early warnings,${summary.earlyWarnings ?? 0}`);
   lines.push(`Forecast hits,${summary.forecastHits ?? 0}`);
   lines.push(`Forecast misses,${summary.forecastMisses ?? 0}`);
+  lines.push(`Eye breaks prompted,${summary.eyeBreaksPrompted ?? 0}`);
+  lines.push(`Eye breaks taken,${summary.eyeBreaksTaken ?? 0}`);
+  lines.push(`Eye breaks skipped,${summary.eyeBreaksSkipped ?? 0}`);
+  lines.push(`Seconds focused,${summary.secondsFocused ?? 0}`);
 
   return lines.join("\n");
 }

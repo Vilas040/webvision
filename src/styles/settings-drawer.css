@@ -108,6 +108,36 @@
   flex-wrap: wrap;
 }
 
+.settings-eye-break-interval-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  cursor: default; /* overrides .settings-item's pointer - this row has no checkbox */
+}
+
+/* The app's first (and only) <select> - no existing dropdown style to
+   reuse, so this borrows the same font/surface/border/radius tokens every
+   other settings control already uses (see .settings-drawer/.btn), kept as
+   plain and small as possible rather than introducing a new visual
+   pattern. */
+.settings-select {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--text-h);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.settings-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .settings-volume-value {
   font-size: var(--text-sm);
   color: var(--muted);

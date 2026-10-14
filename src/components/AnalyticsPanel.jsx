@@ -30,6 +30,10 @@ export default function AnalyticsPanel({
   earlyWarnings,
   forecastHits,
   forecastMisses,
+  eyeBreaksPrompted,
+  eyeBreaksTaken,
+  eyeBreaksSkipped,
+  secondsFocused,
   distractionEpisodes,
   liveChartSamples,
   sessionStartTime,
@@ -68,6 +72,10 @@ export default function AnalyticsPanel({
         slowBlinks={slowBlinks}
         earlyWarnings={earlyWarnings}
         forecastAccuracy={forecastAccuracy}
+        eyeBreaksPrompted={eyeBreaksPrompted}
+        eyeBreaksTaken={eyeBreaksTaken}
+        eyeBreaksSkipped={eyeBreaksSkipped}
+        secondsFocused={secondsFocused}
       />
       <div className="charts-row">
         <FatigueLineChart
