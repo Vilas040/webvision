@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import SlideToStart from "../components/SlideToStart.jsx";
-import { LockIcon } from "../components/icons/Icons.jsx";
+import { LockIcon, SteeringWheelIcon } from "../components/icons/Icons.jsx";
 import Header from "../components/Header.jsx";
 import AuroraBackground from "../components/landing/AuroraBackground.jsx";
 import EyeHero from "../components/landing/EyeHero.jsx";
@@ -91,7 +91,7 @@ function AnimatedHeadline({ text }) {
 // login, sign-up, or pricing - `onLaunch` is the only way this page does
 // anything, and the hero's slide-to-start is the ONLY control that calls
 // it (deliberately just one entry point into the app, not several).
-export default function LandingPage({ onLaunch, appOpen = false }) {
+export default function LandingPage({ onLaunch, onLaunchDriverMode, appOpen = false }) {
   const prefersReducedMotion = useReducedMotion();
   // Starts transparent; gains a blurred background once the page has
   // scrolled even a little, so the nav doesn't compete with the hero
@@ -180,6 +180,25 @@ export default function LandingPage({ onLaunch, appOpen = false }) {
             >
               <SlideToStart onComplete={onLaunch} />
             </motion.div>
+            {/* Driver mode's own dedicated entry point - a secondary,
+                lighter-weight pill (cribbing .hero-privacy-chip's own
+                treatment, not a new visual language) below the main
+                slide control, same entrance-stagger convention as every
+                other hero child above (just the next delay step). Opens
+                the #drive route (App.jsx's goToDrive) with its own fresh-
+                session flow - see AppView.jsx's isDriveRouteEntry. */}
+            <motion.button
+              type="button"
+              className="hero-driver-mode-pill"
+              onClick={onLaunchDriverMode}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.8 }}
+            >
+              <SteeringWheelIcon />
+              <span className="hero-driver-mode-label">Driver mode</span>
+              <span className="hero-driver-mode-caption">Glanceable alerts for the road</span>
+            </motion.button>
           </div>
           <EyeHero className="hero-visual" paused={appOpen} />
         </div>

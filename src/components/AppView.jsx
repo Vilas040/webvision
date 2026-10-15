@@ -248,7 +248,7 @@ async function openCamera(videoElement, { onSuccess, onFailure }) {
 // unchanged from before this restructuring; what changed is WHEN it's
 // allowed to start (only after the user clicks "Turn on camera", not on
 // mount) and how the page around it is laid out.
-export default function AppView({ onExit }) {
+export default function AppView({ onExit, driverEntry = false, onDriverModeHashSync }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
 
@@ -408,6 +408,22 @@ export default function AppView({ onExit }) {
   // --- Driver mode state ---
   const [isDriverMode, setIsDriverMode] = useState(false);
   const [driverModeAckOpen, setDriverModeAckOpen] = useState(false);
+  // Captured ONLY at mount, never re-read after - whether this particular
+  // AppView instance was just born straight into Driver mode via the
+  // home page's dedicated #drive route (a fresh session, camera-
+  // permission-first flow), as opposed to Driver mode being entered later
+  // from the sidebar/control-bar on an already-running dashboard session.
+  // A later change to the `driverEntry` prop (e.g. App.jsx's hash-sync
+  // effect flipping #app<->#drive while this is already mounted) must
+  // NOT retrigger the fresh-entry sequence below - that may only ever
+  // happen once, right when this component is born from the landing page.
+  const [isDriveRouteEntry] = useState(() => driverEntry);
+  // Set only by the fresh-entry mount effect below, right before opening
+  // the one-time ack - tells handleAcknowledgeDriverMode to also start the
+  // camera the instant it's acknowledged, instead of leaving the user on
+  // an idle "Turn on camera" screen. Never set on the sidebar/control-bar
+  // entry path, so that path's ack flow stays byte-identical to before.
+  const pendingDriverAutoStartRef = useRef(false);
   // Screenshot/test-only override of what's DISPLAYED (see the
   // window.__driverModeDebug effect below) - never touches detection, the
   // fatigue score, or any alert/session logic. Stays null (byte-identical
@@ -1070,6 +1086,44 @@ export default function AppView({ onExit }) {
     };
   }, [isDriverMode]);
 
+  // Keeps the URL hash in agreement with isDriverMode whenever it's
+  // toggled from inside the app (sidebar/control-bar) rather than via a
+  // fresh #drive visit - purely for the back button/refresh to behave
+  // sanely. See App.jsx's syncDriveHash: it only ever touches the hash
+  // string, never the mounted route group, so this can't cause a remount.
+  useEffect(() => {
+    onDriverModeHashSync?.(isDriverMode);
+  }, [isDriverMode, onDriverModeHashSync]);
+
+  // Fresh #drive entry (the home page's own "Driver mode" pill - never the
+  // sidebar/control-bar path, see isDriveRouteEntry's own comment above):
+  // engage Driver mode's display immediately, then either show the
+  // one-time safety ack first (camera starts only once acknowledged - see
+  // handleAcknowledgeDriverMode below) or, if already acknowledged on a
+  // past visit, start the camera right away. Runs exactly once, at mount.
+  useEffect(() => {
+    if (!isDriveRouteEntry) return;
+    // This is a genuine one-time imperative sequence (open a dialog
+    // conditional on localStorage, or start the camera - which itself
+    // unlocks the AudioContext/primes speech synthesis, real side effects
+    // that can't run during render), not state derivable from props/prior
+    // state - the lint rule below is tuned for the latter and doesn't
+    // have a good way to express this one.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsDriverMode(true);
+    const acknowledged = readStoredBooleanSafe(DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY, false);
+    if (!acknowledged) {
+      setDriverModeAckOpen(true);
+      pendingDriverAutoStartRef.current = true;
+    } else {
+      handleTurnOnCamera();
+    }
+    // Deliberately mount-only (see isDriveRouteEntry's own comment) -
+    // handleTurnOnCamera's identity changing on later renders is
+    // irrelevant, since this effect itself never runs again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Screenshot/test-only debug hook, reusing the SAME ?debug=1 convention
   // the Performance panel above already uses rather than inventing a
   // second query param. Lets scripts/screenshot-driver-mode.mjs force a
@@ -1079,7 +1133,14 @@ export default function AppView({ onExit }) {
   // production by accident.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("debug") !== "1") return undefined;
+    // Merges onto whatever's already there (spread first) rather than
+    // replacing the object outright - CameraStage.jsx/DriverMode.jsx add
+    // their own keys to this same object from their own ?debug=1-gated
+    // effects (camera-preview/landmark toggles, exit-confirm/summary-card
+    // overrides), and React fires child effects before parent effects on
+    // mount, so this effect can't assume it runs first.
     window.__driverModeDebug = {
+      ...window.__driverModeDebug,
       enterDriverMode: () => setIsDriverMode(true),
       exitDriverMode: () => setIsDriverMode(false),
       showAck: () => setDriverModeAckOpen(true),
@@ -1088,6 +1149,11 @@ export default function AppView({ onExit }) {
         setDebugOverride((prev) => ({ ...prev, fatigueState: state, microsleep })),
       forceAttentionAlertType: (type) => setDebugOverride((prev) => ({ ...prev, attentionAlertType: type })),
       forceForecastText: (text) => setDebugOverride((prev) => ({ ...prev, forecastText: text })),
+      // Substitutes only the Driver-styled calibration screen's DISPLAYED
+      // values - never calibrationStatusRef/the real calibration session,
+      // same display-only contract as every other forceX here.
+      forceCalibrationStatus: (status, secondsLeft = 0) =>
+        setDebugOverride((prev) => ({ ...prev, calibrationStatus: status, calibrationSecondsLeft: secondsLeft })),
       // Substitutes only the eye-break toast/row's DISPLAYED values (see
       // the effectiveEyeBreak* variables below) - never the real
       // scheduler, same "display-only override" contract as every other
@@ -2317,10 +2383,28 @@ export default function AppView({ onExit }) {
     writeStoredBooleanSafe(DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY, true);
     setDriverModeAckOpen(false);
     setIsDriverMode(true);
+    // Only ever set by the fresh #drive-entry mount effect above - the
+    // sidebar/control-bar path never touches this ref, so this stays a
+    // no-op there, same as before.
+    if (pendingDriverAutoStartRef.current) {
+      pendingDriverAutoStartRef.current = false;
+      handleTurnOnCamera();
+    }
   }
 
   function handleCancelDriverModeAck() {
     setDriverModeAckOpen(false);
+    // Declining the safety notice on a fresh #drive visit leaves nothing
+    // to fall back to (no dashboard session was ever running) - return
+    // all the way home instead of stranding the user on Driver mode's
+    // dark backdrop with no way forward. The sidebar/control-bar path
+    // never sets this ref, so it keeps today's "just closes the modal"
+    // behavior unchanged.
+    if (pendingDriverAutoStartRef.current) {
+      pendingDriverAutoStartRef.current = false;
+      setIsDriverMode(false);
+      onExit();
+    }
   }
 
   // DriverMode.jsx's own Exit button/Esc/swipe-down/long-press, plus the
@@ -2542,6 +2626,19 @@ export default function AppView({ onExit }) {
     debugOverride && "eyeBreakState" in debugOverride ? debugOverride.eyeBreakVerifiedSeconds : eyeBreakVerifiedSeconds;
   const effectiveNextEyeBreakText =
     debugOverride?.eyeBreakNextText ?? nextEyeBreakText;
+  // Driver mode's status strip shows exactly one continuous attention
+  // word (Focused/Distracted/Away) - when a debug override is forcing
+  // attentionAlertType (screenshot runs), mirror it here too so the tile
+  // agrees with whatever DistractionToast-equivalent state is forced,
+  // instead of still reading the real (likely "focused") attentionStatus.
+  const effectiveAttentionStatus =
+    debugOverride && "attentionAlertType" in debugOverride
+      ? debugOverride.attentionAlertType ?? "focused"
+      : attentionStatus;
+  const effectiveCalibrationStatus = debugOverride?.calibrationStatus ?? calibrationStatus;
+  const effectiveCalibrationSecondsLeft = debugOverride?.calibrationStatus
+    ? debugOverride.calibrationSecondsLeft
+    : calibrationSecondsLeft;
 
   return (
     <AppShell
@@ -2623,7 +2720,7 @@ export default function AppView({ onExit }) {
                 earThreshold={earThreshold}
                 pitchBaseline={pitchBaseline}
                 isYawning={isYawning}
-                attentionStatus={attentionStatus}
+                attentionStatus={effectiveAttentionStatus}
                 yawBaseline={yawBaseline}
                 attentionAlertType={effectiveAttentionAlertType}
                 onDismissAttentionAlert={handleDismissAttentionAlert}
@@ -2635,8 +2732,8 @@ export default function AppView({ onExit }) {
                 eyeBreakVerifiedSeconds={effectiveEyeBreakVerifiedSeconds}
                 onSkipEyeBreak={handleSkipEyeBreak}
                 nextEyeBreakText={effectiveNextEyeBreakText}
-                calibrationStatus={calibrationStatus}
-                calibrationSecondsLeft={calibrationSecondsLeft}
+                calibrationStatus={effectiveCalibrationStatus}
+                calibrationSecondsLeft={effectiveCalibrationSecondsLeft}
                 onStartCalibration={handleStartCalibration}
                 onRestartSession={handleRestartSession}
                 sessionDiscardedNotice={sessionDiscardedNotice}
@@ -2650,8 +2747,14 @@ export default function AppView({ onExit }) {
                 sessionActive={sessionActive}
                 onStopSession={handleStopSession}
                 isDriverMode={isDriverMode}
+                isDriveRouteEntry={isDriveRouteEntry}
                 onEnterDriverMode={handleEnterDriverMode}
                 onExitDriverMode={handleExitDriverMode}
+                onExitApp={onExit}
+                currentSummary={currentSummary}
+                activeDurationSeconds={activeDurationSeconds}
+                onDownloadReport={handleDownloadLiveReport}
+                isGeneratingReport={isGeneratingLiveReport}
                 onPanelMoveEnd={syncCanvasSize}
               />
 

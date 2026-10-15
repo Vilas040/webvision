@@ -277,7 +277,7 @@ export function ChartIcon({ className }) {
   );
 }
 
-// --- Icon added for Driver mode -------------------------------------------
+// --- Icons added for Driver mode -------------------------------------------
 
 export function SteeringWheelIcon({ className }) {
   return (
@@ -285,6 +285,19 @@ export function SteeringWheelIcon({ className }) {
       <circle cx="12" cy="12" r="8.5" />
       <circle cx="12" cy="12" r="2.3" />
       <path d="M12 6.3v3.4M8 16.2l2.4-2.7M16 16.2l-2.4-2.7" />
+    </svg>
+  );
+}
+
+// Same "slash over the base shape" pattern as CameraOffIcon above, built
+// from EyeIcon's own path - used for the Driver HUD's camera-preview/
+// landmark-overlay hide toggle.
+export function EyeOffIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M3 3l18 18" />
     </svg>
   );
 }

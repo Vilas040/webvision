@@ -1,7 +1,11 @@
-/* Driver mode: a full-screen, distraction-minimal view for glancing at
+/* Driver mode: the full-screen, dedicated environment for glancing at
    while driving (see DriverMode.jsx/DriverModeAck.jsx and AppView.jsx's
-   isDriverMode). Reuses existing design tokens and fatigue-state classes
-   only - no new colors, fonts, or card/button styles are introduced here.
+   isDriverMode). This file holds only the MECHANISM rules - the
+   containing-block workaround, the corner camera preview, the no-scroll
+   lock, the one-time ack dialog, and the `.driver-hud` always-dark
+   palette utility. Every actual HUD visual (ring, status strip, banners,
+   exit-confirm/summary dialogs) lives in driver-hud.css instead - see
+   that file's own intro comment.
 
    IMPORTANT - why this isn't simple position:fixed/100vh, like it would be
    on a plain page: App.jsx wraps every view in .page-enter, which runs a
@@ -31,139 +35,108 @@ body.driver-mode-no-scroll {
   overflow: hidden;
 }
 
+/* --- Always-dark palette ---------------------------------------------- */
+/* A pure CSS-variable-shadowing utility: redefines the same token NAMES
+   every reused component (FatigueGauge, .btn-*, every card/dialog chrome)
+   already reads, to their theme-INDEPENDENT --overlay-* equivalents
+   (index.css) - so everything nested inside picks up Driver mode's always-
+   dark, low-glare look automatically, in both page themes, with zero
+   changes to those components' own CSS. Applied on every Driver-mode
+   surface, including the ones portaled straight to document.body
+   (DriverExitConfirm/DriverSummaryCard/DriverModeAck) - a portal doesn't
+   inherit custom properties from an ancestor it isn't a DOM descendant of,
+   so each of those applies this class on its OWN root element too, rather
+   than relying on inheritance from .driver-mode-overlay below.
+   --color-primary/-contrast/-soft have no --overlay-* equivalent (nothing
+   else in Driver mode needs theme-independent accent/brand colors) - these
+   are just pinned to the dark theme's own existing values (index.css),
+   not a new token. */
+.driver-hud {
+  --bg: var(--overlay-bg);
+  --surface: var(--overlay-surface);
+  --border: var(--overlay-border);
+  --text: var(--overlay-text);
+  --text-h: var(--overlay-text);
+  --muted: var(--overlay-muted);
+  --color-alert: var(--overlay-color-alert);
+  --color-mild: var(--overlay-color-mild);
+  --color-mild-fill: var(--overlay-color-mild);
+  --color-high: var(--overlay-color-high);
+  --shadow-sm: var(--overlay-shadow);
+  --shadow-md: var(--overlay-shadow);
+  --color-primary: #8b5cf6;
+  --color-primary-contrast: #ffffff;
+  --color-primary-soft: rgba(139, 92, 246, 0.16);
+}
+
+/* Shared by the corner preview itself (below) and driver-hud.css's alert/
+   welcome banners, which need to reserve the same amount of clearance so
+   their text never runs underneath the preview - one formula, read in
+   both places, instead of two numbers that could drift apart. Capped by
+   vh too (not just px/vw) so it also shrinks on a short landscape phone,
+   where 32vw alone would still be a sizeable fraction of the limited
+   height. Declared on .driver-mode-active (the root .live-layout div,
+   CameraStage.jsx) - the lowest common ANCESTOR of both .video-frame
+   (inside videoColumn) and .driver-mode-overlay (videoColumn's sibling),
+   which is what lets both read it despite not being ancestor/descendant
+   of each other. */
+.driver-mode-active {
+  --driver-preview-size: min(200px, 32vw, 38vh);
+}
+
 /* Shrinks the real camera feed into a small corner preview via CSS alone -
    the <video>/<canvas> DOM nodes themselves never move or unmount; only
-   their ancestor's size/position changes. z-index keeps this corner
-   preview above the full-screen overlay below it. */
-.driver-mode-active .video-frame {
+   their ancestor's size/position changes. Gated on BOTH classes (not
+   just driver-mode-active) - see CameraStage.jsx's own comment: until
+   calibration is done, the camera stays full-size (under the dark
+   backdrop) showing its normal permission/loading/error overlays,
+   exactly as the non-Driver view would, since isDriverMode flips true
+   before the camera is even on for a fresh #drive entry. z-index keeps
+   this corner preview above the full-screen overlay below it. A fixed
+   aspect-ratio (rather than "however tall the content is") keeps this a
+   predictable small rectangle regardless of what's inside it - normally
+   the live video, but briefly also able to host CameraStage's idle/
+   permission/error overlay (see CameraStage.jsx), which is taller than a
+   plain video frame and would otherwise overflow past the box's bottom
+   edge and overlap the HUD content below it. */
+.driver-mode-active.driver-mode-calibrated .video-frame {
   position: fixed;
   top: calc(var(--space-4) + var(--safe-top));
   right: calc(var(--space-4) + var(--safe-right));
-  width: min(200px, 32vw);
+  width: var(--driver-preview-size);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
   z-index: 5;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
+  transition: opacity var(--duration-base) var(--ease-standard);
 }
 .driver-mode-active .live-sidebar,
 .driver-mode-active .live-footer {
   display: none;
 }
 
-/* The full-screen state view itself - a sibling of the video column (see
+/* DriverCameraPreviewToggle.jsx's hide option (opacity only - detectFrame
+   keeps running against the real video/canvas regardless) and the
+   landmarks-off-by-default toggle (CameraStage.jsx) - neither unmounts or
+   pauses anything, see that file's own comment. */
+.driver-mode-active.driver-mode-calibrated .video-frame-preview-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.canvas-overlay-hidden {
+  opacity: 0;
+}
+
+/* The full-screen HUD overlay itself - a sibling of the video column (see
    CameraStage.jsx), sitting BEHIND the corner camera preview above
-   (z-index 5) but above everything else. Only background-color
-   transitions, per the "opacity/background-color only" requirement. */
+   (z-index 5) but above everything else. */
 .driver-mode-overlay {
   position: fixed;
   inset: 0;
   z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
+  overflow: hidden;
   background-color: var(--bg);
-  transition: background-color var(--duration-slow) var(--ease-standard);
-}
-.driver-mode-overlay.fatigue-state-alert {
-  background-color: color-mix(in srgb, var(--color-alert) 16%, var(--bg));
-}
-.driver-mode-overlay.fatigue-state-mild {
-  background-color: color-mix(in srgb, var(--color-mild-fill) 18%, var(--bg));
-}
-.driver-mode-overlay.fatigue-state-high {
-  background-color: color-mix(in srgb, var(--color-high) 22%, var(--bg));
-}
-
-.driver-mode-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  text-align: center;
-  padding: var(--space-5);
-}
-
-.driver-mode-state-word {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-3xl);
-  /* :root's line-height is a PERCENTAGE (145%), which resolves to a FIXED
-     px value at :root's own 18px font-size and is inherited as that fixed
-     px, not recalculated at this element's much bigger font-size - the
-     same gotcha index.css's own h1 rule already documents/fixes. Without
-     this, --text-3xl/--text-4xl's glyphs are taller than the ~26px line
-     box they'd otherwise inherit, overlapping this and the next line. */
-  line-height: 1.1;
-  font-weight: 700;
-  color: var(--text-h);
-  letter-spacing: 0.02em;
-}
-
-.driver-mode-score {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-4xl);
-  line-height: 1.1;
-  color: var(--text-h);
-}
-
-.driver-mode-forecast {
-  margin: 0;
-  font-size: var(--text-base);
-  color: var(--muted);
-  max-width: 36ch;
-}
-
-.driver-mode-exit-btn {
-  position: fixed;
-  bottom: calc(var(--space-6) + var(--safe-bottom));
-  min-width: 160px;
-  font-size: var(--text-md);
-}
-
-/* --- High fatigue / microsleep pulse --------------------------------------
-   Opacity only, at most 2 cycles/sec (1s duration = 1 cycle/sec here), and
-   disabled under prefers-reduced-motion both here AND in JS (DriverMode.jsx
-   only adds the class at all when useReducedMotion() is false) - belt and
-   suspenders, same pattern CameraStage.jsx already uses for its own motion
-   checks. */
-@media (prefers-reduced-motion: no-preference) {
-  .driver-mode-pulse::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    background: var(--color-high);
-    pointer-events: none;
-    animation: driver-mode-pulse 1s ease-in-out infinite;
-  }
-}
-@keyframes driver-mode-pulse {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 0.25;
-  }
-}
-
-@media (orientation: landscape) {
-  .driver-mode-content {
-    gap: var(--space-1);
-  }
-  .driver-mode-state-word {
-    font-size: var(--text-2xl);
-  }
-  .driver-mode-score {
-    font-size: var(--text-3xl);
-  }
-}
-
-@media (max-width: 430px) {
-  .driver-mode-active .video-frame {
-    width: min(140px, 30vw);
-  }
 }
 
 /* --- One-time acknowledgement notice (DriverModeAck.jsx) ------------------
@@ -173,7 +146,9 @@ body.driver-mode-no-scroll {
    (below) used to reuse .settings-drawer-backdrop - now a dedicated class
    instead, so Settings' own z-index (settings-drawer.css, now far higher
    to fix the Settings-behind-Analytics bug) can never again put a
-   backdrop on top of THIS dialog. */
+   backdrop on top of THIS dialog. Always dark (.driver-hud, see above),
+   including on the sidebar/control-bar entry path, for a consistent first
+   screen regardless of the page's own theme. */
 .driver-mode-ack-backdrop {
   position: fixed;
   inset: 0;

@@ -23,6 +23,16 @@
   width: 96px;
   height: 96px;
 }
+/* The Driver HUD's own big centerpiece ring (see DriverRing.jsx) - sized
+   off the SMALLER of vh/vw (not a fixed px, and not vh alone) so it stays
+   ~40-50% of the viewport's limiting dimension and never overflows on
+   either a short landscape phone (height-limited) or a narrow portrait
+   one (width-limited), across all 4 required layouts with no separate
+   per-breakpoint overrides. */
+.fatigue-gauge-xl {
+  width: min(46vh, 46vw);
+  height: min(46vh, 46vw);
+}
 
 /* A backing disc for the compact video-overlay copy only (see
    .video-gauge-overlay in live-layout.css) - against a busy camera image,
@@ -160,6 +170,19 @@
 }
 .fatigue-gauge-md .fatigue-gauge-value {
   font-size: 20px;
+}
+/* DriverRing.jsx swaps valueText/label (word big, score small underneath)
+   compared to every other FatigueGauge call site - sized off the ring's
+   own vh/vw-driven dimension (see .fatigue-gauge-xl above) so the word/
+   score scale together with the ring across all 4 required layouts. */
+.fatigue-gauge-xl .fatigue-gauge-value {
+  font-size: clamp(28px, 11vh, 64px);
+  letter-spacing: 0.04em;
+}
+.fatigue-gauge-xl .fatigue-gauge-label {
+  font-size: clamp(18px, 6vh, 36px);
+  text-transform: none;
+  color: var(--text-h);
 }
 
 /* 14px is the site-wide floor for readable text - up from the 12px this

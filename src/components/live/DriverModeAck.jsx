@@ -25,7 +25,7 @@ export default function DriverModeAck({ open, onAcknowledge, onDismiss }) {
         tabIndex={-1}
         onClick={onDismiss}
       />
-      <div className="driver-mode-ack" role="dialog" aria-label="Driver mode notice">
+      <div className="driver-mode-ack driver-hud" role="dialog" aria-label="Driver mode notice">
         <p className="driver-mode-ack-text">
           Driver mode is an assistive demo, not a safety device. Mount your phone before driving
           and never interact with it while moving.

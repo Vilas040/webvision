@@ -1,56 +1,92 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
+import DriverCalibration from "./driver/DriverCalibration.jsx";
+import DriverRing from "./driver/DriverRing.jsx";
+import DriverStatusStrip from "./driver/DriverStatusStrip.jsx";
+import DriverAlertBanner from "./driver/DriverAlertBanner.jsx";
+import DriverWelcomeBackBanner from "./driver/DriverWelcomeBackBanner.jsx";
+import DriverCameraPreviewToggle from "./driver/DriverCameraPreviewToggle.jsx";
+import DriverExitConfirm from "./driver/DriverExitConfirm.jsx";
+import DriverSummaryCard from "./driver/DriverSummaryCard.jsx";
 
 // A swipe-down (fast enough, far enough) or a long-press anywhere on the
-// overlay both exit, for a phone where finding the small Exit button
-// one-handed while driving isn't realistic. Both are touch-only - desktop
-// just gets the Exit button and Esc (see the keydown effect below).
+// overlay both open the exit confirmation, for a phone where finding the
+// small Exit button one-handed while driving isn't realistic. Both are
+// touch-only - desktop just gets the Exit button and Esc (see the keydown
+// effect below).
 const SWIPE_EXIT_DISTANCE_PX = 80;
 const SWIPE_EXIT_MAX_MS = 600;
 const LONG_PRESS_EXIT_MS = 600;
 
-const STATE_WORD = {
-  "High fatigue": "HIGH FATIGUE",
-  "Mild fatigue": "MILD FATIGUE",
-  Alert: "ALERT",
-};
-
-// The full-screen Driver mode view itself - see CameraStage.jsx for where
-// this is mounted (a sibling of the video column, never a wrapper around
-// it - the real <video>/<canvas> stay exactly where they are; only CSS
-// (driver-mode.css's `.driver-mode-active .video-frame` rule) shrinks and
-// repositions them into a corner) and AppView.jsx for isDriverMode's own
-// lifecycle (fullscreen/orientation/wake-lock, Esc-independent exit via
-// fullscreenchange, etc).
+// The full-screen Driver HUD itself - see CameraStage.jsx for where this
+// is mounted (a sibling of the video column, never a wrapper around it -
+// the real <video>/<canvas> stay exactly where they are; only CSS
+// (driver-mode.css's `.driver-mode-active[.driver-mode-calibrated]`
+// rules) shrinks and repositions them into a corner) and AppView.jsx for
+// isDriverMode's own lifecycle (fullscreen/orientation/wake-lock, the
+// fresh-#drive-entry mount sequence, etc).
+//
+// This is a thin shell: it owns only the exit gesture/confirmation flow
+// and picks calibration vs. the full HUD body - every actual readout
+// (ring, status strip, alert banner) is one of the small presentational
+// components in ./driver/, each fed props that AppView.jsx already
+// computes elsewhere.
 export default function DriverMode({
   fatigueState,
   fatigueStateClass,
-  attentionAlertType,
   scorePercent,
   forecastText,
+  attentionStatus,
+  alertBannerOpen,
+  lastAlertContent,
   highAlertActive,
+  currentBreakTip,
+  calibrationStatus,
+  calibrationSecondsLeft,
+  onStartCalibration,
+  isDriveRouteEntry,
+  currentSummary,
+  sessionStartTime,
+  sessionActive,
+  activeDurationSeconds,
+  onDownloadReport,
+  isGeneratingReport,
+  onStopSession,
   onExit,
+  onExitApp,
+  cameraPreviewHidden,
+  onToggleCameraPreview,
 }) {
   const shouldReduceMotion = useReducedMotion();
   const touchStartRef = useRef(null);
   const longPressTimeoutRef = useRef(null);
 
+  // Exit is never immediate - every trigger below opens this confirmation
+  // first (see DriverExitConfirm.jsx for the two different button sets).
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [summaryCardOpen, setSummaryCardOpen] = useState(false);
+  const [summaryVariant, setSummaryVariant] = useState("home"); // "home" | "dashboard"
+
+  function openExitConfirm() {
+    setExitConfirmOpen(true);
+  }
+
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === "Escape") onExit();
+      if (event.key === "Escape") openExitConfirm();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onExit]);
+  }, []);
 
   // Clears a pending long-press timer if this unmounts mid-press (e.g. the
-  // swipe-down path already fired onExit on the same gesture).
+  // swipe-down path already fired openExitConfirm on the same gesture).
   useEffect(() => () => clearTimeout(longPressTimeoutRef.current), []);
 
   function handleTouchStart(event) {
     const touch = event.touches[0];
     touchStartRef.current = { y: touch.clientY, atMs: Date.now() };
-    longPressTimeoutRef.current = setTimeout(onExit, LONG_PRESS_EXIT_MS);
+    longPressTimeoutRef.current = setTimeout(openExitConfirm, LONG_PRESS_EXIT_MS);
   }
   function handleTouchMove() {
     // Any movement cancels the long-press - only a still, held touch
@@ -65,38 +101,123 @@ export default function DriverMode({
     const touch = event.changedTouches[0];
     const dy = touch.clientY - start.y;
     const dt = Date.now() - start.atMs;
-    if (dy > SWIPE_EXIT_DISTANCE_PX && dt < SWIPE_EXIT_MAX_MS) onExit();
+    if (dy > SWIPE_EXIT_DISTANCE_PX && dt < SWIPE_EXIT_MAX_MS) openExitConfirm();
   }
 
-  // Fatigue outranks distraction/away, same priority order the rest of the
-  // app already uses for its own toast overlay slot (AlertToast wins over
-  // DistractionToast - see CameraStage.jsx).
-  const stateWord =
-    fatigueState !== "Alert"
-      ? STATE_WORD[fatigueState]
-      : attentionAlertType === "distracted"
-      ? "DISTRACTED"
-      : attentionAlertType === "away"
-      ? "AWAY"
-      : STATE_WORD.Alert;
+  // "Back to dashboard" directly from the confirmation (in-app entry only,
+  // see DriverExitConfirm.jsx) - the session keeps running untouched, no
+  // summary shown. Identical to what the old Exit button did unconditionally.
+  function handleBackToDashboard() {
+    setExitConfirmOpen(false);
+    onExit();
+  }
+
+  // "End"/"End session" - stops the session (existing handleStopSession,
+  // untouched) and shows the summary card instead of leaving Driver mode
+  // outright; the summary card's own trailing button (picked by variant)
+  // is what actually leaves.
+  function handleEndDrive() {
+    onStopSession();
+    setExitConfirmOpen(false);
+    setSummaryVariant(isDriveRouteEntry ? "home" : "dashboard");
+    setSummaryCardOpen(true);
+  }
+
+  // Screenshot/test-only: merges this shell's own local dialog state onto
+  // the same window.__driverModeDebug object AppView.jsx/CameraStage.jsx
+  // already populate (see their own effects' comments on why this merges
+  // rather than replaces) - lets scripts/screenshot-driver-hud.mjs reach
+  // the exit-confirm/summary-card states without lifting them out of this
+  // component.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("debug") !== "1") return undefined;
+    window.__driverModeDebug = {
+      ...window.__driverModeDebug,
+      openExitConfirm: () => setExitConfirmOpen(true),
+      closeExitConfirm: () => setExitConfirmOpen(false),
+      openSummaryCard: (variant = "home") => {
+        setSummaryVariant(variant);
+        setSummaryCardOpen(true);
+      },
+      closeSummaryCard: () => setSummaryCardOpen(false),
+    };
+    return () => {
+      if (!window.__driverModeDebug) return;
+      delete window.__driverModeDebug.openExitConfirm;
+      delete window.__driverModeDebug.closeExitConfirm;
+      delete window.__driverModeDebug.openSummaryCard;
+      delete window.__driverModeDebug.closeSummaryCard;
+    };
+  }, []);
 
   const pulseActive = highAlertActive && !shouldReduceMotion;
+  const calibrationDone = calibrationStatus === "done";
 
   return (
     <div
-      className={`driver-mode-overlay ${fatigueStateClass}${pulseActive ? " driver-mode-pulse" : ""}`}
+      className={`driver-mode-overlay driver-hud ${fatigueStateClass}${pulseActive ? " driver-hud-pulse" : ""}`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
-      <div className="driver-mode-content">
-        <p className="driver-mode-state-word">{stateWord}</p>
-        <p className="driver-mode-score tabular-nums">{scorePercent}</p>
-        <p className="driver-mode-forecast">{forecastText}</p>
-      </div>
-      <button type="button" className="btn btn-primary driver-mode-exit-btn" onClick={onExit}>
+      <button type="button" className="driver-exit-btn" onClick={openExitConfirm}>
         Exit
       </button>
+
+      {calibrationDone && (
+        <DriverCameraPreviewToggle hidden={cameraPreviewHidden} onToggle={onToggleCameraPreview} />
+      )}
+
+      {!calibrationDone ? (
+        <DriverCalibration
+          calibrationStatus={calibrationStatus}
+          calibrationSecondsLeft={calibrationSecondsLeft}
+          onStartCalibration={onStartCalibration}
+        />
+      ) : (
+        <div className="driver-hud-body">
+          {alertBannerOpen ? (
+            <DriverAlertBanner lastAlertContent={lastAlertContent} currentBreakTip={currentBreakTip} />
+          ) : (
+            <DriverWelcomeBackBanner fatigueState={fatigueState} />
+          )}
+
+          <div className={pulseActive ? "driver-ring-wrap driver-ring-emphasize" : "driver-ring-wrap"}>
+            <DriverRing fatigueState={fatigueState} fatigueStateClass={fatigueStateClass} scorePercent={scorePercent} />
+          </div>
+
+          <DriverStatusStrip
+            sessionStartTime={sessionStartTime}
+            sessionActive={sessionActive}
+            attentionStatus={attentionStatus}
+            forecastText={forecastText}
+            totalAlerts={currentSummary.totalAlerts}
+          />
+        </div>
+      )}
+
+      {exitConfirmOpen && (
+        <DriverExitConfirm
+          isDriveRouteEntry={isDriveRouteEntry}
+          onKeepDriving={() => setExitConfirmOpen(false)}
+          onBackToDashboard={handleBackToDashboard}
+          onEnd={handleEndDrive}
+        />
+      )}
+
+      {summaryCardOpen && (
+        <DriverSummaryCard
+          variant={summaryVariant}
+          durationSeconds={activeDurationSeconds}
+          totalAlerts={currentSummary.totalAlerts}
+          totalMicrosleeps={currentSummary.totalMicrosleeps}
+          totalDistractions={currentSummary.totalDistractions}
+          onDownloadReport={onDownloadReport}
+          isGeneratingReport={isGeneratingReport}
+          onBackHome={onExitApp}
+          onBackToDashboard={onExit}
+        />
+      )}
     </div>
   );
 }

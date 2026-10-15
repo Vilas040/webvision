@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from "motion/react";
 import { CALIBRATION_DURATION_MS } from "../utils/fatigueScore.js";
 import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
@@ -13,6 +13,7 @@ import "../styles/live-alert.css";
 // idle-only placeholder.
 import "../styles/landing-hero.css";
 import "../styles/driver-mode.css";
+import "../styles/driver-hud.css";
 import FatigueGauge from "./live/FatigueGauge.jsx";
 import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
@@ -111,8 +112,14 @@ export default function CameraStage({
 
   // --- Driver mode ---
   isDriverMode,
+  isDriveRouteEntry,
   onEnterDriverMode,
   onExitDriverMode,
+  onExitApp,
+  currentSummary,
+  activeDurationSeconds,
+  onDownloadReport,
+  isGeneratingReport,
 
   // --- Panel move (center <-> two-column) ---
   // Called once the camera panel's layout-move animation (see
@@ -131,6 +138,48 @@ export default function CameraStage({
   const [headExpanded, setHeadExpanded] = useState(false);
   const [attentionExpanded, setAttentionExpanded] = useState(false);
   const [forecastExpanded, setForecastExpanded] = useState(false);
+  // Driver HUD's own camera-preview/landmark-overlay visibility - purely
+  // local, presentational UI state (opacity only - see the classes applied
+  // to .video-frame/.canvas-overlay below). detectFrame's per-frame
+  // landmark drawing into the canvas pixel buffer (AppView.jsx) is
+  // completely unaffected either way; this only controls what's PAINTED.
+  const [cameraPreviewHidden, setCameraPreviewHidden] = useState(false);
+  const [landmarksVisible, setLandmarksVisible] = useState(true);
+  // Off by default specifically in Driver mode, re-armed every time
+  // Driver mode is (re-)entered - isDriverMode can flip without this
+  // component remounting, so a plain useState initializer wouldn't catch
+  // a second entry after the user had turned landmarks back on. The
+  // "adjust state during rendering" idiom (React's own documented escape
+  // hatch for resetting state when a prop changes - see lastAlertContent
+  // in AppView.jsx for the same pattern) instead of an effect, so this
+  // takes effect the same render Driver mode turns on, with no extra
+  // commit in between.
+  const [prevIsDriverMode, setPrevIsDriverMode] = useState(isDriverMode);
+  if (isDriverMode !== prevIsDriverMode) {
+    setPrevIsDriverMode(isDriverMode);
+    if (isDriverMode) setLandmarksVisible(false);
+  }
+
+  // Screenshot/test-only: lets scripts/screenshot-driver-hud.mjs force
+  // these two purely-local toggles the same way AppView.jsx's own
+  // ?debug=1 hook forces everything else, without lifting this UI-only
+  // state up into AppView (which has no other reason to know about it).
+  // Merges onto whatever's already on window.__driverModeDebug (see that
+  // effect's own comment on why order between components isn't
+  // guaranteed) rather than replacing it outright.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("debug") !== "1") return undefined;
+    window.__driverModeDebug = {
+      ...window.__driverModeDebug,
+      setCameraPreviewHidden: (hidden) => setCameraPreviewHidden(hidden),
+      setLandmarksVisible: (visible) => setLandmarksVisible(visible),
+    };
+    return () => {
+      if (!window.__driverModeDebug) return;
+      delete window.__driverModeDebug.setCameraPreviewHidden;
+      delete window.__driverModeDebug.setLandmarksVisible;
+    };
+  }, []);
   // Elapsed-since-session-start timestamp of the most recent blink ("when",
   // clock-style - same convention as every other elapsed marker in this
   // app, e.g. chart x-axes) - deliberately not a live-ticking "X ago" text,
@@ -205,12 +254,21 @@ export default function CameraStage({
       transition={panelTransition}
       onLayoutAnimationComplete={onPanelMoveEnd}
     >
-      <div className={highAlertActive ? "video-frame video-frame-alert-pulse" : "video-frame"}>
+      <div
+        className={
+          "video-frame" +
+          (highAlertActive ? " video-frame-alert-pulse" : "") +
+          (isDriverMode && cameraPreviewHidden ? " video-frame-preview-hidden" : "")
+        }
+      >
         <div className={`video-wrapper ${ringClass}`}>
           <video ref={videoRef} autoPlay playsInline muted className="video-el" />
           {/* The canvas is drawn on top of the video, mirrored the same
-              way, so the green dots line up with the face in the video. */}
-          <canvas ref={canvasRef} className="canvas-overlay" />
+              way, so the green dots line up with the face in the video.
+              Landmarks are off by default in Driver mode (see the effect
+              above) - opacity only, detectFrame keeps drawing into the
+              pixel buffer every frame regardless. */}
+          <canvas ref={canvasRef} className={landmarksVisible ? "canvas-overlay" : "canvas-overlay canvas-overlay-hidden"} />
 
           {/* A stable sibling here (not inside any cameraState branch
               below) is what keeps it showing in EVERY state - idle,
@@ -528,7 +586,16 @@ export default function CameraStage({
   // a real regression here once (the stream stayed on, but the freshly
   // remounted <video> never got its srcObject set again and detection
   // could never see a ready frame), so don't reintroduce it.
-  const rootClassName = ["live-layout", !isLive && "live-layout-solo", isDriverMode && "driver-mode-active"]
+  const rootClassName = [
+    "live-layout",
+    !isLive && "live-layout-solo",
+    isDriverMode && "driver-mode-active",
+    // Only shrinks the camera into the HUD's corner preview once
+    // calibration is actually done - see driver-hud.css's own comment.
+    // Until then (permission/loading/calibration), the camera stays
+    // full-size under Driver mode's dark backdrop.
+    isDriverMode && calibrationStatus === "done" && "driver-mode-calibrated",
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -547,11 +614,28 @@ export default function CameraStage({
           <DriverMode
             fatigueState={fatigueState}
             fatigueStateClass={fatigueStateClass}
-            attentionAlertType={attentionAlertType}
             scorePercent={scorePercent}
             forecastText={forecastText}
+            attentionStatus={attentionStatus}
+            alertBannerOpen={alertBannerOpen}
+            lastAlertContent={lastAlertContent}
             highAlertActive={highAlertActive}
+            currentBreakTip={currentBreakTip}
+            calibrationStatus={calibrationStatus}
+            calibrationSecondsLeft={calibrationSecondsLeft}
+            onStartCalibration={onStartCalibration}
+            isDriveRouteEntry={isDriveRouteEntry}
+            currentSummary={currentSummary}
+            sessionStartTime={sessionStartTime}
+            sessionActive={sessionActive}
+            activeDurationSeconds={activeDurationSeconds}
+            onDownloadReport={onDownloadReport}
+            isGeneratingReport={isGeneratingReport}
+            onStopSession={onStopSession}
             onExit={onExitDriverMode}
+            onExitApp={onExitApp}
+            cameraPreviewHidden={cameraPreviewHidden}
+            onToggleCameraPreview={() => setCameraPreviewHidden((prev) => !prev)}
           />
         )}
 

@@ -1,0 +1,368 @@
+/* The Driver HUD's own visuals - everything inside .driver-mode-overlay
+   (ring, status strip, alert/welcome banners, the exit-confirm/summary
+   dialogs) and the corner camera-preview toggle. Mechanism-only rules
+   (the corner preview itself, the containing-block workaround, the ack
+   dialog, the always-dark `.driver-hud` token-remapping utility this
+   whole file relies on) live in driver-mode.css instead - see that
+   file's intro comment. Every rule below reads the SAME token names
+   (--surface, --border, --text-h, --color-high, ...) the rest of the app
+   already uses; `.driver-hud` (driver-mode.css) is what makes them
+   resolve to the always-dark values here specifically. */
+
+/* --- Exit button + camera-preview toggle -------------------------------- */
+/* Large and clear, top-left, per the spec - opens the confirmation
+   (DriverMode.jsx), never exits immediately. */
+.driver-exit-btn {
+  position: fixed;
+  top: calc(var(--space-4) + var(--safe-top));
+  left: calc(var(--space-4) + var(--safe-left));
+  z-index: 6;
+  min-width: 88px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-h);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+/* Bottom-right, away from the corner camera preview (top-right) and the
+   Exit button (top-left) - a small, unobtrusive circular toggle. */
+.driver-camera-toggle {
+  position: fixed;
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  right: calc(var(--space-4) + var(--safe-right));
+  z-index: 6;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+}
+.driver-camera-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* --- HUD body: centered ring + status strip ------------------------------ */
+/* Absolutely filling .driver-mode-overlay, a centered flex column - the
+   ring and status strip sit as a group centered both axes (never stuck
+   at the bottom), with the alert/welcome banner (when present) simply an
+   extra flex child above them, so the group re-centers itself whichever
+   of those is showing instead of leaving a gap where it isn't. */
+.driver-hud-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: calc(var(--space-5) + var(--safe-top)) calc(var(--space-5) + var(--safe-right))
+    calc(var(--space-5) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.driver-ring-wrap {
+  flex-shrink: 0;
+}
+/* Bigger state word while a High/microsleep alert is pulsing, per the
+   spec - the ring itself doesn't resize (that would fight the vh/vw
+   sizing that keeps it fitting every layout), just its center text. */
+.driver-ring-emphasize .fatigue-gauge-value {
+  font-size: clamp(34px, 13vh, 76px);
+}
+
+/* --- Status strip -------------------------------------------------------- */
+.driver-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 640px;
+  flex-shrink: 0;
+}
+.driver-status-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 120px;
+  min-width: 100px;
+  max-width: 160px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.driver-status-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.driver-status-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.driver-status-value {
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+/* --- Driver-styled calibration -------------------------------------------- */
+.driver-calibration {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: calc(var(--space-5) + var(--safe-top)) calc(var(--space-6) + var(--safe-right))
+    calc(var(--space-5) + var(--safe-bottom)) calc(var(--space-6) + var(--safe-left));
+  box-sizing: border-box;
+  text-align: center;
+}
+.driver-calibration-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--text-h);
+}
+.driver-calibration-body {
+  margin: 0;
+  max-width: 44ch;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* --- Alert / welcome-back banner ------------------------------------------ */
+/* One wide, readable strip - never squeezed - sitting above the ring as
+   the HUD body's first flex child (see .driver-hud-body above).
+   Left-anchored (not centered) rather than reserving clearance on BOTH
+   sides for the corner camera preview (--driver-preview-size, driver-
+   mode.css), which only ever sits in the top-right corner - on a narrow
+   portrait phone, reserving the same gap on the LEFT too (where nothing
+   needs clearing) left almost no room at all and squeezed this down to a
+   single-word-wide column. Reserving space on the right only, and
+   capping the width so it doesn't stretch absurdly wide on desktop,
+   keeps it readable at every required viewport. */
+.driver-alert-banner {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-3);
+  width: calc(100% - var(--driver-preview-size, 0px) - 2 * var(--space-5));
+  max-width: 560px;
+  margin-left: calc(var(--space-4) + var(--safe-left));
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  text-align: left;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+.driver-alert-banner-mild {
+  background: color-mix(in srgb, var(--color-mild) 20%, var(--surface));
+  border: 1px solid var(--color-mild);
+}
+.driver-alert-banner-high {
+  background: color-mix(in srgb, var(--color-high) 22%, var(--surface));
+  border: 1px solid var(--color-high);
+}
+.driver-alert-banner-icon {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  color: var(--text-h);
+}
+.driver-alert-banner-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  color: var(--text-h);
+}
+.driver-alert-banner-title {
+  font-family: var(--font-display);
+}
+
+.driver-welcome-back {
+  padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  border: 1px solid var(--color-alert);
+  color: var(--text-h);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  flex-shrink: 0;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+.driver-welcome-back-leaving {
+  opacity: 0;
+}
+
+/* --- High/microsleep edge-glow pulse --------------------------------------
+   Opacity only, 1 cycle/sec (well under the "max 2 pulses/sec" ceiling),
+   disabled under prefers-reduced-motion both here AND in JS (DriverMode.jsx
+   only adds this class at all when useReducedMotion() is false) - belt
+   and suspenders, same pattern CameraStage.jsx already uses for its own
+   motion checks. An INSET glow on the overlay's own edge, not a
+   full-screen wash, per the spec. */
+@media (prefers-reduced-motion: no-preference) {
+  .driver-hud-pulse::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    animation: driver-hud-edge-pulse 1s ease-in-out infinite;
+  }
+}
+@keyframes driver-hud-edge-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: inset 0 0 64px 10px color-mix(in srgb, var(--color-high) 70%, transparent);
+  }
+}
+
+/* --- Exit confirmation / drive summary ------------------------------------
+   Both hand-rolled portal dialogs (createPortal(document.body), see
+   DriverExitConfirm.jsx/DriverSummaryCard.jsx) - same backdrop class,
+   same card chrome, cloning DriverModeAck's own pattern. z-index above
+   the ack dialog's own (21/22) since either can in principle be reached
+   right after the other during a fast exit/re-enter. */
+.driver-exit-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: rgba(0, 0, 0, 0.35);
+  cursor: default;
+  z-index: 23;
+}
+.driver-exit-confirm,
+.driver-summary-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 24;
+  max-width: 440px;
+  width: 92vw;
+  box-sizing: border-box;
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+.driver-exit-confirm-title,
+.driver-summary-title {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--text-h);
+}
+.driver-exit-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.driver-exit-confirm-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+.driver-exit-confirm-end {
+  order: -1;
+}
+
+.driver-summary-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+}
+.driver-summary-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.driver-summary-stat dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.driver-summary-stat dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--text-h);
+}
+.driver-summary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.driver-summary-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* --- Layout tweaks per the 4 required viewports --------------------------- */
+/* Landscape phone (844x390, the primary target) and other short
+   viewports: tighter gaps/padding so the ring + banner + strip never
+   need to scroll. The ring's own size already shrinks with vh (see
+   .fatigue-gauge-xl, live-gauge.css) - this only tightens the SURROUNDING
+   chrome to match. */
+@media (max-height: 480px) {
+  .driver-hud-body,
+  .driver-calibration {
+    gap: var(--space-2);
+    padding-top: calc(var(--space-3) + var(--safe-top));
+    padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+  }
+  .driver-status-tile {
+    padding: var(--space-1) var(--space-2);
+  }
+  /* On a short (landscape phone) viewport, the centered ring/strip group
+     has so little vertical room that the banner ends up at nearly the
+     same height as the fixed Exit button (top-left) - reserving left
+     clearance for it too (same idea as the right-side clearance for the
+     corner preview, driver-mode.css) is only needed here; on a taller
+     viewport the banner naturally renders well below the button already. */
+  .driver-alert-banner {
+    padding: var(--space-2) var(--space-3);
+    margin-left: calc(130px + var(--safe-left));
+    width: calc(100% - var(--driver-preview-size, 0px) - 130px - var(--space-4));
+  }
+}
+
+/* Portrait phone: the status strip's 4 tiles read better as a tight 2x2
+   grid than a wrapped row once the viewport is this narrow. */
+@media (max-width: 480px) {
+  .driver-status-strip {
+    max-width: 360px;
+  }
+  .driver-status-tile {
+    flex: 1 1 42%;
+  }
+}
