@@ -6,15 +6,14 @@ import BlinkDurationChart from "./BlinkDurationChart.jsx";
 import { computeScoreStats, computeForecastAccuracy } from "../utils/format.js";
 import "../styles/analytics-panel.css";
 
-// The summary cards + charts - nothing else. Whether this even mounts at
-// all is owned by AppView.jsx's isAnalyticsOpen (see its own "Analytics"
-// heading + close button there, in the wrapping .analytics-dock) - this
-// component used to also own its own "Show charts & summary" on/off switch,
-// now removed since that's redundant with the one open/close toggle on the
-// Analytics control-bar button. AppView.jsx keeps recording samples into
-// liveChartSamples/currentSummary the same way it always has (see
-// detectFrame), regardless of whether this panel is mounted - that's what
-// makes "sampling keeps running in the background" true for free.
+// The summary card sections + charts - nothing else. The page header
+// (title + CSV/PDF export buttons) lives one level up, in AppView.jsx's
+// Session analytics page. That page stays mounted at all times (the
+// tab-panel/tab-panel-hidden CSS toggle, same as Live/History), so
+// AppView.jsx keeps recording samples into liveChartSamples/currentSummary
+// the same way it always has (see detectFrame) regardless of which page
+// is currently showing - that's what makes "sampling keeps running in the
+// background" true for free.
 export default function AnalyticsPanel({
   durationSeconds,
   totalBlinks,
@@ -77,7 +76,7 @@ export default function AnalyticsPanel({
         eyeBreaksSkipped={eyeBreaksSkipped}
         secondsFocused={secondsFocused}
       />
-      <div className="charts-row">
+      <div className="charts-grid">
         <FatigueLineChart
           samples={liveChartSamples}
           startTime={sessionStartTime}
@@ -85,8 +84,6 @@ export default function AnalyticsPanel({
           liveForecast={liveForecast}
         />
         <StateTimeChart secondsAlert={secondsAlert} secondsMild={secondsMild} secondsHigh={secondsHigh} />
-      </div>
-      <div className="charts-row">
         <BlinkDurationChart samples={liveChartSamples} startTime={sessionStartTime} />
       </div>
     </div>

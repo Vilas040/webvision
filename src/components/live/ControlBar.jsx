@@ -1,23 +1,21 @@
 import ControlButton from "./ControlButton.jsx";
-import SettingsDrawer from "../SettingsDrawer.jsx";
-import { TargetIcon, StopIcon, PlayIcon, CameraOffIcon, ChartIcon, SteeringWheelIcon } from "../icons/Icons.jsx";
+import { TargetIcon, StopIcon, PlayIcon, CameraOffIcon, SteeringWheelIcon } from "../icons/Icons.jsx";
 
 // The one control bar used everywhere once calibration is done - rendered
-// inline below the camera box on desktop (see .live-footer-controlbar in
-// CameraStage.jsx/live-layout.css) and reused as-is inside MobileActionBar's
-// sticky bottom bar on mobile (see MobileActionBar.jsx), rather than two
-// diverging implementations. Every button goes through ControlButton (see
-// that file) for its custom tooltip + touch label, except Settings, which
-// keeps its own popover-opening markup in SettingsDrawer.jsx.
+// inline below the camera box, on every breakpoint (see
+// .live-footer-controlbar in CameraStage.jsx/live-layout.css; there's no
+// separate sticky mobile copy any more). Every button goes through
+// ControlButton (see that file) for its custom tooltip + touch label.
+// Settings and Analytics used to live here too (a gear popover + a toggle
+// button) - both moved to the sidebar/bottom-tab-bar navigation
+// (AppShell.jsx), which is now the only way to reach either, so this bar
+// only holds session/camera actions.
 export default function ControlBar({
   onRecalibrate,
   sessionActive,
   onStopSession,
   onStartNewSession,
   onTurnOffCamera,
-  settingsProps,
-  isAnalyticsOpen,
-  onToggleAnalytics,
   onEnterDriverMode,
 }) {
   return (
@@ -52,23 +50,6 @@ export default function ControlBar({
           description="Turn off the camera and end monitoring"
           onClick={onTurnOffCamera}
           danger
-        />
-      </div>
-
-      <span className="control-bar-divider" aria-hidden="true" />
-
-      <div className="control-bar-group">
-        {/* Settings opens a popover rather than firing one action, so it
-            keeps its own button markup - but gets the same tooltip/touch-
-            label treatment (see SettingsDrawer.jsx's own gear button). */}
-        <SettingsDrawer {...settingsProps} />
-
-        <ControlButton
-          icon={ChartIcon}
-          label="Analytics"
-          description="View live charts and session summary"
-          onClick={onToggleAnalytics}
-          active={isAnalyticsOpen}
         />
       </div>
 

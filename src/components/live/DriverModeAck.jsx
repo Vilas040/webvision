@@ -2,14 +2,16 @@ import { createPortal } from "react-dom";
 
 // The one-time safety notice shown the first time Driver mode is opened
 // (see AppView.jsx's driverModeAckOpen/DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY).
-// Portaled straight to document.body for the same reason MobileActionBar.jsx
-// is - this can be triggered from deep inside the camera's control bar,
-// which sits inside App.jsx's .page-enter transition wrapper (a containing
-// block for fixed-position descendants for the page's entire lifetime, see
-// that file's own comment), so a plain position:fixed div here would anchor
-// to .app's box instead of the real viewport without the portal. Visually
-// clones the settings popover's own invisible backdrop-button
-// (settings-drawer.css) and the calibration prompt's card chrome
+// Portaled straight to document.body for the same reason AppShell.jsx's
+// sidebar/tab-bar are - this can be triggered from deep inside the
+// camera's control bar, which sits inside App.jsx's .page-enter transition
+// wrapper (a containing block for fixed-position descendants for the
+// page's entire lifetime, see that file's own comment), so a plain
+// position:fixed div here would anchor to .app's box instead of the real
+// viewport without the portal. Its own backdrop button (driver-mode.css)
+// is a dedicated class, not a reuse of Settings' - so a future change to
+// Settings' own stacking never risks landing a backdrop on top of this
+// dialog. Visually clones the calibration prompt's own card chrome
 // (camera-stage.css/driver-mode.css) rather than inventing a new modal look.
 export default function DriverModeAck({ open, onAcknowledge, onDismiss }) {
   if (!open) return null;
@@ -18,7 +20,7 @@ export default function DriverModeAck({ open, onAcknowledge, onDismiss }) {
     <>
       <button
         type="button"
-        className="settings-drawer-backdrop"
+        className="driver-mode-ack-backdrop"
         aria-label="Close"
         tabIndex={-1}
         onClick={onDismiss}

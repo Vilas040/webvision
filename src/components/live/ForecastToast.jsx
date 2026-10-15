@@ -47,7 +47,11 @@ export default function ForecastToast({ warning, onDismiss }) {
       <ChartIcon className="alert-toast-icon" />
       <div className="alert-toast-body">
         <p className="alert-toast-title">
-          Fatigue rising — high fatigue likely in ~{warning?.minutes ?? 0} min. Consider a short break.
+          {/* A rounded-to-0 minutes value means the real prediction was
+              under a minute - "~0 min" would misleadingly read as "no time
+              left" rather than "almost there". */}
+          Fatigue rising — high fatigue likely{" "}
+          {warning && warning.minutes > 0 ? `in ~${warning.minutes} min` : "imminent"}. Consider a short break.
         </p>
       </div>
       <div className="alert-toast-actions">

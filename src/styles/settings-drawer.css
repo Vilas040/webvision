@@ -1,64 +1,53 @@
-/* The gear-button settings popover. The gear button itself now just uses
-   the shared .icon-btn class (see live-layout.css) like its neighbors in
-   the Live view's control bar - .settings-gear-btn only exists as a hook
-   for .settings-drawer-wrapper to find it, no styling of its own left to
-   duplicate. Reuses .settings-item/.volume-slider/.notice-text/.btn from
-   App.css for the individual controls inside the popover. */
+/* The Settings drawer - a right-side panel over a backdrop, portaled
+   straight to document.body (see SettingsDrawer.jsx). Both pieces get a
+   z-index far above anything else in the app (the previous highest was
+   mobile-action-bar.css's 25) specifically so this can never again end up
+   rendering BEHIND another panel - the bug this redesign fixes was a
+   nested popover getting trapped inside an ancestor's backdrop-filter
+   stacking context; a direct child of <body> has no such ancestor to get
+   trapped inside. Reuses .settings-item/.volume-slider/.notice-text/.btn
+   from App.css for the individual controls inside each section. */
 
-.settings-drawer-wrapper {
-  position: relative;
-}
-
-/* An invisible full-viewport button behind the popover, so clicking
-   anywhere outside it closes it. */
 .settings-drawer-backdrop {
   position: fixed;
   inset: 0;
   border: none;
-  background: transparent;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
   cursor: default;
-  z-index: 20;
+  z-index: 300;
 }
 
 .settings-drawer {
-  position: absolute;
+  position: fixed;
+  top: 0;
   right: 0;
-  top: calc(100% + var(--space-2));
-  z-index: 21;
-  width: min(320px, 90vw);
-  /* Without this, the declared width above is content-only (the default
-     content-box model) - this box's own padding+border then renders ON
-     TOP of that width, so the real box ends up wider than intended. Not
-     obvious on a desktop-width screen (the 320px cap leaves slack either
-     way), but on the narrowest phones the 92vw variant below pushed the
-     actual rendered box past the viewport's own edge entirely (checked:
-     ~393px wide in a 390px viewport). */
+  bottom: 0;
+  z-index: 301;
+  width: min(380px, 100vw);
   box-sizing: border-box;
-  max-height: 70vh;
   overflow-y: auto;
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
+  padding: var(--space-5);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border-left: 1px solid var(--border);
   box-shadow: var(--shadow-md);
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  /* A short "grow from the gear button" entrance - transform+opacity
-     only, and skipped entirely under prefers-reduced-motion via the
-     global rule in index.css. */
+  gap: var(--space-5);
+  /* A short "slide in from the right" entrance - transform+opacity only,
+     skipped under prefers-reduced-motion via the global rule in
+     index.css. */
   animation: settings-drawer-in var(--duration-base) var(--ease-standard) both;
 }
 
 @keyframes settings-drawer-in {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.97);
+    transform: translateX(16px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateX(0);
   }
 }
 
@@ -91,6 +80,44 @@
 .settings-drawer-close:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+/* --- Sections -------------------------------------------------------------
+   One labeled group per topic (Alerts and sound / Voice / Eye breaks /
+   Detection-calibration / Appearance / Data) - a plain heading rather than
+   the shared .panel-header icon treatment (dashboard.css), since a narrow
+   380px drawer has less room to spare than a full dashboard panel. */
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.settings-section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.settings-section-title {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* A labeled row with one action button on the right (Recalibrate,
+   Theme, Clear history) - same space-between recipe as the
+   notifications/volume rows below. */
+.settings-row-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  cursor: default;
 }
 
 .settings-notifications-row {
@@ -144,36 +171,10 @@
   min-width: 3ch;
 }
 
-/* On the smallest phones, let the popover use almost the full width
-   instead of being squeezed against the right edge. right: 0 (not the
-   negative overshoot this used to have) - that offset was only ever
-   needed to counteract the content-box sizing bug fixed above, which was
-   quietly pushing this a few px past the actual screen edge; now that
-   width includes padding/border correctly, flush-right is correct as-is,
-   from either trigger (ControlBar's desktop gear icon or
-   MobileActionBar's, which sits right at the screen edge, where that
-   overshoot was mild on a loosely-positioned trigger but became a real
-   overflow past the viewport here). */
-@media (max-width: 430px) {
+/* On phones, let the drawer use the full width instead of a narrow strip
+   pinned to the right edge. */
+@media (max-width: 480px) {
   .settings-drawer {
-    width: 92vw;
-    right: 0;
+    width: 100vw;
   }
-}
-
-/* The base .settings-drawer rule above opens DOWNWARD (top: calc(100% +
-   ...)), which works fine for every existing trigger (the Live view's
-   desktop ControlBar, where there's a whole page below it) but breaks
-   when the trigger is MobileActionBar's gear icon, since that bar is
-   pinned to the very bottom of the screen - "open downward" would then
-   place the whole popover off-screen below the viewport (checked: its
-   top landed exactly at the viewport's own height, nothing visible at
-   all). Opening upward instead, scoped to this one trigger context via a
-   plain descendant selector (SettingsDrawer.jsx itself is unchanged - a
-   portal keeps this a real DOM descendant of .mobile-action-bar even
-   though both now live under document.body, see MobileActionBar.jsx),
-   fixes that without needing a prop/variant on the shared component. */
-.mobile-action-bar .settings-drawer {
-  top: auto;
-  bottom: calc(100% + var(--space-2));
 }

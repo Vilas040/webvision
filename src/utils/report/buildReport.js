@@ -9,7 +9,7 @@
 // one plain ReportData object that renderPdf.js/renderCharts.js draw from.
 
 import { FATIGUE_MILD_MAX } from "../fatigueScore.js";
-import { computeScoreStats, formatElapsedClock, computeForecastAccuracy } from "../format.js";
+import { computeScoreStats, formatElapsedClock, formatDuration, computeForecastAccuracy } from "../format.js";
 import {
   VERDICT_HIGH_SHARE,
   VERDICT_HIGH_PEAK,
@@ -207,6 +207,10 @@ export function buildTimeline(session) {
       });
     } else if (e.type === "forecastWarning") {
       const minutes = Math.round(e.predictedMinutes ?? 0);
+      // A rounded-to-0 minutes value means the real prediction was under a
+      // minute - "~0 min" would misleadingly read as "no time left" rather
+      // than "almost there".
+      const minutesLabel = minutes > 0 ? `in ~${minutes} min` : "imminent";
       const outcomeLabel = e.outcome === "hit" ? "hit" : e.outcome === "miss" ? "miss" : "pending";
       const importance =
         e.outcome === "miss"
@@ -216,7 +220,7 @@ export function buildTimeline(session) {
           : EVENT_IMPORTANCE.forecastWarningPending;
       candidates.push({
         tMs: e.t,
-        label: `Early warning - predicted High in ~${minutes} min (${outcomeLabel})`,
+        label: `Early warning - predicted High ${minutesLabel} (${outcomeLabel})`,
         importance,
       });
     } else if (e.type === "eyeBreakDone") {
@@ -227,7 +231,11 @@ export function buildTimeline(session) {
   }
 
   for (const ep of distractionEpisodes) {
-    const durationLabel = formatElapsedClock(ep.end - ep.start);
+    // A duration ("how long"), not a "when it happened" timestamp - uses
+    // the same 45s/2m 50s/1h 05m format as every other duration, not
+    // formatElapsedClock's clock style (reserved for elapsed-since-start
+    // columns like this timeline's own `elapsed` field below).
+    const durationLabel = formatDuration((ep.end - ep.start) / 1000);
     candidates.push({
       tMs: ep.start,
       label: `${ep.type === "away" ? "Looked away" : "Distracted"} (${durationLabel})`,

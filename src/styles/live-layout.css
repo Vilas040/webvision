@@ -39,14 +39,14 @@
   display: contents;
 }
 
-/* Mobile default: hidden until the >=900px override below re-enables it -
-   MobileActionBar renders its own copy of ControlBar below 900px instead
-   (sticky, at the bottom of the screen), so without this the two would be
-   visible at once there. Declared here, before the media query, so the
-   equal-specificity override inside it reliably wins at >=900px regardless
-   of source order elsewhere in this file. */
+/* The in-flow control bar (Recalibrate/session/Turn off camera/Driver
+   mode) shows on every breakpoint - there's no separate sticky mobile
+   copy any more (the old MobileActionBar duplicated it inside its own
+   sticky bottom bar; navigation now lives in AppShell's sidebar/bottom
+   tab bar instead, so that duplication is gone). */
 .live-footer-controlbar {
-  display: none;
+  display: flex;
+  justify-content: center;
 }
 
 /* The "solo" variant - used for every camera state EXCEPT "live" (idle,
@@ -137,16 +137,10 @@
     display: flex;
     justify-content: center;
   }
-  /* Only shown once calibrated, and only here (>=900px) - MobileActionBar
-     renders its own copy of ControlBar below 900px instead (sticky, at the
-     bottom of the screen), so without this the two would be visible at
-     once below 900px. */
+  /* Guarantees room before whatever renders next (PerformancePanel) -
+     var(--space-8) is this project's 32px token. The display:flex itself
+     is set unconditionally above now (every breakpoint shows this bar). */
   .live-footer-controlbar {
-    display: flex;
-    justify-content: center;
-    /* Guarantees room before whatever renders next (PerformancePanel /
-       Analytics dock in AppView.jsx) - var(--space-8) is this project's
-       32px token. */
     margin-bottom: var(--space-8);
   }
 }
@@ -173,13 +167,11 @@
 
 /* The mobile counterpart of the block above: the full-size sidebar gauge
    is replaced by the compact one overlaid on the video (see
-   .video-gauge-overlay below and CameraStage.jsx), and two ControlBar
-   items (the session toggle and Settings) are replaced by
-   MobileActionBar's own copies - both sides of this swap are always
-   rendered, CSS just shows exactly one half per breakpoint. */
+   .video-gauge-overlay below and CameraStage.jsx) - both sides of this
+   swap are always rendered, CSS just shows exactly one half per
+   breakpoint. */
 @media (max-width: 900px) {
-  .gauge-wrapper,
-  .control-bar-item-relocated {
+  .gauge-wrapper {
     display: none;
   }
 }

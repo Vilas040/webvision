@@ -4,104 +4,11 @@
    at the top of src/index.css - see that file for the actual color/
    spacing/radius numbers. */
 
-/* --- Tabs: a segmented control ------------------------------------------ */
-/* A pill-shaped track with a solid sliding "thumb" behind whichever label
-   is active - like a physical two-position switch, rather than an
-   underline. `position: relative` so the sliding thumb (an absolutely-
-   positioned child) lines up against THIS box, not the whole page. */
-.tabs {
-  position: relative;
-  display: flex;
-  max-width: 320px;
-  margin: 0 auto var(--space-5);
-  padding: 4px;
-  border-radius: var(--radius-full);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-/* `flex: 1` makes both tabs exactly half the track's width - this is what
-   lets the sliding thumb below just be "at 0% or translated by its own
-   100%", with no JavaScript needed to measure each button's actual size. */
-.tab-button {
-  position: relative;
-  /* Sits visually ABOVE the sliding thumb (which is also inside .tabs),
-     so its text/color stays readable once the thumb slides underneath it. */
-  z-index: 1;
-  flex: 1;
-  min-height: 40px;
-  padding: 0 var(--space-4);
-  font-size: var(--text-sm);
-  font-family: var(--font-sans);
-  font-weight: 600;
-  border: none;
-  border-radius: var(--radius-full);
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  transition: color var(--duration-fast) var(--ease-standard);
-}
-.tab-button svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.tab-button:hover {
-  color: var(--text-h);
-}
-
-.tab-button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-/* --color-primary-contrast is the same "text color that reads clearly on
-   --color-primary" token used for .btn-primary - the active label sits on
-   top of the solid thumb below, so it needs the same pairing. */
-.tab-button-active {
-  color: var(--color-primary-contrast);
-}
-
-/* The sliding thumb itself - one shared filled pill instead of a border/
-   background drawn separately on each button, so it can visibly slide
-   from one side to the other instead of just popping over. `transform:
-   translateX` is used (rather than animating `left`) because it's the
-   property browsers can animate the smoothest. Sized to exactly match
-   one tab's slot inside the track's 4px padding (see the plan's math:
-   half the track, minus the padding on both sides). */
-.tabs-underline {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: calc(50% - 4px);
-  height: calc(100% - 8px);
-  background: var(--gradient-button);
-  border-radius: var(--radius-full);
-  transition: transform var(--duration-base) var(--ease-standard);
-}
-
-/* Slides the thumb under the second (History) tab - AppView.jsx adds this
-   class whenever activeTab is "history". 100% here means "by the thumb's
-   own width", which (given the two tabs are equal width) lands it exactly
-   under the other label. */
-.tabs-underline-history {
-  transform: translateX(100%);
-}
-
-/* Replaced by MobileActionBar's own Live/History buttons on mobile (see
-   AppView.jsx) - moved, not duplicated. */
-@media (max-width: 900px) {
-  .tabs {
-    display: none;
-  }
-}
-
-/* Both tab panels stay mounted at all times (the Live panel holds the
+/* --- Page switching -------------------------------------------------------
+   The old Live/History segmented-control tabs lived here - replaced by
+   AppShell's sidebar/bottom tab bar (app-shell.css), which now owns
+   switching between the Live/Analytics/History/Settings pages. Both tab
+   panels stay mounted at all times (the Live panel holds the
    video/camera - it must never unmount just because History is showing),
    so switching tabs only toggles this class rather than the JSX itself. */
 .tab-panel-hidden {
@@ -125,6 +32,22 @@
 }
 
 /* --- Summary cards ------------------------------------------------------ */
+/* Grouped sections (Overview/Eyes/Mouth & head/Attention/Forecast/Eye
+   health) - see SummaryCards.jsx. Each section is a labeled block of its
+   own cards-grid, stacked top to bottom, full width of whatever page
+   renders it (the Analytics/History pages' own outer max-width/padding
+   already constrains that - no separate cap needed here any more). */
+.summary-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+}
+
+.summary-section-header {
+  margin-bottom: var(--space-3);
+}
+
 .cards-grid {
   display: grid;
   /* Widened from 132px - the pixel font's glyphs run wider per-character
@@ -136,8 +59,35 @@
      nothing visually unlike it would on the value above it. */
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-3);
-  max-width: 720px;
-  margin: 0 auto var(--space-5);
+  width: 100%;
+}
+
+/* --- Shared panel header (icon + title + optional action) ----------------
+   One header recipe reused by every section/panel in the redesigned
+   dashboard: summary-card sections, the Analytics/History page headers,
+   and Settings' grouped sections - so they all read as one design system
+   instead of four slightly different headers. */
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.panel-header-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+.panel-header-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--text-h);
+}
+.panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* The shared "surface" look - background, border, rounded corners, and a
@@ -178,19 +128,6 @@
 }
 
 /* --- Charts -------------------------------------------------------------- */
-.charts-row {
-  display: flex;
-  gap: var(--space-5);
-  max-width: 900px;
-  margin: 0 auto var(--space-5);
-  align-items: stretch;
-}
-
-.charts-row > * {
-  flex: 1 1 0;
-  min-width: 0; /* lets a flex child shrink below its content's natural width */
-}
-
 /* Combined with the .card class (see FatigueLineChart.jsx/StateTimeChart.jsx,
    which render <div className="card chart-card">) so each chart - and its
    "no data yet" empty state - sits in the same kind of surface/border/
@@ -271,6 +208,13 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+/* The selected session in the two-pane History layout (dashboard.css's
+   .history-grid) - same highlight treatment active nav/toggle buttons
+   already use elsewhere (.icon-btn-active, .tab-button-active). */
+.session-list-item-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
 
 .session-date {
   font-weight: 600;
@@ -285,10 +229,6 @@
 @media (max-width: 600px) {
   .cards-grid {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .charts-row {
-    flex-direction: column;
   }
 
   .session-list-item {
@@ -317,90 +257,81 @@
   }
 }
 
-/* --- Analytics dock ---------------------------------------------------------
-   See AppView.jsx: .analytics-dock wraps <AnalyticsPanel> together with its
-   own heading + close button, mounted only while isAnalyticsOpen is true -
-   there's no closed-but-present state to hide via CSS any more (the old
-   mobile-bottom-sheet/portal/backdrop treatment this used to need is gone
-   along with the ephemeral sheet-only state it existed for). Same box on
-   every breakpoint - a plain in-flow card below the main row. */
-.analytics-dock {
-  /* No max-width/auto-centering any more - this renders as a sibling of
-     CameraStage inside the same unconstrained .tab-panel, so leaving it
-     unconstrained here is what makes its left/right edges land exactly on
-     the camera box + metrics row's own edges (.live-layout), instead of a
-     narrower, independently-centered box. margin-top is the "leave at
-     least 24px below the toolbar" gap - needed because this dock is a
-     SIBLING of the toolbar/calibration-prompt, not a grid row inside
-     .live-layout, so there's no shared gap to inherit from there. */
-  margin: var(--space-6) 0 var(--space-6);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  /* Slides down + fades in - transform/opacity only, so this is already
-     covered by prefers-reduced-motion's blanket override in index.css. */
-  animation: analytics-dock-in var(--duration-base) var(--ease-standard) both;
-}
-.analytics-dock-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-4);
-}
-.analytics-dock-header h2 {
-  margin: 0;
-}
-/* Groups the PDF-report button with the existing close button so the
-   header still reads as its original 2-slot space-between row (heading on
-   the left, this group on the right) instead of 3 bare children spreading
-   apart. */
-.analytics-dock-header-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.analytics-dock-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  min-width: 36px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-h);
-  cursor: pointer;
-}
-.analytics-dock-close svg {
-  width: 16px;
-  height: 16px;
-}
-.analytics-dock-close:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-/* Before the camera is live, CameraStage renders its narrower, centered
-   "solo" panel instead of the full two-column row (see .live-layout-solo
-   .live-video-column in live-layout.css, capped at 720px) - matching that
-   same cap/centering here is what keeps the dock from looking stretched
-   edge-to-edge under it on the rare reload-with-analytics-still-open path
-   (isAnalyticsOpen is persisted independently of camera/calibration state -
-   see AppView.jsx). */
-.analytics-dock-solo {
-  max-width: 720px;
-  margin-left: auto;
-  margin-right: auto;
+/* --- Analytics / History pages --------------------------------------------
+   Analytics used to be a dock mounted under the Live tab - it's now its
+   own sidebar page (AppShell.jsx), so this is a plain full page container
+   instead: same max-width/padding scale as the Live page's own
+   .live-page-grid (live-page.css), so every page's content lines up on
+   the same outer edges. */
+.app-page {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+  text-align: left;
 }
 
-@keyframes analytics-dock-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
+.app-page-header {
+  margin-bottom: var(--space-5);
+}
+.app-page-header .panel-header-title {
+  font-size: var(--text-lg);
+}
+
+/* On narrow phones there isn't room for the icon+title and both action
+   buttons on one row - stacking the header (title row, then a full-width
+   action row) reads much better than letting the title or the buttons'
+   own text wrap awkwardly mid-word while still squeezed onto one row. */
+@media (max-width: 600px) {
+  .app-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  .app-page-header .panel-header-actions {
+    width: 100%;
   }
+}
+@media (max-width: 480px) {
+  .app-page-header .panel-header-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.app-page-section {
+  margin-bottom: var(--space-6);
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-4);
+  width: 100%;
+}
+
+/* --- History: session list (left) + selected session's analytics
+   (right) ------------------------------------------------------------- */
+.history-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-5);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .history-grid {
+    grid-template-columns: 320px 1fr;
+  }
+  .history-grid .session-list {
+    max-width: none;
+    margin: 0;
+    position: sticky;
+    top: calc(var(--space-5) + 64px);
+  }
+}
+
+.history-detail-empty {
+  color: var(--muted);
+  text-align: center;
+  padding: var(--space-6);
 }

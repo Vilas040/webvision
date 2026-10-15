@@ -1,10 +1,10 @@
-/* The Analytics panel: just the summary cards + charts now - the heading
-   and open/close switch live one level up, in AppView.jsx's .analytics-dock
-   wrapper (see dashboard.css). Reuses .card/.cards-grid/.charts-row from
-   dashboard.css for the cards/charts - this file only has the panel's own
-   max-width/margin wrapper. */
+/* The Analytics panel: just the summary card sections + charts - the page
+   header (title + CSV/PDF export buttons) lives one level up, in
+   AppView.jsx's Analytics page wrapper (.app-page, dashboard.css). Full
+   width of whatever page renders it (the Live page's own dock used to cap
+   this at 900px, centered - the dedicated Analytics/History pages have
+   much more room to work with, so this now fills it). */
 
 .analytics-panel {
-  max-width: 900px;
-  margin: 0 auto var(--space-6);
+  width: 100%;
 }

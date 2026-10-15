@@ -1,0 +1,170 @@
+/* The Live page's outer 3-zone grid (desktop) - left column (session at a
+   glance) | center+right (the existing camera + toolbar + live-metrics
+   two-column block from live-layout.css, unchanged). Deliberately wraps
+   that existing, already-responsive block rather than rewriting it - see
+   the comment on the 1200px breakpoint below for why this grid's own
+   breakpoint doesn't need to match live-layout.css's internal 900px one
+   exactly. */
+.live-page-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+/* Below 1200px, the single grid column stacks DOM order (left column,
+   then the camera block) - `order` flips that so the camera stays first/
+   on top ("the camera always stays visible at the top on mobile") and the
+   session-at-a-glance column moves below it, matching the spec, without
+   reordering the actual DOM (which would cost the video element a
+   remount - see CameraStage.jsx's own warning on why that must never
+   happen). */
+.live-left-column {
+  order: 2;
+}
+.live-page-grid > .live-page-center {
+  order: 1;
+}
+
+/* The left column moves below the camera+metrics block below 1200px
+   (spec: "768-1199px: left column moves below the camera") - note this is
+   intentionally a DIFFERENT breakpoint than live-layout.css's own 900px
+   camera/metrics two-column switch: that inner layout already has well-
+   tuned behavior all the way down to 900px, and splitting hairs to force
+   both switches to happen at the exact same width would only risk
+   destabilizing it for no visible benefit - camera+metrics simply keep
+   their own existing responsive behavior underneath wherever this outer
+   column stacks. */
+@media (min-width: 1200px) {
+  .live-page-grid {
+    grid-template-columns: 260px 1fr;
+    align-items: start;
+  }
+  /* Back to DOM order (left column, then camera) side by side - the
+     <1200px stacking order above only applies there. */
+  .live-left-column,
+  .live-page-grid > .live-page-center {
+    order: 0;
+  }
+  /* The left column's cards are naturally shorter than the camera+toolbar
+     block beside them - stretching to match would leave an oddly tall
+     "Recent events" card with lots of empty space, so this keeps each
+     card its own natural height instead of forcing one. */
+  .live-left-column {
+    position: sticky;
+    top: calc(var(--space-5) + 64px);
+  }
+}
+
+.live-left-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: left;
+}
+
+.live-left-card {
+  padding: var(--space-4);
+}
+
+.live-left-card-grow {
+  flex: 1 1 auto;
+}
+
+.live-left-empty {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.live-session-timer {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  color: var(--text-h);
+}
+
+.live-eye-break-text {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-h);
+}
+
+/* --- Mini sparkline -------------------------------------------------------
+   See live/MiniSparkline.jsx. Reuses the same .fatigue-state-* / .gauge-
+   neutral state-color classes the fatigue gauge ring already uses
+   (live-gauge.css), so the line's color always agrees with the current
+   score ring. */
+.mini-sparkline {
+  margin-top: var(--space-2);
+  height: 48px;
+}
+.mini-sparkline-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.mini-sparkline-svg {
+  width: 100%;
+  height: 100%;
+}
+.mini-sparkline-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.mini-sparkline.fatigue-state-alert .mini-sparkline-line {
+  stroke: var(--color-alert);
+}
+.mini-sparkline.fatigue-state-mild .mini-sparkline-line {
+  stroke: var(--color-mild-fill);
+}
+.mini-sparkline.fatigue-state-high .mini-sparkline-line {
+  stroke: var(--color-high);
+}
+.mini-sparkline.gauge-neutral .mini-sparkline-line {
+  stroke: var(--color-primary);
+}
+
+/* --- Recent events feed ---------------------------------------------------
+   See live/RecentEventsFeed.jsx. */
+.recent-events-empty {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin: var(--space-2) 0 0;
+}
+.recent-events-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.recent-events-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.recent-events-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+.recent-events-time {
+  color: var(--muted);
+  min-width: 4ch;
+}
+.recent-events-label {
+  color: var(--text-h);
+}

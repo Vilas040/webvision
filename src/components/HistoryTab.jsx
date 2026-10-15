@@ -5,13 +5,14 @@ import {
   deleteAllSessions,
 } from "../utils/storage.js";
 import { buildSessionCsv } from "../utils/session.js";
+import { downloadTextFile } from "../utils/downloadFile.js";
 import { formatDuration, computeScoreStats, formatPeakScore, computeForecastAccuracy } from "../utils/format.js";
 import { useReportDownload } from "../utils/report/useReportDownload.js";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
 import StateTimeChart from "./StateTimeChart.jsx";
 import BlinkDurationChart from "./BlinkDurationChart.jsx";
-import { ArrowLeftIcon, DownloadIcon, TrashIcon } from "./icons/Icons.jsx";
+import { DownloadIcon, TrashIcon } from "./icons/Icons.jsx";
 
 // A session still being recorded has `endTime: null`. Rather than compare
 // against the live clock (which components shouldn't call directly during
@@ -23,18 +24,6 @@ function getSessionDurationSeconds(session) {
     session.samples.length > 0 ? session.samples[session.samples.length - 1].t : session.startTime;
   const end = session.endTime ?? lastSampleTime;
   return (end - session.startTime) / 1000;
-}
-
-// Builds a small text file in the browser and clicks a temporary link to
-// download it - the standard way to save a file with no server involved.
-function downloadTextFile(filename, text) {
-  const blob = new Blob([text], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 // The History tab: lists every saved session, and shows one session's full
@@ -104,62 +93,74 @@ export default function HistoryTab({ refreshKey }) {
 
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
 
+  // Two-pane layout: the session list stays visible on the left at all
+  // times (not swapped out for the detail view any more) - selecting a
+  // session just fills the right pane, same data/handlers as before this
+  // redesign, only the composition changed.
   return (
-    <div>
+    <div className="history-grid">
       {actionError && <p className="storage-error">{actionError}</p>}
+
+      <SessionList sessions={sessions} selectedId={selectedId} onSelect={setSelectedId} onDeleteAll={handleDeleteAll} />
 
       {selectedSession ? (
         <SessionDetail
           session={selectedSession}
-          onBack={() => setSelectedId(null)}
           onDelete={() => handleDelete(selectedSession.id)}
           onExport={() => handleExportCsv(selectedSession)}
         />
       ) : (
-        <SessionList
-          sessions={sessions}
-          onSelect={setSelectedId}
-          onDeleteAll={handleDeleteAll}
-        />
+        <p className="history-detail-empty">
+          {sessions.length === 0
+            ? "No sessions yet - start monitoring on the Live page to build up history."
+            : "Select a session on the left to see its analytics."}
+        </p>
       )}
     </div>
   );
 }
 
-function SessionList({ sessions, onSelect, onDeleteAll }) {
-  if (sessions.length === 0) {
-    return <p>No sessions yet - start monitoring on the Live tab to build up history.</p>;
-  }
-
+function SessionList({ sessions, selectedId, onSelect, onDeleteAll }) {
   return (
     <div>
       <div className="history-toolbar">
-        <button type="button" className="btn btn-danger" onClick={onDeleteAll}>
+        <button type="button" className="btn btn-danger" onClick={onDeleteAll} disabled={sessions.length === 0}>
           <TrashIcon />
           Delete all data
         </button>
       </div>
-      <ul className="session-list">
-        {sessions.map((session) => {
-          const durationSeconds = getSessionDurationSeconds(session);
-          const { avg, peak } = computeScoreStats(session.samples);
-          return (
-            <li key={session.id}>
-              <button type="button" className="session-list-item" onClick={() => onSelect(session.id)}>
-                <span className="session-date">{new Date(session.startTime).toLocaleString()}</span>
-                <span className="session-stat tabular-nums">{formatDuration(durationSeconds)}</span>
-                <span className="session-stat tabular-nums">avg {Math.round(avg)}</span>
-                <span className="session-stat tabular-nums">peak {formatPeakScore(peak)}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {sessions.length === 0 ? (
+        <p>No sessions yet.</p>
+      ) : (
+        <ul className="session-list">
+          {sessions.map((session) => {
+            const durationSeconds = getSessionDurationSeconds(session);
+            const { avg, peak } = computeScoreStats(session.samples);
+            return (
+              <li key={session.id}>
+                <button
+                  type="button"
+                  className={
+                    session.id === selectedId ? "session-list-item session-list-item-active" : "session-list-item"
+                  }
+                  onClick={() => onSelect(session.id)}
+                  aria-pressed={session.id === selectedId}
+                >
+                  <span className="session-date">{new Date(session.startTime).toLocaleString()}</span>
+                  <span className="session-stat tabular-nums">{formatDuration(durationSeconds)}</span>
+                  <span className="session-stat tabular-nums">avg {Math.round(avg)}</span>
+                  <span className="session-stat tabular-nums">peak {formatPeakScore(peak)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
 
-function SessionDetail({ session, onBack, onDelete, onExport }) {
+function SessionDetail({ session, onDelete, onExport }) {
   const durationSeconds = getSessionDurationSeconds(session);
   // Derived from the exact samples the line chart below plots (same as the
   // Live view's AnalyticsPanel), instead of the saved summary's own
@@ -176,12 +177,6 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
   return (
     <div>
       <div className="history-toolbar">
-        {/* Ghost variant: a low-emphasis "go back" action doesn't need the
-            same visual weight as Export/Delete next to it. */}
-        <button type="button" className="btn btn-ghost" onClick={onBack}>
-          <ArrowLeftIcon />
-          Back to list
-        </button>
         <button type="button" className="btn btn-secondary" onClick={onExport}>
           <DownloadIcon />
           Export CSV
@@ -228,7 +223,7 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
         secondsFocused={session.summary.secondsFocused ?? 0}
       />
 
-      <div className="charts-row">
+      <div className="charts-grid">
         <FatigueLineChart
           samples={session.samples}
           startTime={session.startTime}
@@ -239,8 +234,6 @@ function SessionDetail({ session, onBack, onDelete, onExport }) {
           secondsMild={session.summary.secondsMild}
           secondsHigh={session.summary.secondsHigh}
         />
-      </div>
-      <div className="charts-row">
         <BlinkDurationChart samples={session.samples} startTime={session.startTime} />
       </div>
     </div>

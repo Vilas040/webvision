@@ -8,8 +8,9 @@
    `transform` animation with animation-fill-mode:both forever - per the
    CSS Transforms spec, that makes .page-enter itself the containing block
    for every position:fixed DESCENDANT, no matter how deep (see
-   transition.css's own detailed comment; MobileActionBar.jsx/AnalyticsPanel's
-   dock/MobileNav.jsx all portal to document.body for exactly this reason).
+   transition.css's own detailed comment; AppShell.jsx's sidebar/tab bar,
+   SettingsDrawer.jsx, and MobileNav.jsx all portal to document.body for
+   exactly this reason).
    The real <video>/<canvas> can't be portaled the same way - moving them
    through a portal toggle would unmount/remount them (see CameraStage.jsx's
    own warning on why its root tree shape must never change), which would
@@ -168,7 +169,19 @@ body.driver-mode-no-scroll {
 /* --- One-time acknowledgement notice (DriverModeAck.jsx) ------------------
    Clones the calibration prompt's own card chrome (camera-stage.css) -
    centered on screen rather than in-flow, since this can be triggered from
-   anywhere the Driver mode button appears. */
+   anywhere the Driver mode button appears. Its own backdrop button
+   (below) used to reuse .settings-drawer-backdrop - now a dedicated class
+   instead, so Settings' own z-index (settings-drawer.css, now far higher
+   to fix the Settings-behind-Analytics bug) can never again put a
+   backdrop on top of THIS dialog. */
+.driver-mode-ack-backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: transparent;
+  cursor: default;
+  z-index: 21;
+}
 .driver-mode-ack {
   position: fixed;
   top: 50%;

@@ -612,19 +612,21 @@ input[type="checkbox"],
   }
 }
 
-/* Reserves room for MobileActionBar (mobile-action-bar.css), which is
+/* Reserves room for AppShell's bottom tab bar (app-shell.css), which is
    position:fixed and would otherwise cover whatever's at the bottom of
    the page - the exact height here is a generous estimate of that bar's
-   own height (44px buttons + its padding) plus the safe-area inset it
-   also adds on top of its own padding. Deliberately placed LAST in this
-   file (after both of the plain `.app { padding: ... }` shorthand rules
-   above, which reset every side including bottom) so this padding-bottom-
-   only override always wins regardless of which of those also matches -
-   an earlier version of this lived right next to the base .app rule
-   instead and kept silently losing to the 430px/landscape rules below
-   it, since a later rule of equal specificity always wins a shorthand
-   vs. longhand conflict regardless of which media query is "narrower". */
-@media (max-width: 900px) {
+   own height (44px icons + its padding) plus the safe-area inset it also
+   adds on top of its own padding. Matches app-shell.css's own <768px
+   breakpoint (below that, the sidebar replaces the bottom bar and this
+   reservation no longer applies). Deliberately placed LAST in this file
+   (after both of the plain `.app { padding: ... }` shorthand rules above,
+   which reset every side including bottom) so this padding-bottom-only
+   override always wins regardless of which of those also matches - an
+   earlier version of this lived right next to the base .app rule instead
+   and kept silently losing to the 430px/landscape rules below it, since a
+   later rule of equal specificity always wins a shorthand vs. longhand
+   conflict regardless of which media query is "narrower". */
+@media (max-width: 768px) {
   .app {
     padding-bottom: calc(76px + var(--safe-bottom));
   }

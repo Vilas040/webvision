@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import "../App.css";
 // Registers the Chart.js building blocks the chart components need - must
@@ -45,9 +45,11 @@ import { createEyeBreakScheduler, computeNextEyeBreakText } from "../utils/eyeBr
 import {
   createSessionRecorder,
   isSessionWorthSaving,
+  buildSessionCsv,
   AUTOSAVE_INTERVAL_MS,
 } from "../utils/session.js";
-import { saveSession, generateSessionId } from "../utils/storage.js";
+import { downloadTextFile } from "../utils/downloadFile.js";
+import { saveSession, generateSessionId, deleteAllSessions } from "../utils/storage.js";
 import {
   isSmallScreen,
   isTouchDevice,
@@ -60,17 +62,18 @@ import {
   lockLandscapeOrientation,
   unlockOrientation,
 } from "../utils/device.js";
-import Header from "./Header.jsx";
-import { CameraIcon, ClockIcon, CloseIcon, DownloadIcon } from "./icons/Icons.jsx";
+import { ChartIcon, DownloadIcon } from "./icons/Icons.jsx";
 import { useReportDownload } from "../utils/report/useReportDownload.js";
+import AppShell from "./shell/AppShell.jsx";
 import CameraStage from "./CameraStage.jsx";
+import LiveLeftColumn from "./live/LiveLeftColumn.jsx";
 import AnalyticsPanel from "./AnalyticsPanel.jsx";
 import HistoryTab from "./HistoryTab.jsx";
 import PerformancePanel from "./PerformancePanel.jsx";
-import MobileActionBar from "./live/MobileActionBar.jsx";
+import SettingsDrawer from "./SettingsDrawer.jsx";
 import DriverModeAck from "./live/DriverModeAck.jsx";
 import "../styles/dashboard.css";
-import "../styles/mobile-action-bar.css";
+import "../styles/live-page.css";
 import "../styles/driver-mode.css";
 
 // The session summary's shape before any samples have been recorded yet -
@@ -105,6 +108,12 @@ const EMPTY_SUMMARY = {
 // window since this is a trend prediction, not a moment-to-moment alert.
 const FORECAST_WARNING_COOLDOWN_MS = 5 * 60 * 1000;
 
+// How many recent events to keep in `liveEvents` state - plenty for the
+// Live page's short "recent events" feed, capped so a long session's full
+// event history (which the session recorder itself keeps unbounded)
+// doesn't re-render against an ever-growing array.
+const LIVE_EVENTS_LIMIT = 30;
+
 // Once minutesToHigh drops to this or below, the early-warning toast fires
 // (if it hasn't already, and cooldown/priority allow it).
 const FORECAST_WARNING_THRESHOLD_MIN = 5;
@@ -128,9 +137,6 @@ const NOTIFICATIONS_ENABLED_STORAGE_KEY = "webvision.notificationsEnabled";
 const ALERT_VOLUME_STORAGE_KEY = "webvision.alertVolume";
 // Volume slider's starting position (70%) before the user has touched it.
 const DEFAULT_ALERT_VOLUME = 0.7;
-// Whether the Analytics panel is open - persisted so the choice survives a
-// reload, same pattern as the settings toggles above.
-const ANALYTICS_OPEN_STORAGE_KEY = "webvision.analyticsOpen";
 // Voice alerts (see src/utils/voice.js) and Driver mode's one-time safety
 // notice - both new, so (per their own spec) they wrap every localStorage
 // call in try/catch, unlike the older keys above.
@@ -275,18 +281,20 @@ export default function AppView({ onExit }) {
   const [isPermissionDenied, setIsPermissionDenied] = useState(false);
 
   const [ear, setEar] = useState(0);
-  const [blinkCount, setBlinkCount] = useState(0);
   const [blinksPerMinute, setBlinksPerMinute] = useState(0);
   // Rolling blink-quality stats (see blinkQuality.js) - blinkRate/avgBlinkDurationMs
   // stay null (render "-") until hasEnoughBlinkData flips true.
   const [blinkRate, setBlinkRate] = useState(null);
   const [avgBlinkDurationMs, setAvgBlinkDurationMs] = useState(null);
-  const [slowBlinkCount, setSlowBlinkCount] = useState(0);
   const [hasEnoughBlinkData, setHasEnoughBlinkData] = useState(false);
   const [mar, setMar] = useState(0);
-  const [yawnCount, setYawnCount] = useState(0);
   const [pitch, setPitch] = useState(0);
-  const [nodCount, setNodCount] = useState(0);
+  // Display-only mirror of the per-frame `currentYaw` local (computed every
+  // frame already, for distraction detection) - added purely so the Live
+  // page's Head card can show it per the redesign's "Head (pitch/yaw)"
+  // spec; computeHeadPose itself and every detection/distraction decision
+  // that already reads currentYaw are completely unchanged.
+  const [yaw, setYaw] = useState(0);
   // Display-only mirrors of earThresholdRef/manualPitchBaselineRef/the
   // per-frame isYawning check below - read-only, never fed back into
   // detection/scoring, added purely so the metric cards' per-card details
@@ -438,22 +446,18 @@ export default function AppView({ onExit }) {
   });
 
   // --- Milestone 8 dashboard/session state ---
-  const [activeTab, setActiveTab] = useState("live"); // "live" | "history"
-  // Whether the Analytics panel (charts + session summary) is open at all -
-  // persisted, same pattern as soundEnabled/notificationsEnabled above.
-  // While false, nothing from Analytics renders (no heading, no empty
-  // space) - see analyticsDock below. Sampling into liveChartSamples/
-  // currentSummary below keeps running regardless of this (see
-  // AnalyticsPanel.jsx's own comment).
-  const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(() => readStoredBoolean(ANALYTICS_OPEN_STORAGE_KEY, false));
-
-  function handleToggleAnalytics() {
-    setIsAnalyticsOpen((prev) => {
-      const next = !prev;
-      localStorage.setItem(ANALYTICS_OPEN_STORAGE_KEY, String(next));
-      return next;
-    });
-  }
+  // Which sidebar/bottom-tab-bar page is showing - replaces the old
+  // activeTab ("live"|"history") + isAnalyticsOpen (a separate dock
+  // toggle) with one model now that Analytics/History/Settings are all
+  // real pages/drawer reached the same way (AppShell.jsx). All three page
+  // panels stay mounted at all times (see the tab-panel/tab-panel-hidden
+  // CSS toggle below) - the camera/video element and detection loop never
+  // remount when this changes.
+  const [activePage, setActivePage] = useState("live"); // "live" | "analytics" | "history"
+  // Whether the Settings drawer is open - fully independent of
+  // activePage (it's a drawer over whichever page is showing, not a page
+  // itself).
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // Only updated ~every SAMPLE_INTERVAL_MS (see recordFrame's return value
   // below), so the Analytics panel's chart/cards re-render on that slow
   // cadence instead of on every detection frame. Kept updating regardless
@@ -462,6 +466,15 @@ export default function AppView({ onExit }) {
   // moment it's switched on.
   const [liveChartSamples, setLiveChartSamples] = useState([]);
   const [currentSummary, setCurrentSummary] = useState(EMPTY_SUMMARY);
+  // Display-only mirror of sessionRecorderRef's own `events` array, capped
+  // to the most recent entries - feeds the Live page's "recent events"
+  // feed (RecentEventsFeed.jsx). Refreshed at the exact same two points
+  // that already recompute currentSummary from a fresh getSnapshot() call
+  // (recordSessionEvent below, and the distraction-episode-ended branch in
+  // handleAttentionTransitions), so this never needs its own recording
+  // logic - it just also reads `.events` off a snapshot already being
+  // built for another reason.
+  const [liveEvents, setLiveEvents] = useState([]);
   // Bumped whenever the current session is saved, so HistoryTab knows to
   // refetch from IndexedDB.
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
@@ -721,6 +734,21 @@ export default function AppView({ onExit }) {
     });
   }
 
+  // Settings' "Clear history" button (Data section) - the same
+  // deleteAllSessions() call HistoryTab.jsx's own "Delete all data" button
+  // already uses, just reachable from Settings too. Bumping
+  // historyRefreshKey is what tells HistoryTab to refetch, so its list
+  // stays in sync regardless of which button triggered the deletion.
+  async function handleClearHistory() {
+    if (!window.confirm("Delete all session history? This cannot be undone.")) return;
+    const result = await deleteAllSessions();
+    if (result.ok) {
+      setHistoryRefreshKey((n) => n + 1);
+    } else {
+      setStorageError(result.error);
+    }
+  }
+
   // Starts a brand-new session recording (fresh samples/events/summary).
   // Called from two places: the moment calibration finishes (see
   // detectFrame's calibration isDone branch below - a session isn't
@@ -734,6 +762,7 @@ export default function AppView({ onExit }) {
     setLiveChartSamples([]);
     setCurrentSummary(EMPTY_SUMMARY);
     setLiveDistractionEpisodes([]);
+    setLiveEvents([]);
     setSessionActive(true);
     // A new session's events array is empty, so any warning still pending
     // from the PREVIOUS session (which - whether this call came from
@@ -763,7 +792,9 @@ export default function AppView({ onExit }) {
     // mutate this exact event (e.g. add an `outcome` field) - every other
     // existing call site already ignores this return value.
     const event = sessionRecorderRef.current.recordEvent(type, nowMs, extra);
-    setCurrentSummary(sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary);
+    const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+    setCurrentSummary(snapshot.summary);
+    setLiveEvents(snapshot.events.slice(-LIVE_EVENTS_LIMIT));
     return event;
   }
 
@@ -1480,7 +1511,7 @@ export default function AppView({ onExit }) {
           }
           const didNod = headNodDetectorRef.current.update(currentPitch, now);
           setPitch(currentPitch);
-          setNodCount(headNodDetectorRef.current.getNodCount());
+          setYaw(currentYaw);
           if (didNod) recordSessionEvent("nod", Date.now());
         }
 
@@ -1531,13 +1562,10 @@ export default function AppView({ onExit }) {
             setEyeBreakPromptState(null);
             setEyeBreakVerifiedSeconds(0);
 
-            setBlinkCount(0);
             setBlinksPerMinute(0);
             setBlinkRate(null);
             setAvgBlinkDurationMs(null);
-            setSlowBlinkCount(0);
             setHasEnoughBlinkData(false);
-            setNodCount(0);
 
             calibrationStatusRef.current = "done";
             setCalibrationStatus("done");
@@ -1564,7 +1592,6 @@ export default function AppView({ onExit }) {
         // Yawn detection always runs (it's what defines isYawning above, and
         // yawns should still be counted/feed the fatigue score either way).
         const didYawn = yawnDetectorRef.current.update(avgMAR, now);
-        setYawnCount(yawnDetectorRef.current.getYawnCount());
         if (didYawn) recordSessionEvent("yawn", Date.now());
 
         // True only on the exact frame a microsleep begins (set inside the
@@ -1611,7 +1638,6 @@ export default function AppView({ onExit }) {
             recordSessionEvent("microsleep", Date.now());
           }
         }
-        setBlinkCount(blinkDetectorRef.current.getBlinkCount());
         setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
 
         // Rounded before setState so React's Object.is bailout actually skips a
@@ -1626,7 +1652,6 @@ export default function AppView({ onExit }) {
             : Math.round(blinkQualitySnapshot.avgBlinkDurationMs);
         setBlinkRate(roundedBlinkRate);
         setAvgBlinkDurationMs(roundedAvgBlinkDurationMs);
-        setSlowBlinkCount(blinkQualitySnapshot.slowBlinks);
         setHasEnoughBlinkData(blinkQualitySnapshot.hasEnoughData);
 
         // --- Fatigue score: PERCLOS + recent yawns + recent nods, smoothed ---
@@ -1703,15 +1728,24 @@ export default function AppView({ onExit }) {
         if (calibrationStatusRef.current === "done") {
           const forecast = forecasterRef.current.update(smoothedScore, now);
           const forecastReady = forecasterRef.current.isReady(now);
-          const nextForecastText = !forecastReady
-            ? "Gathering data…"
-            : forecast.trend === "rising"
-            ? forecast.minutesToHigh != null
-              ? `Rising (High in ~${Math.round(forecast.minutesToHigh)} min)`
-              : "Stable"
-            : forecast.trend === "falling"
-            ? "Falling"
-            : "Stable";
+          // Once already in High fatigue, a "time to reach High" projection
+          // is moot - say so plainly instead of showing a stale/confusing
+          // trend read. Below 1 minute, "~0 min" would misleadingly read as
+          // "no time left" rather than "almost there" - "imminent" instead.
+          const nextForecastText =
+            currentFatigueState === "High fatigue"
+              ? "Already in High fatigue"
+              : !forecastReady
+              ? "Gathering data…"
+              : forecast.trend === "rising"
+              ? forecast.minutesToHigh != null
+                ? forecast.minutesToHigh < 1
+                  ? "High fatigue imminent"
+                  : `Rising (High in ~${Math.round(forecast.minutesToHigh)} min)`
+                : "Stable"
+              : forecast.trend === "falling"
+              ? "Falling"
+              : "Stable";
           setForecastText((prev) => (prev === nextForecastText ? prev : nextForecastText));
           const minutesToHighForDisplay = forecastReady ? forecast.minutesToHigh : null;
           setLiveForecast(forecastReady ? forecast : null);
@@ -2141,10 +2175,8 @@ export default function AppView({ onExit }) {
     setEar(0);
     setMar(0);
     setPitch(0);
-    setBlinkCount(0);
+    setYaw(0);
     setBlinksPerMinute(0);
-    setYawnCount(0);
-    setNodCount(0);
     setFaceDetected(false);
     setPerclos(0);
     setMicrosleepActive(false);
@@ -2323,14 +2355,10 @@ export default function AppView({ onExit }) {
     blinkQualityRef.current = createBlinkQualityTracker();
     yawnDetectorRef.current = createYawnDetector();
     headNodDetectorRef.current = createHeadNodDetector({ initialBaseline: manualPitchBaselineRef.current });
-    setBlinkCount(0);
     setBlinksPerMinute(0);
     setBlinkRate(null);
     setAvgBlinkDurationMs(null);
-    setSlowBlinkCount(0);
     setHasEnoughBlinkData(false);
-    setYawnCount(0);
-    setNodCount(0);
 
     // Resets the detector/counters, same as above, but keeps the
     // calibrated baseline (manualYawBaselineRef is untouched) - this is a
@@ -2392,6 +2420,17 @@ export default function AppView({ onExit }) {
   const activeDurationSeconds =
     currentSummary.secondsAlert + currentSummary.secondsMild + currentSummary.secondsHigh;
 
+  // Display-only derivation of "when was the last blink" from liveEvents
+  // (itself a display-only mirror - see its own comment) for the Eyes
+  // card's "Last blink" row - no new detection/scoring logic, just reading
+  // the most recent "blink" entry already in that array.
+  const lastBlinkAt = useMemo(() => {
+    for (let i = liveEvents.length - 1; i >= 0; i--) {
+      if (liveEvents[i].type === "blink") return liveEvents[i].t;
+    }
+    return null;
+  }, [liveEvents]);
+
   // PDF session report for the CURRENT (possibly still-running) session.
   // Reads the FULL snapshot (every sample/event so far, not the trailing
   // liveChartSamples window AnalyticsPanel renders from) so the report
@@ -2403,6 +2442,17 @@ export default function AppView({ onExit }) {
   function handleDownloadLiveReport() {
     const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
     downloadLiveReport(snapshot, activeDurationSeconds);
+  }
+
+  // CSV export for the current (possibly still-running) session - the
+  // Session analytics page's own export button, alongside the PDF one
+  // above. Reuses buildSessionCsv/downloadTextFile exactly as
+  // HistoryTab.jsx does for a past session - no new export logic.
+  function handleExportLiveCsv() {
+    const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
+    const csv = buildSessionCsv(snapshot);
+    const dateStamp = new Date(snapshot.startTime ?? Date.now()).toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    downloadTextFile(`webvision-session-${dateStamp}.csv`, csv);
   }
 
   // --- Alert toast bookkeeping ---
@@ -2452,6 +2502,9 @@ export default function AppView({ onExit }) {
     onEyeBreakIntervalChange: handleEyeBreakIntervalChange,
     showPerformancePanel,
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
+    onRecalibrate: handleStartCalibration,
+    canRecalibrate: cameraState === "live" && calibrationStatus === "done",
+    onClearHistory: handleClearHistory,
   };
 
   // --- Debug-override display values (see window.__driverModeDebug above) ---
@@ -2490,86 +2543,20 @@ export default function AppView({ onExit }) {
   const effectiveNextEyeBreakText =
     debugOverride?.eyeBreakNextText ?? nextEyeBreakText;
 
-  // Mirrors CameraStage.jsx's own `isLive` derivation (cameraState is
-  // "live" or "no-face") - needed here too because the dock below is a
-  // SIBLING of CameraStage, not something it renders itself, so it can't
-  // just ask CameraStage for this. Before the camera is live, CameraStage
-  // renders its "solo" centered panel (see live-layout-solo in
-  // live-layout.css) instead of the full two-column row - the dock needs
-  // to know which one it's sitting under so it can match the right width
-  // (see .analytics-dock-solo in dashboard.css).
-  const isLiveView = cameraState === "live" || cameraState === "no-face";
-
-  // Entirely absent from the DOM while closed (no heading, no empty space)
-  // - rendered in-flow right after CameraStage on every breakpoint, no
-  // portal needed since it's no longer a position:fixed overlay (that
-  // machinery only ever existed for the old mobile bottom-sheet look).
-  // isAnalyticsOpen is persisted (see ANALYTICS_OPEN_STORAGE_KEY above), so
-  // this can render even before the camera is on (e.g. a reload right
-  // after a session) - .analytics-dock-solo is what keeps it from looking
-  // stretched edge-to-edge under the narrower, centered idle/pre-live
-  // camera panel in that case.
-  const analyticsDockRendered = isAnalyticsOpen && (
-    <div className={isLiveView ? "analytics-dock" : "analytics-dock analytics-dock-solo"}>
-      <div className="analytics-dock-header">
-        <h2>Analytics</h2>
-        <div className="analytics-dock-header-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleDownloadLiveReport}
-            disabled={isGeneratingLiveReport}
-          >
-            {isGeneratingLiveReport ? <span className="btn-spinner" aria-hidden="true" /> : <DownloadIcon />}
-            {isGeneratingLiveReport ? "Generating…" : "Download report (PDF)"}
-          </button>
-          <button type="button" className="analytics-dock-close" onClick={handleToggleAnalytics} aria-label="Close analytics">
-            <CloseIcon />
-          </button>
-        </div>
-      </div>
-      <AnalyticsPanel
-        durationSeconds={activeDurationSeconds}
-        totalBlinks={currentSummary.totalBlinks}
-        totalYawns={currentSummary.totalYawns}
-        totalNods={currentSummary.totalNods}
-        totalMicrosleeps={currentSummary.totalMicrosleeps}
-        totalAlerts={currentSummary.totalAlerts}
-        totalDistractions={currentSummary.totalDistractions}
-        secondsDistracted={currentSummary.secondsDistracted}
-        avgBlinkRate={currentSummary.avgBlinkRate}
-        avgBlinkDurationMs={currentSummary.avgBlinkDurationMs}
-        slowBlinks={currentSummary.slowBlinks}
-        earlyWarnings={currentSummary.earlyWarnings}
-        forecastHits={currentSummary.forecastHits}
-        forecastMisses={currentSummary.forecastMisses}
-        eyeBreaksPrompted={currentSummary.eyeBreaksPrompted}
-        eyeBreaksTaken={currentSummary.eyeBreaksTaken}
-        eyeBreaksSkipped={currentSummary.eyeBreaksSkipped}
-        secondsFocused={currentSummary.secondsFocused}
-        distractionEpisodes={liveDistractionEpisodes}
-        liveChartSamples={liveChartSamples}
-        sessionStartTime={sessionStartTime}
-        secondsAlert={currentSummary.secondsAlert}
-        secondsMild={currentSummary.secondsMild}
-        secondsHigh={currentSummary.secondsHigh}
-        liveForecast={liveForecast}
-      />
-    </div>
-  );
-
   return (
-    <>
-      {/* Same shared Header as the landing page (components/Header.jsx) -
-          identical logo size, bar height, padding and sticky position, so
-          there's no visible jump when switching between the two views.
-          Passing onLogoClick turns the logo into a real button that
-          returns to the landing page (see App.jsx's onExit). */}
-      {/* Hidden while Driver mode is active - a sticky nav bar on top of
-          the full-screen state view would clutter exactly what Driver mode
-          is for; the logo/theme toggle are a tap away again the instant
-          Exit is pressed. */}
-      {!isDriverMode && <Header onLogoClick={onExit} scrolled={scrolled} showThemeToggle={false} />}
+    <AppShell
+      activePage={activePage}
+      onNavigate={setActivePage}
+      onOpenSettings={() => setSettingsOpen(true)}
+      onOpenDriverMode={handleEnterDriverMode}
+      onLogoClick={onExit}
+      scrolled={scrolled}
+      isDriverMode={isDriverMode}
+      sessionActive={sessionActive}
+      sessionStartTime={sessionStartTime}
+      fatigueState={effectiveFatigueState}
+      fatigueStateClass={effectiveFatigueStateClass}
+    >
       {/* DriverModeAck is its own portal (see that file) - rendered here
           since it can be triggered from the camera toolbar, which can
           exist well before this point in the tree, but it isn't tied to
@@ -2579,165 +2566,174 @@ export default function AppView({ onExit }) {
         onAcknowledge={handleAcknowledgeDriverMode}
         onDismiss={handleCancelDriverModeAck}
       />
+      {/* Settings is now a single controlled drawer, portaled straight to
+          document.body (SettingsDrawer.jsx) and rendered once here rather
+          than from inside the toolbar - see that file's own comment for
+          why this is what makes the old Settings-behind-Analytics bug
+          structurally impossible now. */}
+      <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} {...settingsProps} />
       {/* app-driver-mode's min-height is what makes driver-mode.css's own
           position:fixed overlay/corner-preview rules behave like a true
           full-viewport fixed position despite .page-enter's containing-
           block quirk - see driver-mode.css's own comment for the full
           explanation. */}
       <div className={isDriverMode ? "app app-driver-mode" : "app"}>
-        {/* Hidden on mobile (dashboard.css, <900px) - MobileActionBar's own
-            two tab buttons near the bottom of this file replace it there,
-            rather than showing the switch in two places at once. */}
-        <div className="tabs">
-        <button
-          type="button"
-          className={activeTab === "live" ? "tab-button tab-button-active" : "tab-button"}
-          onClick={() => setActiveTab("live")}
-        >
-          <CameraIcon />
-          Live
-        </button>
-        <button
-          type="button"
-          className={activeTab === "history" ? "tab-button tab-button-active" : "tab-button"}
-          onClick={() => setActiveTab("history")}
-        >
-          <ClockIcon />
-          History
-        </button>
-        {/* The sliding segmented-control indicator - see .tabs-underline
-            in dashboard.css. It's a separate element (not a border/fill on
-            each button) so it can visibly slide between them. */}
-        <span
-          className={activeTab === "history" ? "tabs-underline tabs-underline-history" : "tabs-underline"}
-          aria-hidden="true"
-        />
+        {storageError && <p className="storage-error">{storageError}</p>}
+
+        {/* The Live panel holds the camera/detection UI - it stays mounted
+            even while Analytics/History are showing, so the camera and
+            detection loop are never interrupted by switching pages. */}
+        <div className={activePage === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+          <div className="live-page-grid">
+            <LiveLeftColumn
+              sessionStartTime={sessionStartTime}
+              sessionActive={sessionActive}
+              liveChartSamples={liveChartSamples}
+              liveEvents={liveEvents}
+              liveDistractionEpisodes={liveDistractionEpisodes}
+              fatigueStateClass={effectiveFatigueStateClass}
+              nextEyeBreakText={effectiveNextEyeBreakText}
+            />
+            <div className="live-page-center">
+              <CameraStage
+                cameraState={cameraState}
+                cameraErrorMessage={cameraErrorMessage}
+                isPermissionDenied={isPermissionDenied}
+                onTurnOnCamera={handleTurnOnCamera}
+                onRetryCamera={handleRetryCamera}
+                onTurnOffCamera={handleTurnOffCamera}
+                videoRef={videoRef}
+                canvasRef={canvasRef}
+                monitoringPaused={monitoringPaused}
+                faceDetected={faceDetected}
+                fatigueState={effectiveFatigueState}
+                fatigueStateClass={effectiveFatigueStateClass}
+                scorePercent={effectiveScorePercent}
+                perclos={perclos}
+                ear={ear}
+                mar={mar}
+                pitch={pitch}
+                yaw={yaw}
+                blinksPerMinute={blinksPerMinute}
+                blinkRate={blinkRate}
+                avgBlinkDurationMs={avgBlinkDurationMs}
+                hasEnoughBlinkData={hasEnoughBlinkData}
+                lastBlinkAt={lastBlinkAt}
+                sessionStartTime={sessionStartTime}
+                earThreshold={earThreshold}
+                pitchBaseline={pitchBaseline}
+                isYawning={isYawning}
+                attentionStatus={attentionStatus}
+                yawBaseline={yawBaseline}
+                attentionAlertType={effectiveAttentionAlertType}
+                onDismissAttentionAlert={handleDismissAttentionAlert}
+                forecastText={effectiveForecastText}
+                forecastDetail={liveForecast}
+                forecastWarning={forecastWarning}
+                onDismissForecastWarning={handleDismissForecastWarning}
+                eyeBreakPromptState={effectiveEyeBreakPromptState}
+                eyeBreakVerifiedSeconds={effectiveEyeBreakVerifiedSeconds}
+                onSkipEyeBreak={handleSkipEyeBreak}
+                nextEyeBreakText={effectiveNextEyeBreakText}
+                calibrationStatus={calibrationStatus}
+                calibrationSecondsLeft={calibrationSecondsLeft}
+                onStartCalibration={handleStartCalibration}
+                onRestartSession={handleRestartSession}
+                sessionDiscardedNotice={sessionDiscardedNotice}
+                alertBannerOpen={effectiveAlertBannerOpen}
+                lastAlertContent={effectiveLastAlertContent}
+                currentBreakTip={currentBreakTip}
+                onSnooze={handleSnooze}
+                snoozeSecondsLeft={snoozeSecondsLeft}
+                onSilence={handleSilence}
+                alarmRinging={alarmRinging}
+                sessionActive={sessionActive}
+                onStopSession={handleStopSession}
+                isDriverMode={isDriverMode}
+                onEnterDriverMode={handleEnterDriverMode}
+                onExitDriverMode={handleExitDriverMode}
+                onPanelMoveEnd={syncCanvasSize}
+              />
+
+              {/* Performance debug panel - hidden unless the checkbox in
+                  SettingsDrawer (or ?debug=1 in the URL) turns it on. */}
+              {showPerformancePanel && (
+                <PerformancePanel
+                  fps={perfStats.fps}
+                  avgLatencyMs={perfStats.avgLatencyMs}
+                  minLatencyMs={perfStats.minLatencyMs}
+                  maxLatencyMs={perfStats.maxLatencyMs}
+                  videoWidth={perfStats.videoWidth}
+                  videoHeight={perfStats.videoHeight}
+                  isTouch={isTouch}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Session analytics - its own page now (not a dock under Live).
+            Sampling into liveChartSamples/currentSummary keeps running
+            regardless of whether this page is the one showing (see
+            AnalyticsPanel.jsx's own comment) - switching pages never
+            pauses or restarts anything. */}
+        <div className={activePage === "analytics" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+          <div className="app-page">
+            <div className="panel-header app-page-header">
+              <ChartIcon className="panel-header-icon" />
+              <h2 className="panel-header-title">Session analytics</h2>
+              <div className="panel-header-actions">
+                <button type="button" className="btn btn-secondary" onClick={handleExportLiveCsv}>
+                  <DownloadIcon />
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleDownloadLiveReport}
+                  disabled={isGeneratingLiveReport}
+                >
+                  {isGeneratingLiveReport ? <span className="btn-spinner" aria-hidden="true" /> : <DownloadIcon />}
+                  {isGeneratingLiveReport ? "Generating…" : "Download report (PDF)"}
+                </button>
+              </div>
+            </div>
+            <AnalyticsPanel
+              durationSeconds={activeDurationSeconds}
+              totalBlinks={currentSummary.totalBlinks}
+              totalYawns={currentSummary.totalYawns}
+              totalNods={currentSummary.totalNods}
+              totalMicrosleeps={currentSummary.totalMicrosleeps}
+              totalAlerts={currentSummary.totalAlerts}
+              totalDistractions={currentSummary.totalDistractions}
+              secondsDistracted={currentSummary.secondsDistracted}
+              avgBlinkRate={currentSummary.avgBlinkRate}
+              avgBlinkDurationMs={currentSummary.avgBlinkDurationMs}
+              slowBlinks={currentSummary.slowBlinks}
+              earlyWarnings={currentSummary.earlyWarnings}
+              forecastHits={currentSummary.forecastHits}
+              forecastMisses={currentSummary.forecastMisses}
+              eyeBreaksPrompted={currentSummary.eyeBreaksPrompted}
+              eyeBreaksTaken={currentSummary.eyeBreaksTaken}
+              eyeBreaksSkipped={currentSummary.eyeBreaksSkipped}
+              secondsFocused={currentSummary.secondsFocused}
+              distractionEpisodes={liveDistractionEpisodes}
+              liveChartSamples={liveChartSamples}
+              sessionStartTime={sessionStartTime}
+              secondsAlert={currentSummary.secondsAlert}
+              secondsMild={currentSummary.secondsMild}
+              secondsHigh={currentSummary.secondsHigh}
+              liveForecast={liveForecast}
+            />
+          </div>
+        </div>
+
+        <div className={activePage === "history" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+          <div className="app-page">
+            <HistoryTab refreshKey={historyRefreshKey} />
+          </div>
+        </div>
       </div>
-
-      {storageError && <p className="storage-error">{storageError}</p>}
-
-      {/* The Live panel holds the camera/detection UI - it stays mounted
-          even while History is showing, so the camera and detection loop
-          are never interrupted by switching tabs. */}
-      <div className={activeTab === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
-        <CameraStage
-          cameraState={cameraState}
-          cameraErrorMessage={cameraErrorMessage}
-          isPermissionDenied={isPermissionDenied}
-          onTurnOnCamera={handleTurnOnCamera}
-          onRetryCamera={handleRetryCamera}
-          onTurnOffCamera={handleTurnOffCamera}
-          videoRef={videoRef}
-          canvasRef={canvasRef}
-          monitoringPaused={monitoringPaused}
-          faceDetected={faceDetected}
-          fatigueState={effectiveFatigueState}
-          fatigueStateClass={effectiveFatigueStateClass}
-          scorePercent={effectiveScorePercent}
-          perclos={perclos}
-          ear={ear}
-          mar={mar}
-          pitch={pitch}
-          blinkCount={blinkCount}
-          blinksPerMinute={blinksPerMinute}
-          blinkRate={blinkRate}
-          avgBlinkDurationMs={avgBlinkDurationMs}
-          slowBlinkCount={slowBlinkCount}
-          hasEnoughBlinkData={hasEnoughBlinkData}
-          yawnCount={yawnCount}
-          nodCount={nodCount}
-          earThreshold={earThreshold}
-          pitchBaseline={pitchBaseline}
-          isYawning={isYawning}
-          attentionStatus={attentionStatus}
-          yawBaseline={yawBaseline}
-          totalDistractions={currentSummary.totalDistractions}
-          attentionAlertType={effectiveAttentionAlertType}
-          onDismissAttentionAlert={handleDismissAttentionAlert}
-          forecastText={effectiveForecastText}
-          forecastDetail={liveForecast}
-          forecastWarning={forecastWarning}
-          onDismissForecastWarning={handleDismissForecastWarning}
-          eyeBreakPromptState={effectiveEyeBreakPromptState}
-          eyeBreakVerifiedSeconds={effectiveEyeBreakVerifiedSeconds}
-          onSkipEyeBreak={handleSkipEyeBreak}
-          nextEyeBreakText={effectiveNextEyeBreakText}
-          calibrationStatus={calibrationStatus}
-          calibrationSecondsLeft={calibrationSecondsLeft}
-          onStartCalibration={handleStartCalibration}
-          onRestartSession={handleRestartSession}
-          sessionDiscardedNotice={sessionDiscardedNotice}
-          alertBannerOpen={effectiveAlertBannerOpen}
-          lastAlertContent={effectiveLastAlertContent}
-          currentBreakTip={currentBreakTip}
-          onSnooze={handleSnooze}
-          snoozeSecondsLeft={snoozeSecondsLeft}
-          onSilence={handleSilence}
-          alarmRinging={alarmRinging}
-          sessionActive={sessionActive}
-          onStopSession={handleStopSession}
-          settingsProps={settingsProps}
-          isAnalyticsOpen={isAnalyticsOpen}
-          onToggleAnalytics={handleToggleAnalytics}
-          isDriverMode={isDriverMode}
-          onEnterDriverMode={handleEnterDriverMode}
-          onExitDriverMode={handleExitDriverMode}
-          onPanelMoveEnd={syncCanvasSize}
-        />
-
-        {/* Performance debug panel - hidden unless the checkbox in
-            SettingsDrawer (or ?debug=1 in the URL) turns it on. */}
-        {showPerformancePanel && (
-          <PerformancePanel
-            fps={perfStats.fps}
-            avgLatencyMs={perfStats.avgLatencyMs}
-            minLatencyMs={perfStats.minLatencyMs}
-            maxLatencyMs={perfStats.maxLatencyMs}
-            videoWidth={perfStats.videoWidth}
-            videoHeight={perfStats.videoHeight}
-            isTouch={isTouch}
-          />
-        )}
-
-        {/* Absent entirely while isAnalyticsOpen is false - see where
-            analyticsDockRendered is built, above. */}
-        {analyticsDockRendered}
-      </div>
-
-      <div className={activeTab === "history" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
-        <HistoryTab refreshKey={historyRefreshKey} />
-      </div>
-
-      {/* The Live view's sticky mobile bottom bar - see MobileActionBar.jsx
-          for why every prop it needs already exists here with no new
-          plumbing. Rendered once, outside both tab panels, so it persists
-          across the Live/History switch it itself controls. Hidden
-          entirely at >=900px (mobile-action-bar.css). */}
-      {/* Hidden while Driver mode is active - DriverMode.jsx's own full-
-          screen Exit button/Esc/swipe-down/long-press replace it; this bar
-          overlapping the state view would just be clutter (and its own
-          buttons - Recalibrate, Turn off camera - aren't meant to be
-          tapped while driving). */}
-      {!isDriverMode && (
-        <MobileActionBar
-          activeTab={activeTab}
-          onChangeTab={setActiveTab}
-          cameraState={cameraState}
-          calibrationStatus={calibrationStatus}
-          onTurnOnCamera={handleTurnOnCamera}
-          onRetryCamera={handleRetryCamera}
-          onRecalibrate={handleStartCalibration}
-          sessionActive={sessionActive}
-          onStopSession={handleStopSession}
-          onRestartSession={handleRestartSession}
-          onTurnOffCamera={handleTurnOffCamera}
-          settingsProps={settingsProps}
-          isAnalyticsOpen={isAnalyticsOpen}
-          onToggleAnalytics={handleToggleAnalytics}
-          onEnterDriverMode={handleEnterDriverMode}
-        />
-      )}
-      </div>
-    </>
+    </AppShell>
   );
 }

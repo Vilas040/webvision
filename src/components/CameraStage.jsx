@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from "motion/react";
 import { CALIBRATION_DURATION_MS } from "../utils/fatigueScore.js";
 import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
+import { formatElapsedClock } from "../utils/format.js";
 import "../styles/camera-stage.css";
 import "../styles/live-layout.css";
 import "../styles/live-gauge.css";
@@ -59,14 +60,13 @@ export default function CameraStage({
   ear,
   mar,
   pitch,
-  blinkCount,
+  yaw,
   blinksPerMinute,
   blinkRate,
   avgBlinkDurationMs,
-  slowBlinkCount,
   hasEnoughBlinkData,
-  yawnCount,
-  nodCount,
+  lastBlinkAt,
+  sessionStartTime,
   earThreshold,
   pitchBaseline,
   isYawning,
@@ -90,7 +90,6 @@ export default function CameraStage({
   // --- Attention / distraction ---
   attentionStatus,
   yawBaseline,
-  totalDistractions,
   attentionAlertType,
   onDismissAttentionAlert,
 
@@ -106,12 +105,9 @@ export default function CameraStage({
   onSkipEyeBreak,
   nextEyeBreakText,
 
-  // --- Session + settings (control bar) ---
+  // --- Session controls (control bar) ---
   sessionActive,
   onStopSession,
-  settingsProps,
-  isAnalyticsOpen,
-  onToggleAnalytics,
 
   // --- Driver mode ---
   isDriverMode,
@@ -135,6 +131,14 @@ export default function CameraStage({
   const [headExpanded, setHeadExpanded] = useState(false);
   const [attentionExpanded, setAttentionExpanded] = useState(false);
   const [forecastExpanded, setForecastExpanded] = useState(false);
+  // Elapsed-since-session-start timestamp of the most recent blink ("when",
+  // clock-style - same convention as every other elapsed marker in this
+  // app, e.g. chart x-axes) - deliberately not a live-ticking "X ago" text,
+  // which would need to read the current time during render (an impure
+  // call React's rules disallow, since it'd make an identical render
+  // produce different output from one call to the next).
+  const lastBlinkElapsed =
+    lastBlinkAt != null && sessionStartTime != null ? formatElapsedClock(lastBlinkAt - sessionStartTime) : "—";
 
   // Every Framer Motion animation below (never the plain CSS
   // transitions/animations elsewhere in this file, which already go
@@ -504,9 +508,6 @@ export default function CameraStage({
           onStopSession={onStopSession}
           onStartNewSession={onRestartSession}
           onTurnOffCamera={onTurnOffCamera}
-          settingsProps={settingsProps}
-          isAnalyticsOpen={isAnalyticsOpen}
-          onToggleAnalytics={onToggleAnalytics}
           onEnterDriverMode={onEnterDriverMode}
         />
       )}
@@ -601,6 +602,12 @@ export default function CameraStage({
                 </motion.div>
 
                 <motion.div className="metrics-group-list" variants={sidebarItemVariants}>
+                  {/* Live/instant values only from here down - session
+                      totals (Total blinks, Slow blinks, Yawns, Nods,
+                      Distractions) were removed from this column: they now
+                      live exclusively on the Session analytics page
+                      (SummaryCards.jsx), so the same number is never shown
+                      in two places at once. */}
                   <MetricGroup
                     icon={EyeIcon}
                     title="Eyes"
@@ -610,11 +617,10 @@ export default function CameraStage({
                     ]}
                     secondaryRows={[
                       { label: "EAR", value: ear.toFixed(3) },
-                      { label: "Total blinks", value: blinkCount },
                       { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
                       { label: "Blink rate", value: hasEnoughBlinkData ? `${blinkRate}/min` : "—" },
                       { label: "Avg blink", value: hasEnoughBlinkData ? `${avgBlinkDurationMs}ms` : "—" },
-                      { label: "Slow blinks", value: hasEnoughBlinkData ? `${slowBlinkCount}` : "—" },
+                      { label: "Last blink", value: lastBlinkElapsed },
                     ]}
                     expanded={eyesExpanded}
                     onToggleExpanded={() => setEyesExpanded((prev) => !prev)}
@@ -622,22 +628,21 @@ export default function CameraStage({
                   <MetricGroup
                     icon={MouthIcon}
                     title="Mouth"
-                    primaryRows={[{ label: "Yawns", value: yawnCount }]}
-                    secondaryRows={[
-                      { label: "MAR", value: mar.toFixed(3) },
-                      { label: "Yawn state", value: isYawning ? "Yawning" : "Normal" },
-                    ]}
+                    primaryRows={[{ label: "MAR", value: mar.toFixed(3) }]}
+                    secondaryRows={[{ label: "Yawn state", value: isYawning ? "Yawning" : "Normal" }]}
                     expanded={mouthExpanded}
                     onToggleExpanded={() => setMouthExpanded((prev) => !prev)}
                   />
                   <MetricGroup
                     icon={HeadIcon}
                     title="Head"
-                    primaryRows={[{ label: "Nods", value: nodCount }]}
-                    secondaryRows={[
+                    primaryRows={[
                       { label: "Pitch", value: `${pitch.toFixed(1)}°` },
-                      { label: "Baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
-                      { label: "Nods", value: nodCount },
+                      { label: "Yaw", value: `${yaw.toFixed(1)}°` },
+                    ]}
+                    secondaryRows={[
+                      { label: "Pitch baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
+                      { label: "Yaw baseline", value: yawBaseline !== null ? `${yawBaseline.toFixed(1)}°` : "Not calibrated" },
                     ]}
                     expanded={headExpanded}
                     onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
@@ -651,11 +656,7 @@ export default function CameraStage({
                         value: attentionStatus === "distracted" ? "Distracted" : attentionStatus === "away" ? "Away" : "Focused",
                       },
                     ]}
-                    secondaryRows={[
-                      { label: "Distractions", value: totalDistractions },
-                      { label: "Yaw baseline", value: yawBaseline !== null ? `${yawBaseline.toFixed(1)}°` : "Not calibrated" },
-                      { label: "Next eye break", value: nextEyeBreakText },
-                    ]}
+                    secondaryRows={[{ label: "Next eye break", value: nextEyeBreakText }]}
                     expanded={attentionExpanded}
                     onToggleExpanded={() => setAttentionExpanded((prev) => !prev)}
                     className="metric-group-attention"
@@ -669,7 +670,16 @@ export default function CameraStage({
                       { label: "R²", value: forecastDetail ? forecastDetail.r2.toFixed(2) : "—" },
                       {
                         label: "To High",
-                        value: forecastDetail?.minutesToHigh == null ? "—" : `~${Math.round(forecastDetail.minutesToHigh)} min`,
+                        // Once already in High fatigue, "time to reach
+                        // High" is moot - "—" instead of a stale number.
+                        // Below 1 minute, say so plainly rather than
+                        // rounding down to a misleading "~0 min".
+                        value:
+                          fatigueState === "High fatigue" || forecastDetail?.minutesToHigh == null
+                            ? "—"
+                            : forecastDetail.minutesToHigh < 1
+                            ? "High fatigue imminent"
+                            : `~${Math.round(forecastDetail.minutesToHigh)} min`,
                       },
                     ]}
                     expanded={forecastExpanded}
