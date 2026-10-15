@@ -49,7 +49,9 @@ import {
   AUTOSAVE_INTERVAL_MS,
 } from "../utils/session.js";
 import { downloadTextFile } from "../utils/downloadFile.js";
-import { saveSession, generateSessionId, deleteAllSessions } from "../utils/storage.js";
+import { saveSession, generateSessionId, deleteSessionsByOwner } from "../utils/storage.js";
+import { useAuth } from "../hooks/useAuth.js";
+import ProfilePage from "./auth/ProfilePage.jsx";
 import {
   isSmallScreen,
   isTouchDevice,
@@ -248,7 +250,8 @@ async function openCamera(videoElement, { onSuccess, onFailure }) {
 // unchanged from before this restructuring; what changed is WHEN it's
 // allowed to start (only after the user clicks "Turn on camera", not on
 // mount) and how the page around it is laid out.
-export default function AppView({ onExit, driverEntry = false, onDriverModeHashSync }) {
+export default function AppView({ onExit, driverEntry = false, onDriverModeHashSync, onOpenAuth }) {
+  const { currentUser, currentUserId, isGuest, signOut, legacyImportCandidate } = useAuth();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
 
@@ -469,7 +472,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // panels stay mounted at all times (see the tab-panel/tab-panel-hidden
   // CSS toggle below) - the camera/video element and detection loop never
   // remount when this changes.
-  const [activePage, setActivePage] = useState("live"); // "live" | "analytics" | "history"
+  const [activePage, setActivePage] = useState("live"); // "live" | "analytics" | "history" | "profile"
   // Whether the Settings drawer is open - fully independent of
   // activePage (it's a drawer over whichever page is showing, not a page
   // itself).
@@ -494,6 +497,20 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // Bumped whenever the current session is saved, so HistoryTab knows to
   // refetch from IndexedDB.
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  // HistoryTab stays mounted (just hidden) the whole time, so it never
+  // naturally refetches after the one-time legacy-session import
+  // reassigns ownership behind its back (LegacyImportPrompt lives in
+  // App.jsx, outside this component, resolved via AuthContext) - bump the
+  // same refresh key used for session saves the instant the prompt
+  // resolves (candidate goes from set to null), so the newly-owned
+  // sessions actually show up without needing a reload.
+  const prevLegacyImportCandidateRef = useRef(legacyImportCandidate);
+  useEffect(() => {
+    if (prevLegacyImportCandidateRef.current && !legacyImportCandidate) {
+      setHistoryRefreshKey((n) => n + 1);
+    }
+    prevLegacyImportCandidateRef.current = legacyImportCandidate;
+  }, [legacyImportCandidate]);
   const [storageError, setStorageError] = useState(null);
   // A brief note shown near the session controls when a save was skipped
   // because the session was too short/empty (see isSessionWorthSaving in
@@ -722,6 +739,12 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // it can call methods on every frame without re-renders.
   const sessionRecorderRef = useRef(createSessionRecorder());
   const currentSessionIdRef = useRef(null);
+  // Who the CURRENT session belongs to - a user id, or "guest". Set once
+  // in beginSessionRecording from whoever is signed in at that moment, so
+  // signing out mid-session still attributes the whole session to the
+  // person who started it (signing out stops the session first anyway -
+  // see handleSignOut below).
+  const currentSessionOwnerRef = useRef("guest");
   // Mirrors `sessionActive` so the visibility/beforeunload listeners further
   // down (set up once, on mount) always see the current value.
   const sessionActiveRef = useRef(false);
@@ -740,7 +763,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       setTimeout(() => setSessionDiscardedNotice(""), 4_000);
       return;
     }
-    saveSession(snapshot).then((result) => {
+    saveSession({ ...snapshot, ownerId: currentSessionOwnerRef.current }).then((result) => {
       if (result.ok) {
         setStorageError(null);
         setHistoryRefreshKey((n) => n + 1);
@@ -750,14 +773,16 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     });
   }
 
-  // Settings' "Clear history" button (Data section) - the same
-  // deleteAllSessions() call HistoryTab.jsx's own "Delete all data" button
-  // already uses, just reachable from Settings too. Bumping
-  // historyRefreshKey is what tells HistoryTab to refetch, so its list
-  // stays in sync regardless of which button triggered the deletion.
+  // Settings' "Clear history" button (Data section) - scoped to whoever
+  // is CURRENTLY signed in (or guest), not a global wipe - once sessions
+  // are owner-tagged, a global deleteAllSessions() here would silently
+  // delete other local accounts' history too. Bumping historyRefreshKey is
+  // what tells HistoryTab to refetch, so its list stays in sync regardless
+  // of which button triggered the deletion (HistoryTab's own "Delete all
+  // data" button uses the same deleteSessionsByOwner call).
   async function handleClearHistory() {
-    if (!window.confirm("Delete all session history? This cannot be undone.")) return;
-    const result = await deleteAllSessions();
+    if (!window.confirm("Delete all of your session history? This cannot be undone.")) return;
+    const result = await deleteSessionsByOwner(currentUserId ?? "guest");
     if (result.ok) {
       setHistoryRefreshKey((n) => n + 1);
     } else {
@@ -773,6 +798,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // without recalibrating.
   function beginSessionRecording(nowMs) {
     currentSessionIdRef.current = generateSessionId();
+    currentSessionOwnerRef.current = currentUserId ?? "guest";
     sessionRecorderRef.current.start(nowMs);
     setSessionStartTime(nowMs);
     setLiveChartSamples([]);
@@ -1326,7 +1352,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       // - the page is hidden or closing, so there's no one around to see a
       // notice, and updating unrelated state during beforeunload is pointless.
       if (isSessionWorthSaving(snapshot, Date.now())) {
-        saveSession(snapshot);
+        saveSession({ ...snapshot, ownerId: currentSessionOwnerRef.current });
       }
     }
     function handleVisibilityChange() {
@@ -2170,6 +2196,16 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     setCurrentSummary(finalSnapshot.summary);
   }
 
+  // Sign out: stop and save any running session FIRST (same path as the
+  // Stop-session button - safe to call unconditionally, it's a no-op if
+  // nothing's active), then clear identity, then return to the landing
+  // page via the usual onExit (App.jsx's goToLanding).
+  function handleSignOut() {
+    handleStopSession();
+    signOut();
+    onExit();
+  }
+
   function handleTurnOffCamera() {
     handleStopSession();
 
@@ -2646,6 +2682,9 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       onNavigate={setActivePage}
       onOpenSettings={() => setSettingsOpen(true)}
       onOpenDriverMode={handleEnterDriverMode}
+      onOpenProfile={() => setActivePage("profile")}
+      onSignOut={handleSignOut}
+      onCreateAccount={onOpenAuth}
       onLogoClick={onExit}
       scrolled={scrolled}
       isDriverMode={isDriverMode}
@@ -2653,6 +2692,8 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       sessionStartTime={sessionStartTime}
       fatigueState={effectiveFatigueState}
       fatigueStateClass={effectiveFatigueStateClass}
+      currentUser={currentUser}
+      isGuest={isGuest}
     >
       {/* DriverModeAck is its own portal (see that file) - rendered here
           since it can be triggered from the camera toolbar, which can
@@ -2750,6 +2791,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
                 isDriveRouteEntry={isDriveRouteEntry}
                 onEnterDriverMode={handleEnterDriverMode}
                 onExitDriverMode={handleExitDriverMode}
+                driverFirstName={currentUser?.fullName?.split(" ")[0]}
                 onExitApp={onExit}
                 currentSummary={currentSummary}
                 activeDurationSeconds={activeDurationSeconds}
@@ -2833,9 +2875,17 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
 
         <div className={activePage === "history" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
           <div className="app-page">
-            <HistoryTab refreshKey={historyRefreshKey} />
+            <HistoryTab refreshKey={historyRefreshKey} ownerId={currentUserId ?? "guest"} />
           </div>
         </div>
+
+        {activePage === "profile" && currentUser && (
+          <div className="tab-panel">
+            <div className="app-page">
+              <ProfilePage onAccountDeleted={handleSignOut} />
+            </div>
+          </div>
+        )}
       </div>
     </AppShell>
   );

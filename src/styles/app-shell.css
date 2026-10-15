@@ -59,33 +59,29 @@
   align-self: center;
 }
 
-.app-sidebar-profile {
+.app-sidebar-account-slot {
+  width: 100%;
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
   justify-content: center;
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  cursor: not-allowed;
 }
 @media (min-width: 1200px) {
-  .app-sidebar-profile {
+  .app-sidebar-account-slot {
     justify-content: flex-start;
   }
 }
-.app-sidebar-profile-avatar {
-  display: inline-flex;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
+
+/* The sidebar's account slot covers >=768px; this is the same AccountMenu
+   shown instead, inside the in-app Header, for <768px where the sidebar
+   itself is replaced by the bottom tab bar - see AppShell.jsx's render
+   for the "render twice, hide one via CSS" idiom this follows. */
+.app-header-account-slot {
+  display: none;
 }
-.app-sidebar-profile-avatar svg {
-  width: 100%;
-  height: 100%;
+@media (max-width: 767px) {
+  .app-header-account-slot {
+    display: flex;
+    align-items: center;
+  }
 }
 
 /* --- Nav item (shared by the sidebar and the bottom tab bar) -------------- */

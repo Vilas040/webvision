@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
-  getAllSessions,
+  getSessionsByOwner,
   deleteSession,
-  deleteAllSessions,
+  deleteSessionsByOwner,
 } from "../utils/storage.js";
 import { buildSessionCsv } from "../utils/session.js";
 import { downloadTextFile } from "../utils/downloadFile.js";
@@ -26,11 +26,12 @@ function getSessionDurationSeconds(session) {
   return (end - session.startTime) / 1000;
 }
 
-// The History tab: lists every saved session, and shows one session's full
-// charts/summary when clicked. `refreshKey` is bumped by App.jsx whenever
-// the current session is saved (autosave or Stop session), so this list
-// stays up to date without polling.
-export default function HistoryTab({ refreshKey }) {
+// The History tab: lists every saved session OWNED BY THE CURRENT USER
+// (or "guest"), and shows one session's full charts/summary when clicked.
+// `refreshKey` is bumped by App.jsx whenever the current session is saved
+// (autosave or Stop session), so this list stays up to date without
+// polling.
+export default function HistoryTab({ refreshKey, ownerId }) {
   const [sessions, setSessions] = useState(null); // null = still loading
   const [loadError, setLoadError] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
@@ -40,7 +41,7 @@ export default function HistoryTab({ refreshKey }) {
     let cancelled = false;
 
     async function load() {
-      const result = await getAllSessions();
+      const result = await getSessionsByOwner(ownerId);
       if (cancelled) return;
       if (result.ok) {
         setSessions(result.sessions);
@@ -54,7 +55,7 @@ export default function HistoryTab({ refreshKey }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, ownerId]);
 
   async function handleDelete(id) {
     const result = await deleteSession(id);
@@ -67,8 +68,8 @@ export default function HistoryTab({ refreshKey }) {
   }
 
   async function handleDeleteAll() {
-    if (!window.confirm("Delete all session history? This cannot be undone.")) return;
-    const result = await deleteAllSessions();
+    if (!window.confirm("Delete all of your session history? This cannot be undone.")) return;
+    const result = await deleteSessionsByOwner(ownerId);
     if (!result.ok) {
       setActionError(result.error);
       return;

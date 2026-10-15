@@ -3,6 +3,8 @@ import { motion, useReducedMotion } from "motion/react";
 import SlideToStart from "../components/SlideToStart.jsx";
 import { LockIcon, SteeringWheelIcon } from "../components/icons/Icons.jsx";
 import Header from "../components/Header.jsx";
+import AccountMenu from "../components/auth/AccountMenu.jsx";
+import { useAuth } from "../hooks/useAuth.js";
 import AuroraBackground from "../components/landing/AuroraBackground.jsx";
 import EyeHero from "../components/landing/EyeHero.jsx";
 import Marquee from "../components/landing/Marquee.jsx";
@@ -91,8 +93,9 @@ function AnimatedHeadline({ text }) {
 // login, sign-up, or pricing - `onLaunch` is the only way this page does
 // anything, and the hero's slide-to-start is the ONLY control that calls
 // it (deliberately just one entry point into the app, not several).
-export default function LandingPage({ onLaunch, onLaunchDriverMode, appOpen = false }) {
+export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, appOpen = false }) {
   const prefersReducedMotion = useReducedMotion();
+  const { currentUser, isGuest, isSignedInOrGuest, signOut } = useAuth();
   // Starts transparent; gains a blurred background once the page has
   // scrolled even a little, so the nav doesn't compete with the hero
   // visually at the very top but stays legible once content scrolls
@@ -127,6 +130,19 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, appOpen = fa
               <a href="#privacy">Privacy</a>
             </nav>
             <MobileNav />
+            {isSignedInOrGuest ? (
+              <AccountMenu
+                variant="compact"
+                currentUser={currentUser}
+                isGuest={isGuest}
+                onSignOut={signOut}
+                onCreateAccount={() => onOpenAuth("signup")}
+              />
+            ) : (
+              <button type="button" className="btn btn-secondary auth-header-signin-btn" onClick={() => onOpenAuth("signin")}>
+                Sign in
+              </button>
+            )}
           </>
         }
       />

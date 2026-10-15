@@ -1,13 +1,19 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import LandingPage from "./pages/LandingPage.jsx";
 import AppView from "./components/AppView.jsx";
+import AuthScreen from "./components/auth/AuthScreen.jsx";
+import LegacyImportPrompt from "./components/auth/LegacyImportPrompt.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
+import { useAuth } from "./hooks/useAuth.js";
 import { useDelayedUnmount } from "./utils/useDelayedUnmount.js";
 import "./styles/transition.css";
 
 // Reads which page we should be on straight from the URL hash, so a
 // direct link/refresh into #app or #drive skips the landing page
 // entirely, and the browser Back/Forward buttons work with no router
-// library.
+// library. "#auth" is never written to the hash itself (it's always a
+// short-lived detour on the way to #app/#drive) so a refresh while on it
+// just lands back on the landing page, which is fine.
 function routeFromHash() {
   if (window.location.hash === "#app") return "app";
   if (window.location.hash === "#drive") return "drive";
@@ -30,7 +36,22 @@ function routeFromHash() {
 // from the sidebar/control-bar on an already-mounted AppView never touches
 // this prop at all.
 export default function App() {
+  return (
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
+  );
+}
+
+function AppRoutes() {
   const [route, setRoute] = useState(routeFromHash);
+  // Where goToApp/goToDrive were headed when the auth gate intercepted
+  // them - resumed once AuthScreen reports success. null means "nowhere
+  // in particular" (e.g. the landing header's own Sign in button), in
+  // which case success just stays on the landing page.
+  const [pendingRoute, setPendingRoute] = useState(null);
+  const [authInitialTab, setAuthInitialTab] = useState("signin");
+  const { isSignedInOrGuest, loading, legacyImportCandidate, resolveLegacyImport } = useAuth();
 
   // Keeps `route` in sync when the hash changes some way OTHER than the
   // goToApp/goToDrive/goToLanding calls below - the browser's Back/Forward
@@ -43,10 +64,10 @@ export default function App() {
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
-  // Navigates to the app view: updates the URL hash (so Back can return
-  // here) AND the state directly (so the transition starts immediately,
-  // without waiting on the hashchange event to round-trip).
-  function goToApp() {
+  // Updates the URL hash (so Back can return here) AND the state directly
+  // (so the transition starts immediately, without waiting on the
+  // hashchange event to round-trip).
+  function navigateToApp() {
     setRoute("app");
     if (window.location.hash !== "#app") {
       window.location.hash = "#app";
@@ -55,11 +76,69 @@ export default function App() {
 
   // Same idea, straight into Driver mode's own dedicated flow (the home
   // page's "Driver mode" pill) - a fresh session, not a continuation.
-  function goToDrive() {
+  function navigateToDrive() {
     setRoute("drive");
     if (window.location.hash !== "#drive") {
       window.location.hash = "#drive";
     }
+  }
+
+  // The auth gate: Slide-to-enter and the Driver-mode pill both go through
+  // here first. Nobody signed in (and no guest choice made this tab
+  // session) -> detour to the auth screen, remembering where we were
+  // headed so AuthScreen can resume it on success. While the one-time
+  // identity restore (AuthProvider's IndexedDB lookup) is still running,
+  // do nothing rather than gate a signed-in user by mistake.
+  function goToApp() {
+    if (loading) return;
+    if (!isSignedInOrGuest) {
+      setPendingRoute("app");
+      setAuthInitialTab("signin");
+      setRoute("auth");
+      return;
+    }
+    navigateToApp();
+  }
+
+  function goToDrive() {
+    if (loading) return;
+    if (!isSignedInOrGuest) {
+      setPendingRoute("drive");
+      setAuthInitialTab("signin");
+      setRoute("auth");
+      return;
+    }
+    navigateToDrive();
+  }
+
+  // The landing header's own "Sign in" button (already signed in or a
+  // guest, or not) and a guest's "Create account" link both land here
+  // directly, with no app/drive destination in mind - tab defaults to
+  // "signin" unless the caller asks for "signup" (the guest upgrade path).
+  function goToAuth(tab = "signin") {
+    setPendingRoute(null);
+    setAuthInitialTab(tab);
+    setRoute("auth");
+  }
+
+  // Called by AuthScreen once sign-in/sign-up/guest succeeds - continues
+  // on to whichever of goToApp/goToDrive the user originally triggered,
+  // or just settles back on the landing page if there was no pending
+  // destination (the header's direct Sign in/Create account entry).
+  function resumePendingRoute() {
+    const target = pendingRoute;
+    setPendingRoute(null);
+    if (target === "drive") navigateToDrive();
+    else if (target === "app") navigateToApp();
+    else setRoute("landing");
+  }
+
+  // Backing out of the auth screen (its own back button) just returns
+  // home - nothing was entered yet, so there's no pending route to clean
+  // up beyond clearing it.
+  function cancelAuth() {
+    setPendingRoute(null);
+    setRoute("landing");
   }
 
   // Returns to the landing page - called by AppView's logo button (and
@@ -80,10 +159,21 @@ export default function App() {
   // button/refresh behave sanely. Never touches `route` itself (both
   // "#app" and "#drive" map to the same mounted group below), so this
   // can't cause a remount.
-  function syncDriveHash(active) {
+  //
+  // useCallback with an empty dep array is load-bearing, not an
+  // optimization: AppView.jsx passes this to an effect keyed on
+  // [isDriverMode, onDriverModeHashSync]. Without a stable identity here,
+  // EVERY AppRoutes re-render (for any reason at all, e.g. leaving the app
+  // right after sign-out) hands AppView a "new" callback, re-firing that
+  // effect with the still-current isDriverMode (false outside Driver
+  // mode) - which reasserts hash "#app" a tick after goToLanding just
+  // cleared it, firing a real hashchange and bouncing `route` straight
+  // back to "app". Keeping this reference stable means the effect only
+  // re-fires when isDriverMode itself actually changes, as intended.
+  const syncDriveHash = useCallback((active) => {
     const next = active ? "#drive" : "#app";
     if (window.location.hash !== next) window.location.hash = next;
-  }
+  }, []);
 
   // Keeps each page mounted a little longer than it's actually "current",
   // so its fade-out animation has time to play before it's removed from
@@ -94,18 +184,45 @@ export default function App() {
   // landing<->app-or-drive transition does.
   const landingMounted = useDelayedUnmount(route === "landing", 500);
   const appGroupMounted = useDelayedUnmount(route === "app" || route === "drive", 500);
+  const authMounted = useDelayedUnmount(route === "auth", 500);
 
   return (
     <>
       {landingMounted && (
         <div className={route === "landing" ? "page-enter" : "page-leave"}>
-          <LandingPage onLaunch={goToApp} onLaunchDriverMode={goToDrive} appOpen={route === "app" || route === "drive"} />
+          <LandingPage
+            onLaunch={goToApp}
+            onLaunchDriverMode={goToDrive}
+            onOpenAuth={goToAuth}
+            appOpen={route === "app" || route === "drive"}
+          />
+        </div>
+      )}
+      {authMounted && (
+        <div className={route === "auth" ? "page-enter" : "page-leave"}>
+          <AuthScreen initialTab={authInitialTab} onSuccess={resumePendingRoute} onCancel={cancelAuth} />
         </div>
       )}
       {appGroupMounted && (
         <div className={route === "landing" ? "page-leave" : "page-enter"}>
-          <AppView onExit={goToLanding} driverEntry={route === "drive"} onDriverModeHashSync={syncDriveHash} />
+          <AppView
+            onExit={goToLanding}
+            driverEntry={route === "drive"}
+            onDriverModeHashSync={syncDriveHash}
+            onOpenAuth={() => goToAuth("signup")}
+          />
         </div>
+      )}
+      {/* Global, independent of `route` - a freshly-created account can
+          surface this right before resumePendingRoute lands anywhere
+          (landing, app, or drive), so it's rendered here rather than
+          inside AuthScreen itself. */}
+      {legacyImportCandidate && (
+        <LegacyImportPrompt
+          count={legacyImportCandidate.count}
+          onImport={() => resolveLegacyImport("account")}
+          onKeepAsGuest={() => resolveLegacyImport("guest")}
+        />
       )}
     </>
   );

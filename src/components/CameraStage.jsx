@@ -120,6 +120,7 @@ export default function CameraStage({
   activeDurationSeconds,
   onDownloadReport,
   isGeneratingReport,
+  driverFirstName,
 
   // --- Panel move (center <-> two-column) ---
   // Called once the camera panel's layout-move animation (see
@@ -636,6 +637,7 @@ export default function CameraStage({
             onExitApp={onExitApp}
             cameraPreviewHidden={cameraPreviewHidden}
             onToggleCameraPreview={() => setCameraPreviewHidden((prev) => !prev)}
+            driverFirstName={driverFirstName}
           />
         )}
 

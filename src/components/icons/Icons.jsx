@@ -301,3 +301,23 @@ export function EyeOffIcon({ className }) {
     </svg>
   );
 }
+
+// --- Icons added for local accounts --------------------------------------
+
+export function UserIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <circle cx="12" cy="8.2" r="3.5" />
+      <path d="M4.5 20c0-4.1 3.4-6.5 7.5-6.5s7.5 2.4 7.5 6.5" />
+    </svg>
+  );
+}
+
+export function SignOutIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M9.5 4.5H6.2A1.7 1.7 0 0 0 4.5 6.2v11.6a1.7 1.7 0 0 0 1.7 1.7h3.3" />
+      <path d="M20 12H10M16.5 8.3 20 12l-3.5 3.7" />
+    </svg>
+  );
+}

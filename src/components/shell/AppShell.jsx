@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Header from "../Header.jsx";
 import ThemeToggle from "../ThemeToggle.jsx";
+import AccountMenu from "../auth/AccountMenu.jsx";
 import { formatDuration } from "../../utils/format.js";
 import {
   CameraIcon,
@@ -9,7 +10,6 @@ import {
   ClockIcon,
   SteeringWheelIcon,
   GearIcon,
-  MenuIcon,
 } from "../icons/Icons.jsx";
 import "../../styles/app-shell.css";
 
@@ -97,6 +97,9 @@ export default function AppShell({
   onNavigate,
   onOpenSettings,
   onOpenDriverMode,
+  onOpenProfile,
+  onSignOut,
+  onCreateAccount,
   onLogoClick,
   scrolled,
   isDriverMode,
@@ -104,6 +107,8 @@ export default function AppShell({
   sessionStartTime,
   fatigueState,
   fatigueStateClass,
+  currentUser,
+  isGuest,
   children,
 }) {
   function handleNavClick(item) {
@@ -120,12 +125,29 @@ export default function AppShell({
           scrolled={scrolled}
           showThemeToggle={false}
           center={
-            <SessionStatusBar
-              sessionActive={sessionActive}
-              sessionStartTime={sessionStartTime}
-              fatigueState={fatigueState}
-              fatigueStateClass={fatigueStateClass}
-            />
+            <>
+              <SessionStatusBar
+                sessionActive={sessionActive}
+                sessionStartTime={sessionStartTime}
+                fatigueState={fatigueState}
+                fatigueStateClass={fatigueStateClass}
+              />
+              {/* The sidebar (below) has its own account slot for
+                  >=768px; CSS hides this header copy there and shows it
+                  only under 768px, where the sidebar itself is replaced
+                  by the bottom tab bar - same "render twice, hide one"
+                  idiom as the sidebar/bottom-tabs split itself. */}
+              <div className="app-header-account-slot">
+                <AccountMenu
+                  variant="compact"
+                  currentUser={currentUser}
+                  isGuest={isGuest}
+                  onOpenProfile={onOpenProfile}
+                  onSignOut={onSignOut}
+                  onCreateAccount={onCreateAccount}
+                />
+              </div>
+            </>
           }
         />
       )}
@@ -145,14 +167,17 @@ export default function AppShell({
             </div>
             <div className="app-sidebar-footer">
               <ThemeToggle className="app-sidebar-theme-toggle" />
-              {/* Placeholder profile slot - login/account comes in a later
-                  step; this just reserves the spot in the layout. */}
-              <button type="button" className="app-sidebar-profile" disabled title="Account (coming soon)">
-                <span className="app-sidebar-profile-avatar" aria-hidden="true">
-                  <MenuIcon />
-                </span>
-                <span className="app-nav-label">Account</span>
-              </button>
+              <div className="app-sidebar-account-slot">
+                <AccountMenu
+                  variant="sidebar"
+                  currentUser={currentUser}
+                  isGuest={isGuest}
+                  onOpenProfile={onOpenProfile}
+                  onSignOut={onSignOut}
+                  onCreateAccount={onCreateAccount}
+                  popoverDirection="up"
+                />
+              </div>
             </div>
           </nav>,
           document.body

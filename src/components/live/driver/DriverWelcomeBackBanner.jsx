@@ -12,7 +12,7 @@ const WELCOME_BACK_EXIT_MS = 350;
 // watch. This is independent of utils/voice.js's own spoken "Welcome
 // back" line (same wording, different trigger/cooldown entirely) - this
 // component never touches that file or its cooldown logic.
-export default function DriverWelcomeBackBanner({ fatigueState }) {
+export default function DriverWelcomeBackBanner({ fatigueState, firstName }) {
   const [visible, setVisible] = useState(false);
   const prevStateRef = useRef(fatigueState);
 
@@ -31,7 +31,7 @@ export default function DriverWelcomeBackBanner({ fatigueState }) {
 
   return (
     <div className={`driver-welcome-back${visible ? " driver-welcome-back-enter" : " driver-welcome-back-leaving"}`} role="status">
-      Welcome back
+      {firstName ? `Welcome back, ${firstName}` : "Welcome back"}
     </div>
   );
 }

@@ -56,6 +56,7 @@ export default function DriverMode({
   onExitApp,
   cameraPreviewHidden,
   onToggleCameraPreview,
+  driverFirstName,
 }) {
   const shouldReduceMotion = useReducedMotion();
   const touchStartRef = useRef(null);
@@ -179,7 +180,7 @@ export default function DriverMode({
           {alertBannerOpen ? (
             <DriverAlertBanner lastAlertContent={lastAlertContent} currentBreakTip={currentBreakTip} />
           ) : (
-            <DriverWelcomeBackBanner fatigueState={fatigueState} />
+            <DriverWelcomeBackBanner fatigueState={fatigueState} firstName={driverFirstName} />
           )}
 
           <div className={pulseActive ? "driver-ring-wrap driver-ring-emphasize" : "driver-ring-wrap"}>
