@@ -1,4 +1,4 @@
-import { formatElapsedClock, formatDuration } from "../../utils/format.js";
+import { formatDuration } from "../../utils/format.js";
 import { AlertTriangleIcon, MouthIcon, ChartIcon, MoonIcon, TargetIcon } from "../icons/Icons.jsx";
 
 // Instant session events worth a quick glance - microsleeps, yawns,
@@ -12,16 +12,27 @@ import { AlertTriangleIcon, MouthIcon, ChartIcon, MoonIcon, TargetIcon } from ".
 // distraction covers the same moment - kept simple as one flat recency
 // list, newest first, same as the user's own example ("02:14 Microsleep",
 // "01:50 Distracted 6s", "01:20 Yawn").
+//
+// `colorClass` picks ONE coloured icon per event type (no separate dot any
+// more - the icon itself carries the color): microsleep=high/red,
+// alert/forecastWarning=mild/amber, distraction/away=info/blue, yawn and
+// eye-break bookkeeping=neutral - reusing the same state-color tokens the
+// rest of the page already uses (--color-high/-mild-fill/-accent-to/-muted),
+// no new colors.
 const EVENT_META = {
-  microsleep: { label: "Microsleep", icon: AlertTriangleIcon },
-  yawn: { label: "Yawn", icon: MouthIcon },
-  alert: { label: "Fatigue alert", icon: AlertTriangleIcon },
-  forecastWarning: { label: "Early warning", icon: ChartIcon },
-  eyeBreakDone: { label: "Eye break taken", icon: MoonIcon },
-  eyeBreakSkipped: { label: "Eye break skipped", icon: MoonIcon },
+  microsleep: { label: "Microsleep", icon: AlertTriangleIcon, colorClass: "recent-events-icon-high" },
+  yawn: { label: "Yawn", icon: MouthIcon, colorClass: "recent-events-icon-neutral" },
+  alert: { label: "Fatigue alert", icon: AlertTriangleIcon, colorClass: "recent-events-icon-mild" },
+  forecastWarning: { label: "Early warning", icon: ChartIcon, colorClass: "recent-events-icon-mild" },
+  eyeBreakDone: { label: "Eye break taken", icon: MoonIcon, colorClass: "recent-events-icon-neutral" },
+  eyeBreakSkipped: { label: "Eye break skipped", icon: MoonIcon, colorClass: "recent-events-icon-neutral" },
 };
 
-const MAX_VISIBLE = 8;
+// The list now scrolls within its own card (see .recent-events-scroll in
+// live-page.css) instead of being hard-capped to what fits on screen -
+// this just keeps a long session's feed from growing the DOM without
+// bound, well past anything a scrolling list would realistically show.
+const MAX_VISIBLE = 50;
 
 export default function RecentEventsFeed({ events, distractionEpisodes, sessionStartTime }) {
   if (!sessionStartTime) {
@@ -35,6 +46,7 @@ export default function RecentEventsFeed({ events, distractionEpisodes, sessionS
   const fromEpisodes = (distractionEpisodes ?? []).map((ep) => ({
     t: ep.start,
     icon: TargetIcon,
+    colorClass: "recent-events-icon-info",
     label: `${ep.type === "away" ? "Looked away" : "Distracted"} ${formatDuration((ep.end - ep.start) / 1000)}`,
   }));
 
@@ -45,17 +57,24 @@ export default function RecentEventsFeed({ events, distractionEpisodes, sessionS
   }
 
   return (
-    <ul className="recent-events-list">
-      {rows.map((row, index) => {
-        const Icon = row.icon;
-        return (
-          <li className="recent-events-row" key={`${row.t}-${index}`}>
-            <Icon className="recent-events-icon" />
-            <span className="recent-events-time tabular-nums">{formatElapsedClock(row.t - sessionStartTime)}</span>
-            <span className="recent-events-label">{row.label}</span>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="recent-events-scroll">
+      <ul className="recent-events-list">
+        {rows.map((row, index) => {
+          const Icon = row.icon;
+          return (
+            <li className="recent-events-row" key={`${row.t}-${index}`}>
+              <Icon className={`recent-events-icon ${row.colorClass}`} />
+              <span className="recent-events-time tabular-nums">
+                {formatDuration((row.t - sessionStartTime) / 1000)}
+              </span>
+              <span className="recent-events-label">{row.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {/* A subtle fade at the bottom hinting there's more to scroll to -
+          purely decorative, see .recent-events-scroll::after. */}
+      <div className="recent-events-fade" aria-hidden="true" />
+    </div>
   );
 }

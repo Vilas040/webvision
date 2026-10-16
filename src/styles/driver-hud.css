@@ -51,6 +51,31 @@
   height: 18px;
 }
 
+/* Bottom-left, mirroring the camera-preview toggle's own bottom-right spot
+   - the only place requestFullscreen() is ever called (see
+   DriverFullscreenToggle.jsx/DriverMode.jsx), since real fullscreen is now
+   opt-in only. */
+.driver-fullscreen-toggle {
+  position: fixed;
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  left: calc(var(--space-4) + var(--safe-left));
+  z-index: 6;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-h);
+  cursor: pointer;
+}
+.driver-fullscreen-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* --- HUD body: centered ring + status strip ------------------------------ */
 /* Absolutely filling .driver-mode-overlay, a centered flex column - the
    ring and status strip sit as a group centered both axes (never stuck
@@ -88,7 +113,10 @@
   justify-content: center;
   gap: var(--space-2);
   width: 100%;
-  max-width: 640px;
+  /* Wide enough for 4 of the new, wider tiles (see .driver-status-tile
+     below) in one row on desktop - still wraps to 2x2 on anything
+     narrower via flex-wrap, same as before. */
+  max-width: 760px;
   flex-shrink: 0;
 }
 .driver-status-tile {
@@ -96,9 +124,12 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  flex: 1 1 120px;
-  min-width: 100px;
-  max-width: 160px;
+  flex: 1 1 130px;
+  /* Widened from the old 100-160px range - the bigger >=32px value text
+     (see .driver-status-value below) needs more room than the old ~14px
+     text did, and a long word like "Distracted" would otherwise clip. */
+  min-width: 130px;
+  max-width: 200px;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -110,16 +141,25 @@
   color: var(--muted);
 }
 .driver-status-label {
-  font-size: var(--text-xs);
+  /* 14px floor, fixed (not a token) - too small to read at a glance while
+     driving otherwise. */
+  font-size: 14px;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.02em;
 }
 .driver-status-value {
   font-family: var(--font-display);
-  font-size: var(--text-sm);
+  /* >=32px, scaling with viewport height the same way the ring's own
+     center text does (.fatigue-gauge-xl, live-gauge.css) - the old
+     --text-sm (~14px) was unreadable at a glance while driving. */
+  font-size: clamp(28px, 6vh, 36px);
   color: var(--text-h);
-  white-space: nowrap;
+  line-height: 1.1;
+  /* No nowrap at this size - the longest value ("Distracted") wraps to a
+     second line rather than clipping or forcing the tile wider than its
+     neighbors. */
+  text-align: center;
 }
 
 /* --- Driver-styled calibration -------------------------------------------- */

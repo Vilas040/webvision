@@ -1,0 +1,131 @@
+/* The <768px nav drawer (see ../components/shell/MobileNavDrawer.jsx) -
+   left-aligned to mirror the sidebar's own side, unlike the right-aligned
+   Settings drawer it's otherwise modeled on (settings-drawer.css). z-index
+   sits above the bottom tab bar (25, app-shell.css) but below the Settings
+   drawer (300/301) so the two can never visually clash if somehow both were
+   ever open at once. */
+
+.mobile-nav-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  cursor: default;
+  z-index: 280;
+}
+
+.mobile-nav-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 281;
+  width: min(300px, 85vw);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* Slides in from the left (not the right, like settings-drawer-in) -
+     transform+opacity only, skipped under prefers-reduced-motion via the
+     global rule in index.css. */
+  animation: mobile-nav-drawer-in var(--duration-base) var(--ease-standard) both;
+}
+
+@keyframes mobile-nav-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.mobile-nav-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mobile-nav-drawer-title {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  color: var(--text-h);
+}
+
+.mobile-nav-drawer-close {
+  min-height: 36px;
+  min-width: 36px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-nav-drawer-close svg {
+  width: 18px;
+  height: 18px;
+}
+.mobile-nav-drawer-close:hover {
+  color: var(--text-h);
+  background: var(--color-primary-soft);
+}
+.mobile-nav-drawer-close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.mobile-nav-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mobile-nav-drawer-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.mobile-nav-drawer-item:hover {
+  color: var(--text-h);
+  background: var(--color-primary-soft);
+}
+.mobile-nav-drawer-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.mobile-nav-drawer-item-active {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.mobile-nav-drawer-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.mobile-nav-drawer-footer {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}

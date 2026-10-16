@@ -191,6 +191,35 @@
   margin: 0;
 }
 
+/* --- Idle 3-step hint -------------------------------------------------------
+   A small, static "what's next" row under the privacy line - see the
+   cameraState === "idle" branch above. Deliberately lighter than
+   Stepper.jsx (no dots/connectors/highlighting), just icon+word per step. */
+.idle-steps-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.idle-steps-hint li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.idle-steps-hint svg {
+  width: 14px;
+  height: 14px;
+}
+.idle-steps-hint li:not(:last-child)::after {
+  content: "→";
+  margin-left: var(--space-2);
+  color: var(--border);
+}
+
 /* --- Calibration scanning line -------------------------------------------
    A thin bright line that sweeps top-to-bottom over the video while
    calibration is running (see CameraStage.jsx's
@@ -261,7 +290,11 @@
   max-width: 480px;
   width: 100%;
   margin: 0 auto var(--space-4);
-  padding: var(--space-4);
+  /* A notch tighter than the space-4 this used to be - just enough to
+     keep the Live page fitting without a page scrollbar at 1440x900
+     specifically, where this card's full height (title + body + ring +
+     "Turn off camera" link) was a few px too tall otherwise. */
+  padding: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--color-primary);

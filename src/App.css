@@ -5,25 +5,17 @@
    tokens defined at the top of src/index.css - see that file first if a
    number here looks unfamiliar. */
 
-/* The dashboard's content-width cap - used to live on the shared #root
-   (index.css), which constrained the landing page too. Moved here so it
-   only applies to the actual dashboard. Used to also draw a bordered
-   column (a fixed width + border-inline) - dropped in favor of just a
-   max-width, borderless, matching the landing page's own full-width,
-   borderless background (.landing-container follows the same max-width +
-   margin:auto shape, no border) instead of looking like a separate,
-   boxed-in page. */
-/* The header itself now lives outside this wrapper, as its own sticky
-   bar shared with the landing page (see components/Header.jsx,
-   styles/header.css) - rendered directly by AppView.jsx, not nested in
-   here, so both views get an identical header height/position with no
-   visible jump when switching between them. */
+/* No longer a width-capping wrapper - every page now manages its own
+   width directly (.live-page-grid for Live, .app-page for Analytics/
+   History/Profile, each already max-width:1600px in its own right). This
+   used to also cap content at 1126px, which is exactly what was
+   squeezing the redesigned Live page's 1600px-wide 3-column grid down to
+   ~1020px and breaking its centering (equal margins need the grid to
+   actually see the full width available next to the sidebar). Kept only
+   as the attachment point for app-driver-mode's min-height (see
+   driver-mode.css's own comment on why that's needed). */
 .app {
-  max-width: 1126px;
-  margin: 0 auto;
   box-sizing: border-box;
-  text-align: center;
-  padding: var(--space-5);
 }
 
 /* --- Video area ---------------------------------------------------------- */
@@ -31,7 +23,12 @@
    to the same rounded corners. */
 .video-wrapper {
   position: relative;
-  display: inline-block;
+  display: block;
+  /* Needs an explicit width (not inline-block's old shrink-to-fit) so
+     .video-el's own width:100% (below) has something definite to resolve
+     against, now that this fills its grid column's width instead of
+     capping at a fixed 640px. */
+  width: 100%;
   border-radius: var(--radius-lg);
   overflow: hidden;
   /* The "status ring" - see .video-ring-neutral and .fatigue-state-* below,
@@ -66,19 +63,18 @@
 }
 
 .video-el {
-  width: 640px;
-  max-width: 100%;
-  /* No fixed height - the browser uses the video's own natural aspect
-     ratio for this once it knows the camera's real resolution, so shrinking
-     `width` down to fit a phone screen scales `height` down to match
-     automatically instead of stretching/squashing the picture. aspect-ratio
-     only acts as a PLACEHOLDER size before that - the moment the camera
-     actually starts streaming, the browser switches to the video's own
-     real ratio automatically, so this doesn't fight the "no fixed height"
-     goal above. It's what keeps the idle/requesting/loading-model states
-     (see CameraStage.jsx) from collapsing to a tiny sliver before there's
-     any video to size against. */
-  aspect-ratio: 4 / 3;
+  /* Fills the available width (the camera's own grid column - see
+     live-page.css). */
+  width: 100%;
+  /* --video-aspect is set from JS (AppView.jsx's syncVideoAspect) the
+     moment the real stream's video.videoWidth/videoHeight are known, so
+     the frame always matches the actual camera feed exactly instead of
+     stretching/cropping it to an arbitrary fixed ratio. 4/3 (not 16/9) is
+     the fallback BEFORE that - it's what getCameraConstraints() (device.js)
+     actually asks for, so the idle/requesting/loading-model placeholder
+     (see CameraStage.jsx) is already the right shape the instant the real
+     video takes over, with no visible jump. */
+  aspect-ratio: var(--video-aspect, 4 / 3);
   height: auto;
   display: block;
   transform: scaleX(-1);

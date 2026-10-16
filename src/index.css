@@ -555,6 +555,12 @@ html {
 
 body {
   margin: 0;
+  /* Belt-and-suspenders: no single element should ever be wide enough to
+     cause page-level horizontal scroll (see live-page.css's own
+     minmax(0,1fr)/min-width:0 fixes for the actual root causes this
+     guards against) - this is the backstop in case a future element
+     reintroduces the problem. */
+  overflow-x: hidden;
   /* The fallback for a browser without startViewTransition support (only
      ever reached then - ThemeToggle.jsx skips straight to applyTheme()
      with no transition at all under prefers-reduced-motion, same as it

@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { formatElapsedClock } from "../../../utils/format.js";
+import { formatDuration } from "../../../utils/format.js";
 import { ClockIcon, EyeIcon, ChartIcon, AlertTriangleIcon } from "../../icons/Icons.jsx";
 
-// Same "tick a live elapsed value once a second" shape as AppShell.jsx's
-// own useSessionClock - duplicated locally rather than shared, since it's
-// a dozen lines and the two call sites want different formatting
-// (formatDuration there, formatElapsedClock's clock-style "12:34" here -
-// a better glanceable fit for a HUD than "12m 34s").
+// Same "tick a live elapsed value once a second" shape as
+// LiveLeftColumn.jsx's own useElapsedSeconds - duplicated locally rather
+// than shared, since it's a dozen lines and this one needs milliseconds
+// rather than seconds.
 function useElapsedMs(sessionStartTime, sessionActive) {
   const [elapsedMs, setElapsedMs] = useState(0);
   useEffect(() => {
@@ -54,7 +53,7 @@ export default function DriverStatusStrip({ sessionStartTime, sessionActive, att
       <div className="driver-status-tile">
         <ClockIcon className="driver-status-icon" />
         <span className="driver-status-label">Drive time</span>
-        <span className="driver-status-value tabular-nums">{formatElapsedClock(elapsedMs)}</span>
+        <span className="driver-status-value tabular-nums">{formatDuration(elapsedMs / 1000)}</span>
       </div>
       <div className="driver-status-tile">
         <EyeIcon className="driver-status-icon" />

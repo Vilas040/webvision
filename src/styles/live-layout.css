@@ -3,11 +3,15 @@
    button style, and the control bar. See CameraStage.jsx for the markup
    this styles. */
 
-/* --- Two-column layout ---------------------------------------------------- */
-/* One DOM structure serves both layouts - see the comment on
-   CameraStage.jsx's JSX for how .live-sidebar's children (gauge, metric
-   cards, controls) end up flowing directly into this same column on
-   mobile via display: contents, with no separate mobile markup needed. */
+/* --- Camera column layout --------------------------------------------------
+   The desktop/mobile 2-column split that used to live here (camera next to
+   a metrics sidebar) is gone - CameraStage.jsx now holds only the video +
+   toolbar, placed as its own grid column by the OUTER live-page-grid
+   (live-page.css), alongside true sibling left/right columns. So this is
+   just a simple one-column flex stack (video, then footer) at every
+   breakpoint; .live-video-column fills its grid column's width ("16:9
+   frame filling the centre column width"), capped only for the pre-live
+   solo states below, which have no columns beside them yet. */
 .live-layout {
   display: flex;
   flex-direction: column;
@@ -19,130 +23,43 @@
 .live-video-column {
   position: relative;
   width: 100%;
-  max-width: 640px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-3);
 }
 
-/* display: contents makes this wrapper invisible to layout on mobile -
-   its children (gauge/metrics/controls) act as if they were direct
-   children of .live-layout instead, flowing right after the video
-   column in the same single column. */
-.live-sidebar {
-  display: contents;
-}
-/* Same flattening trick, one layer deeper - see .live-sidebar-inner's
-   desktop-only absolute-positioning override below. */
-.live-sidebar-inner {
-  display: contents;
-}
-
 /* The in-flow control bar (Recalibrate/session/Turn off camera/Driver
    mode) shows on every breakpoint - there's no separate sticky mobile
    copy any more (the old MobileActionBar duplicated it inside its own
    sticky bottom bar; navigation now lives in AppShell's sidebar/bottom
-   tab bar instead, so that duplication is gone). */
+   tab bar instead, so that duplication is gone). Centered under the video
+   for free - it's a plain sibling in the same flex column, so it always
+   shares the video's own width. Guarantees room before whatever renders
+   next (PerformancePanel) via its own bottom margin - var(--space-8) is
+   this project's 32px token. */
 .live-footer-controlbar {
   display: flex;
   justify-content: center;
+  margin-bottom: var(--space-8);
 }
-
-/* The "solo" variant - used for every camera state EXCEPT "live" (idle,
-   requesting, loading, denied, error), where there's no sidebar content
-   at all yet. Two classes together (.live-layout.live-layout-solo) gives
-   this higher specificity than the plain .live-layout grid rule below,
-   so it reliably wins regardless of source order. */
-.live-layout.live-layout-solo {
+.live-footer-prompt {
   display: flex;
   justify-content: center;
-  /* Without this, the @media(min-width:900px) grid rule's own
-     align-items:stretch (same specificity, later in the file) wins on this
-     property too. Since this panel's width isn't auto (max-width:720px
-     below), stretch falls back to flex-start per the flexbox spec - pinning
-     it to the left edge instead of centering it. Explicitly centering here
-     (one class pair beats one class, so this always wins regardless of
-     source order) is what actually centers the idle/requesting/loading/
-     denied/error panel horizontally. */
+}
+
+/* The "solo" variant - used for every camera state EXCEPT "live"/"no-face"
+   (idle, requesting, loading, denied, error), where there's no footer
+   content yet either. Idle/requesting/loading/denied/error get a bit more
+   breathing room while centered, since the surrounding left/right grid
+   columns are showing their own placeholder content rather than this
+   panel needing to fill the whole center column's (potentially much
+   wider) width on its own. */
+.live-layout.live-layout-solo {
   align-items: center;
 }
-/* Idle/requesting/loading/denied/error all get a bit more width than the
-   live two-column layout's own video column (640px) - there's no sidebar
-   competing for space yet, so the panel can afford to be a little larger
-   while centered. */
 .live-layout-solo .live-video-column {
   max-width: 720px;
-}
-
-@media (min-width: 900px) {
-  .live-layout {
-    display: grid;
-    grid-template-columns: 1.3fr 1fr;
-    /* stretch (not start) is what makes the sidebar column exactly as
-       tall as the camera box, top and bottom aligned - the row's height
-       is set by its tallest item (the camera box, via its aspect-ratio),
-       and every OTHER item in that row stretches to match it. .live-footer
-       below is auto-placed into its own second row by the grid's normal
-       flow (it's the 3rd child), so it's unaffected by this. */
-    align-items: stretch;
-    gap: var(--space-6);
-    text-align: left;
-  }
-  /* display:block (overriding the mobile display:contents above) with no
-     height and no in-flow content - just enough of a box for position:
-     relative to apply. Grid sizes an auto row from each item's own CONTENT
-     contribution before stretch alignment is applied, so a percentage/flex
-     height here (the old height:100% flex column) would still let an
-     expanded metric card inflate this row and push .live-footer-controlbar
-     down with it. With no in-flow children, this contributes ~0 to that
-     sizing pass; stretch still gives it the row's real height (set purely
-     by the camera box in column 1) to position .live-sidebar-inner's
-     `inset: 0` against below. */
-  .live-sidebar {
-    display: block;
-    position: relative;
-  }
-  /* The actual gauge+cards content, taken out of flow so it can't affect
-     this row's height (see .live-sidebar above) - inset:0 fills whatever
-     height stretch gave the relative parent, and .metrics-group-list's own
-     flex:1 1 auto; min-height:0; overflow-y:auto (live-metrics.css) then
-     has a genuinely fixed height to scroll within instead of one that
-     grows with it. */
-  .live-sidebar-inner {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-  .gauge-wrapper {
-    display: flex;
-    justify-content: center;
-  }
-  /* The compact video-overlay gauge is a mobile-only replacement for this
-     one - see .video-gauge-overlay below. */
-  .video-gauge-overlay {
-    display: none;
-  }
-
-  /* --- Footer row (calibration prompt / control bar) ----------------------
-     A third grid child, auto-placed by normal grid flow into row 2 -
-     starting in column 1, the same width as the camera box above it ("same
-     width and left-aligned with it") needs no explicit grid-column at all.
-     The pre-calibration prompt is the one exception - it spans the full
-     row instead ("below the camera-and-metrics row"). */
-  .live-footer-prompt {
-    grid-column: 1 / -1;
-    display: flex;
-    justify-content: center;
-  }
-  /* Guarantees room before whatever renders next (PerformancePanel) -
-     var(--space-8) is this project's 32px token. The display:flex itself
-     is set unconditionally above now (every breakpoint shows this bar). */
-  .live-footer-controlbar {
-    margin-bottom: var(--space-8);
-  }
 }
 
 /* A short rise on mount, mirroring .calibration-prompt-in's own entrance
@@ -165,25 +82,31 @@
   }
 }
 
-/* The mobile counterpart of the block above: the full-size sidebar gauge
-   is replaced by the compact one overlaid on the video (see
-   .video-gauge-overlay below and CameraStage.jsx) - both sides of this
-   swap are always rendered, CSS just shows exactly one half per
-   breakpoint. */
-@media (max-width: 900px) {
-  .gauge-wrapper {
-    display: none;
-  }
+/* --- Monitoring chip --------------------------------------------------------
+   Replaces the full 3-step Stepper once monitoring has actually started
+   (calibrationDone - see CameraStage.jsx) - a single-line pill instead of
+   the setup-only step row, so the camera can move up into the freed
+   space. Reuses .session-status-pill's own visual recipe (app-shell.css)
+   rather than inventing new chip styling. */
+.monitoring-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: fit-content;
+  margin: 0 auto var(--space-4);
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
-
-/* A small FatigueGauge (size="md") pinned to a bottom corner of the video
-   itself - bottom, not top, specifically to stay clear of the alert toast
-   (live-alert.css), which spans the full top edge whenever it's showing. */
-.video-gauge-overlay {
-  position: absolute;
-  bottom: var(--space-3);
-  right: var(--space-3);
-  z-index: 2;
+.monitoring-chip svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* --- Stepper ---------------------------------------------------------------- */
@@ -200,12 +123,21 @@
   list-style: none;
   margin: 0;
   padding: 0;
+  /* The Live page's center grid column can be as narrow as ~300-340px at
+     some desktop widths (live-page.css's minmax(300px,340px) floors on
+     the side columns squeeze it there, independent of the viewport being
+     plenty wide overall) - min-width:0 plus the connector's own
+     shrinkability below (not a media query, since this isn't tied to
+     viewport width) is what keeps 3 steps' worth of dots+labels+
+     connectors from ever forcing this wider than its column. */
+  min-width: 0;
 }
 
 .stepper-item {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .stepper-dot {
@@ -252,10 +184,15 @@
 }
 
 .stepper-connector {
-  width: 32px;
+  /* Shrinkable (down to 8px) rather than a fixed 32px - a purely
+     decorative line, so it's the first thing to give up width when the
+     column is narrow, instead of forcing the dots/labels to overflow. */
+  flex: 1 1 32px;
+  min-width: 8px;
+  max-width: 32px;
   height: 2px;
   background: var(--border);
-  margin: 0 var(--space-2);
+  margin: 0 var(--space-1);
   transition: background var(--duration-base) var(--ease-standard);
 }
 .stepper-item-done .stepper-connector {
@@ -267,6 +204,30 @@
   font-size: var(--text-sm);
   color: var(--muted);
   margin: var(--space-2) 0 0;
+}
+
+/* The Live page's 3-column grid (live-page.css) gives the center column as
+   little as ~300-340px right at the low end of this range (1200-1399px) -
+   the side columns' own minmax floors leave the center `1fr` track at its
+   narrowest here, widening again above ~1400px as the leftover space
+   grows. The stepper's 3 steps need a bit more shrinking than the
+   connector/gap reductions above alone provide to fit that narrowest
+   width without overflowing it. */
+@media (min-width: 1200px) and (max-width: 1399px) {
+  .stepper-dot {
+    width: 24px;
+    height: 24px;
+  }
+  .stepper-dot svg {
+    width: 14px;
+    height: 14px;
+  }
+  .stepper-connector {
+    max-width: 16px;
+  }
+  .stepper-item-label {
+    font-size: var(--text-xs);
+  }
 }
 
 /* --- Shared icon button (control bar + settings gear) ----------------------- */

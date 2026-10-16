@@ -321,3 +321,22 @@ export function SignOutIcon({ className }) {
     </svg>
   );
 }
+
+// --- Icons added for Driver mode's own optional, user-initiated
+// Fullscreen button (see DriverMode.jsx) -----------------------------------
+
+export function ExpandIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M9 4.5H5.5a1 1 0 0 0-1 1V9M15 4.5h3.5a1 1 0 0 1 1 1V9M9 19.5H5.5a1 1 0 0 1-1-1V15M15 19.5h3.5a1 1 0 0 0 1-1V15" />
+    </svg>
+  );
+}
+
+export function ShrinkIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M4.5 9.5H8a1 1 0 0 0 1-1V5M19.5 9.5H16a1 1 0 0 1-1-1V5M4.5 14.5H8a1 1 0 0 1 1 1V19M19.5 14.5H16a1 1 0 0 0-1 1V19" />
+    </svg>
+  );
+}

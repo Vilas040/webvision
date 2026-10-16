@@ -83,6 +83,19 @@ async function clearDriverModeStorage(page) {
   });
 }
 
+// A fresh browser profile (no "remember me" account) lands on the sign-in
+// screen instead of the dashboard, now that local accounts exist - AppView
+// (and its ?debug=1 window.__driverModeDebug hook) never mounts until past
+// it. "Continue as guest" is the same no-account path a real first-time
+// visitor would take.
+async function continueAsGuestIfPrompted(page) {
+  const guestBtn = page.getByText("Continue as guest");
+  if (await guestBtn.isVisible().catch(() => false)) {
+    await guestBtn.click();
+    await page.waitForTimeout(400);
+  }
+}
+
 for (const { label: vpLabel, width, height } of VIEWPORTS) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
   const prefix = `driver-hud-${vpLabel}`;
@@ -99,6 +112,7 @@ for (const { label: vpLabel, width, height } of VIEWPORTS) {
   await slideBtn.focus();
   await slideBtn.press("Enter");
   await page.waitForTimeout(600);
+  await continueAsGuestIfPrompted(page);
   await settle(page);
 
   // --- Safety notice ------------------------------------------------------
@@ -214,6 +228,7 @@ for (const { label: vpLabel, width, height } of VIEWPORTS) {
   const homePage = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
   await homePage.goto(`${BASE_URL}/?debug=1#drive`);
   await settle(homePage);
+  await continueAsGuestIfPrompted(homePage);
   await homePage.waitForSelector(".driver-mode-overlay");
   await homePage.evaluate(() => window.__driverModeDebug.hideAck());
   await homePage.evaluate(() => window.__driverModeDebug.forceCalibrationStatus("done", 0));

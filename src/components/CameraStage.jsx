@@ -2,11 +2,9 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from "motion/react";
 import { CALIBRATION_DURATION_MS } from "../utils/fatigueScore.js";
 import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
-import { formatElapsedClock } from "../utils/format.js";
 import "../styles/camera-stage.css";
 import "../styles/live-layout.css";
 import "../styles/live-gauge.css";
-import "../styles/live-metrics.css";
 import "../styles/live-alert.css";
 // Styles EyeHero's markup (brackets/HUD chips) - see the idle camera-
 // overlay branch below for why this is reused here instead of a separate
@@ -15,7 +13,6 @@ import "../styles/landing-hero.css";
 import "../styles/driver-mode.css";
 import "../styles/driver-hud.css";
 import FatigueGauge from "./live/FatigueGauge.jsx";
-import MetricGroup from "./live/MetricGroup.jsx";
 import AlertToast from "./live/AlertToast.jsx";
 import DistractionToast from "./live/DistractionToast.jsx";
 import ForecastToast from "./live/ForecastToast.jsx";
@@ -25,7 +22,7 @@ import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import DriverMode from "./live/DriverMode.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, MouthIcon, HeadIcon, ChartIcon } from "./icons/Icons.jsx";
+import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon } from "./icons/Icons.jsx";
 
 // How long the calibration prompt keeps rendering (with a "leaving" class)
 // after calibration finishes, before actually unmounting - long enough for
@@ -50,6 +47,7 @@ export default function CameraStage({
   onTurnOffCamera,
   videoRef,
   canvasRef,
+  videoFrameRef,
   monitoringPaused,
 
   // --- Live readouts (only meaningful while cameraState === "live") ---
@@ -57,20 +55,10 @@ export default function CameraStage({
   fatigueState,
   fatigueStateClass,
   scorePercent,
-  perclos,
-  ear,
-  mar,
-  pitch,
-  yaw,
-  blinksPerMinute,
-  blinkRate,
-  avgBlinkDurationMs,
-  hasEnoughBlinkData,
-  lastBlinkAt,
+  // Still needed here for Driver mode's own HUD timer (see the
+  // <DriverMode> call below) even though the desktop metrics sidebar
+  // that used to also read it has moved to LiveScoreColumn.jsx.
   sessionStartTime,
-  earThreshold,
-  pitchBaseline,
-  isYawning,
 
   // --- Calibration + session controls ---
   calibrationStatus,
@@ -82,6 +70,9 @@ export default function CameraStage({
   // --- Alert toast ---
   alertBannerOpen,
   lastAlertContent,
+  // No longer shown by AlertToast itself (it now shows one of 3 fixed
+  // messages per state - see AlertToast.jsx) - still needed here only to
+  // pass through to Driver mode's own HUD, which keeps showing it.
   currentBreakTip,
   onSnooze,
   snoozeSecondsLeft,
@@ -89,14 +80,18 @@ export default function CameraStage({
   alarmRinging,
 
   // --- Attention / distraction ---
+  // Still needed here for Driver mode's own status word (see <DriverMode>
+  // below) - the Attention metric TILE that used to also read this now
+  // lives in LiveScoreColumn.jsx instead.
   attentionStatus,
-  yawBaseline,
   attentionAlertType,
   onDismissAttentionAlert,
 
   // --- Fatigue forecast ---
+  // Still needed here for Driver mode's own forecast line (see
+  // <DriverMode> below) - the full forecast detail (slope/R²/to-high) now
+  // lives in LiveScoreColumn.jsx's score card instead.
   forecastText,
-  forecastDetail, // { trend, slopePerMin, r2, minutesToHigh } | null
   forecastWarning,
   onDismissForecastWarning,
 
@@ -104,7 +99,6 @@ export default function CameraStage({
   eyeBreakPromptState, // "breakDue" | "verifying" | "done" | null
   eyeBreakVerifiedSeconds,
   onSkipEyeBreak,
-  nextEyeBreakText,
 
   // --- Session controls (control bar) ---
   sessionActive,
@@ -131,14 +125,6 @@ export default function CameraStage({
   // nicety, not something correctness depends on).
   onPanelMoveEnd,
 }) {
-  // Each metric card owns its own expand/collapse state independently -
-  // see MetricGroup.jsx's own comment on why this replaced one shared
-  // "Show details" toggle.
-  const [eyesExpanded, setEyesExpanded] = useState(false);
-  const [mouthExpanded, setMouthExpanded] = useState(false);
-  const [headExpanded, setHeadExpanded] = useState(false);
-  const [attentionExpanded, setAttentionExpanded] = useState(false);
-  const [forecastExpanded, setForecastExpanded] = useState(false);
   // Driver HUD's own camera-preview/landmark-overlay visibility - purely
   // local, presentational UI state (opacity only - see the classes applied
   // to .video-frame/.canvas-overlay below). detectFrame's per-frame
@@ -181,15 +167,6 @@ export default function CameraStage({
       delete window.__driverModeDebug.setLandmarksVisible;
     };
   }, []);
-  // Elapsed-since-session-start timestamp of the most recent blink ("when",
-  // clock-style - same convention as every other elapsed marker in this
-  // app, e.g. chart x-axes) - deliberately not a live-ticking "X ago" text,
-  // which would need to read the current time during render (an impure
-  // call React's rules disallow, since it'd make an identical render
-  // produce different output from one call to the next).
-  const lastBlinkElapsed =
-    lastBlinkAt != null && sessionStartTime != null ? formatElapsedClock(lastBlinkAt - sessionStartTime) : "—";
-
   // Every Framer Motion animation below (never the plain CSS
   // transitions/animations elsewhere in this file, which already go
   // through index.css's blanket prefers-reduced-motion rule) checks this
@@ -200,15 +177,6 @@ export default function CameraStage({
   // The idle/loading/error overlay crossfade, and the footer's mount/exit
   // fade (camera turned on/off).
   const fadeTransition = { duration: shouldReduceMotion ? 0 : 0.3, ease: "easeOut" };
-  // The metrics column's entrance: gauge, then the card group, staggered
-  // a little apart, each sliding in from the right as it fades in.
-  const sidebarVariants = {
-    hidden: {},
-    show: { transition: { staggerChildren: shouldReduceMotion ? 0 : 0.08, delayChildren: shouldReduceMotion ? 0 : 0.1 } },
-  };
-  const sidebarItemVariants = shouldReduceMotion
-    ? { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0 } } }
-    : { hidden: { opacity: 0, x: 24 }, show: { opacity: 1, x: 0, transition: { duration: 0.45, ease: "easeOut" } } };
 
   // The video's "status ring" color - neutral until a face is actually
   // being read, then it follows the current fatigue state.
@@ -255,7 +223,25 @@ export default function CameraStage({
       transition={panelTransition}
       onLayoutAnimationComplete={onPanelMoveEnd}
     >
+      {/* The only alert UI on the whole page - see AlertToast.jsx for why
+          it owns its own enter/leave/auto-dismiss timing locally. A
+          full-width banner ABOVE the camera frame (not an overlay inside
+          it), so its text has real room instead of fighting the video's
+          own corner buttons for space. Hidden in Driver mode -
+          DriverMode.jsx shows its own big state word/score instead. */}
+      {isLive && !isDriverMode && (
+        <AlertToast
+          alertBannerOpen={alertBannerOpen}
+          lastAlertContent={lastAlertContent}
+          onSnooze={onSnooze}
+          snoozeSecondsLeft={snoozeSecondsLeft}
+          onSilence={onSilence}
+          alarmRinging={alarmRinging}
+        />
+      )}
+
       <div
+        ref={videoFrameRef}
         className={
           "video-frame" +
           (highAlertActive ? " video-frame-alert-pulse" : "") +
@@ -319,6 +305,25 @@ export default function CameraStage({
                   Turn on camera
                 </button>
                 <p className="camera-privacy-note">Your video never leaves this device.</p>
+                {/* A light, static preview of what's coming - not a reuse of
+                    Stepper.jsx (which only mounts once isLive, and tracks
+                    real progress/highlights the current step); this is just
+                    a 3-word hint for someone who hasn't turned the camera on
+                    yet. */}
+                <ol className="idle-steps-hint" aria-label="How it works">
+                  <li>
+                    <CameraIcon />
+                    Camera
+                  </li>
+                  <li>
+                    <TargetIcon />
+                    Calibrate
+                  </li>
+                  <li>
+                    <EyeIcon />
+                    Monitor
+                  </li>
+                </ol>
               </motion.div>
             )}
 
@@ -412,43 +417,6 @@ export default function CameraStage({
             <div className="face-not-detected-badge">No face detected</div>
           )}
 
-          {/* Mobile-only compact copy of the fatigue gauge, overlaid in a
-              corner of the video itself - the full-size one further down
-              (.gauge-wrapper, in the sidebar) is for desktop. Both are
-              always rendered; CSS (live-gauge.css) shows exactly one per
-              breakpoint, same "render twice, hide one" technique used
-              throughout this redesign so the video/canvas tree itself
-              never has to change shape. Uses props this component already
-              receives - no new plumbing. */}
-          {isLive && !isDriverMode && (
-            <div className="video-gauge-overlay">
-              <FatigueGauge
-                value={scorePercent}
-                valueText={scorePercent}
-                label={fatigueState}
-                stateClass={fatigueStateClass}
-                size="md"
-              />
-            </div>
-          )}
-
-          {/* The only alert UI on the whole page - see AlertToast.jsx for
-              why it owns its own enter/leave/auto-dismiss timing locally.
-              Hidden in Driver mode - DriverMode.jsx shows its own big
-              state word/score instead; these toasts would be cramped on
-              the shrunk corner preview. */}
-          {isLive && !isDriverMode && (
-            <AlertToast
-              alertBannerOpen={alertBannerOpen}
-              lastAlertContent={lastAlertContent}
-              currentBreakTip={currentBreakTip}
-              onSnooze={onSnooze}
-              snoozeSecondsLeft={snoozeSecondsLeft}
-              onSilence={onSilence}
-              alarmRinging={alarmRinging}
-            />
-          )}
-
           {/* Eye-break prompt - next priority after a fatigue toast (which
               always wins and hides this), and ABOVE distraction/forecast:
               while a break is due/in progress, AppView already suppresses
@@ -509,12 +477,9 @@ export default function CameraStage({
   // flips, so the two visually cross-fade.
   const showCalibrationPrompt = useDelayedUnmount(!calibrationDone, CALIBRATION_PROMPT_EXIT_MS);
 
-  // One footer row below the WHOLE camera+sidebar row (a sibling of
-  // videoColumn/.live-sidebar in the return below, not nested inside the
-  // sidebar) - this is what lets the control bar match the camera box's
-  // own width/left edge while the wider pre-calibration prompt spans the
-  // full row instead (see .live-footer-prompt/.live-footer-controlbar in
-  // live-layout.css).
+  // A sibling of videoColumn in the return below, sharing its width for
+  // free (see live-layout.css's own comment on why this file no longer
+  // needs a cross-column width-matching trick).
   const liveFooter = (
     <motion.div
       key="footer"
@@ -574,10 +539,10 @@ export default function CameraStage({
   );
 
   // IMPORTANT: this always returns the SAME tree shape (a Fragment holding
-  // an optional Stepper and one .live-layout div with videoColumn as its
-  // first child) regardless of cameraState - only content INSIDE that
-  // shape is conditional. Before the camera is live there's no sidebar
-  // content yet (no gauge/metrics/controls to show), so that part is
+  // an optional Stepper/chip and one .live-layout div with videoColumn as
+  // its first child) regardless of cameraState - only content INSIDE that
+  // shape is conditional. Before the camera is live there's no footer
+  // content yet (no calibration prompt/controls to show), so that part is
   // simply omitted - but the div itself, and videoColumn's position as its
   // first child, never change. Switching to a different root element (e.g.
   // returning a bare div in one case and a Fragment+div in another) would
@@ -602,7 +567,16 @@ export default function CameraStage({
 
   return (
     <LayoutGroup>
-      {isLive && <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />}
+      {/* The full 3-step stepper only shows during setup; once monitoring
+          has actually started, it collapses to a small single-line chip
+          so the camera can move up into the freed space. */}
+      {isLive && !calibrationDone && <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />}
+      {isLive && calibrationDone && !isDriverMode && (
+        <p className="monitoring-chip">
+          <EyeIcon />
+          Monitoring
+        </p>
+      )}
       <div className={rootClassName}>
         {videoColumn}
 
@@ -640,143 +614,6 @@ export default function CameraStage({
             driverFirstName={driverFirstName}
           />
         )}
-
-        {/* AnimatePresence plays the sidebar's exit (fade+slide back out)
-            when isLive flips false (camera turned off) instead of it just
-            disappearing on the spot - the mirror image of its entrance
-            below. */}
-        <AnimatePresence>
-          {isLive && (
-            // display: contents on mobile - see live-layout.css - so these
-            // children flow directly into the same single column right
-            // after the video, giving "video, then gauge, then groups"
-            // with no extra mobile-specific markup. display:contents also
-            // means THIS element's own opacity/transform can't paint
-            // anything there - the fade/slide instead plays on its two
-            // real children (.gauge-wrapper/.metrics-group-list) below,
-            // via the variants/stagger propagated from here, so mobile
-            // still animates even though this particular box is invisible
-            // to layout. The footer (calibration prompt / control bar) is
-            // now a SIBLING of this sidebar, not nested inside it - see
-            // live-layout.css for why (equal-height grid row + the footer
-            // needing to match the camera box's width, not the sidebar's).
-            <motion.div
-              key="sidebar"
-              className="live-sidebar"
-              variants={sidebarVariants}
-              initial="hidden"
-              animate="show"
-              exit="hidden"
-            >
-              {/* Taken out of the stagger-animated motion.div tree as a plain
-                  wrapper - see .live-sidebar-inner in live-layout.css: at
-                  desktop widths it's absolutely positioned so this content
-                  can never inflate the grid row (and push the toolbar down)
-                  when a metric card expands. Variant propagation to the two
-                  motion.div children below goes through React context, not
-                  DOM adjacency, so this plain div doesn't affect their
-                  stagger animation. */}
-              <div className="live-sidebar-inner">
-                <motion.div className="gauge-wrapper" variants={sidebarItemVariants}>
-                  <FatigueGauge
-                    value={scorePercent}
-                    valueText={scorePercent}
-                    label={fatigueState}
-                    stateClass={fatigueStateClass}
-                    size="md"
-                  />
-                </motion.div>
-
-                <motion.div className="metrics-group-list" variants={sidebarItemVariants}>
-                  {/* Live/instant values only from here down - session
-                      totals (Total blinks, Slow blinks, Yawns, Nods,
-                      Distractions) were removed from this column: they now
-                      live exclusively on the Session analytics page
-                      (SummaryCards.jsx), so the same number is never shown
-                      in two places at once. */}
-                  <MetricGroup
-                    icon={EyeIcon}
-                    title="Eyes"
-                    primaryRows={[
-                      { label: "PERCLOS", value: `${perclos.toFixed(1)}%` },
-                      { label: "Blinks/min", value: blinksPerMinute },
-                    ]}
-                    secondaryRows={[
-                      { label: "EAR", value: ear.toFixed(3) },
-                      { label: "Eye-closed threshold", value: earThreshold.toFixed(3) },
-                      { label: "Blink rate", value: hasEnoughBlinkData ? `${blinkRate}/min` : "—" },
-                      { label: "Avg blink", value: hasEnoughBlinkData ? `${avgBlinkDurationMs}ms` : "—" },
-                      { label: "Last blink", value: lastBlinkElapsed },
-                    ]}
-                    expanded={eyesExpanded}
-                    onToggleExpanded={() => setEyesExpanded((prev) => !prev)}
-                  />
-                  <MetricGroup
-                    icon={MouthIcon}
-                    title="Mouth"
-                    primaryRows={[{ label: "MAR", value: mar.toFixed(3) }]}
-                    secondaryRows={[{ label: "Yawn state", value: isYawning ? "Yawning" : "Normal" }]}
-                    expanded={mouthExpanded}
-                    onToggleExpanded={() => setMouthExpanded((prev) => !prev)}
-                  />
-                  <MetricGroup
-                    icon={HeadIcon}
-                    title="Head"
-                    primaryRows={[
-                      { label: "Pitch", value: `${pitch.toFixed(1)}°` },
-                      { label: "Yaw", value: `${yaw.toFixed(1)}°` },
-                    ]}
-                    secondaryRows={[
-                      { label: "Pitch baseline", value: pitchBaseline !== null ? `${pitchBaseline.toFixed(1)}°` : "Not calibrated" },
-                      { label: "Yaw baseline", value: yawBaseline !== null ? `${yawBaseline.toFixed(1)}°` : "Not calibrated" },
-                    ]}
-                    expanded={headExpanded}
-                    onToggleExpanded={() => setHeadExpanded((prev) => !prev)}
-                  />
-                  <MetricGroup
-                    icon={TargetIcon}
-                    title="Attention"
-                    primaryRows={[
-                      {
-                        label: "Status",
-                        value: attentionStatus === "distracted" ? "Distracted" : attentionStatus === "away" ? "Away" : "Focused",
-                      },
-                    ]}
-                    secondaryRows={[{ label: "Next eye break", value: nextEyeBreakText }]}
-                    expanded={attentionExpanded}
-                    onToggleExpanded={() => setAttentionExpanded((prev) => !prev)}
-                    className="metric-group-attention"
-                  />
-                  <MetricGroup
-                    icon={ChartIcon}
-                    title="Forecast"
-                    primaryRows={[{ label: "Trend", value: forecastText }]}
-                    secondaryRows={[
-                      { label: "Slope", value: forecastDetail ? `${forecastDetail.slopePerMin.toFixed(1)}/min` : "—" },
-                      { label: "R²", value: forecastDetail ? forecastDetail.r2.toFixed(2) : "—" },
-                      {
-                        label: "To High",
-                        // Once already in High fatigue, "time to reach
-                        // High" is moot - "—" instead of a stale number.
-                        // Below 1 minute, say so plainly rather than
-                        // rounding down to a misleading "~0 min".
-                        value:
-                          fatigueState === "High fatigue" || forecastDetail?.minutesToHigh == null
-                            ? "—"
-                            : forecastDetail.minutesToHigh < 1
-                            ? "High fatigue imminent"
-                            : `~${Math.round(forecastDetail.minutesToHigh)} min`,
-                      },
-                    ]}
-                    expanded={forecastExpanded}
-                    onToggleExpanded={() => setForecastExpanded((prev) => !prev)}
-                    className="metric-group-forecast"
-                  />
-                </motion.div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* The footer's own mount/exit fade (camera on/off) - see
             liveFooter's definition above for why it's built as a

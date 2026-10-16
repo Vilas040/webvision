@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import "../App.css";
 // Registers the Chart.js building blocks the chart components need - must
@@ -42,6 +42,7 @@ import { createVoiceAnnouncer } from "../utils/voice.js";
 import { createDistractionDetector } from "../utils/attention.js";
 import { createFatigueForecaster } from "../utils/forecast.js";
 import { createEyeBreakScheduler, computeNextEyeBreakText } from "../utils/eyeBreak.js";
+import { isMonitoringActive, shouldShowAlertBanner } from "../utils/monitoring.js";
 import {
   createSessionRecorder,
   isSessionWorthSaving,
@@ -59,7 +60,6 @@ import {
   getCameraErrorMessage,
   isPermissionDeniedError,
   requestWakeLock,
-  requestFullscreen,
   exitFullscreen,
   lockLandscapeOrientation,
   unlockOrientation,
@@ -69,6 +69,7 @@ import { useReportDownload } from "../utils/report/useReportDownload.js";
 import AppShell from "./shell/AppShell.jsx";
 import CameraStage from "./CameraStage.jsx";
 import LiveLeftColumn from "./live/LiveLeftColumn.jsx";
+import LiveScoreColumn from "./live/LiveScoreColumn.jsx";
 import AnalyticsPanel from "./AnalyticsPanel.jsx";
 import HistoryTab from "./HistoryTab.jsx";
 import PerformancePanel from "./PerformancePanel.jsx";
@@ -254,22 +255,10 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   const { currentUser, currentUserId, isGuest, signOut, legacyImportCandidate } = useAuth();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-
-  // Drives the shared header's translucent scrolled background (see
-  // Header.jsx/header.css's .site-header-scrolled) - without this, the
-  // header stayed permanently transparent here (LandingPage.jsx has its
-  // own identical scroll listener, but AppView never passed `scrolled` at
-  // all), which is what let the sticky "WebVision" wordmark sit directly
-  // on top of the video with no backing once the page scrolled.
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    function handleScroll() {
-      setScrolled(window.scrollY > 8);
-    }
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  // The .video-frame div - see syncVideoAspect below for why this needs its
+  // own ref (CSS custom properties set here are inherited by .video-wrapper/
+  // .video-el inside it, AND read by .video-frame's own aspect-ratio rule).
+  const videoFrameRef = useRef(null);
 
   // --- Camera consent / lifecycle state ---
   // 0 = camera off/idle. Incrementing this (see handleTurnOnCamera and
@@ -285,9 +274,8 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
 
   const [ear, setEar] = useState(0);
   const [blinksPerMinute, setBlinksPerMinute] = useState(0);
-  // Rolling blink-quality stats (see blinkQuality.js) - blinkRate/avgBlinkDurationMs
-  // stay null (render "-") until hasEnoughBlinkData flips true.
-  const [blinkRate, setBlinkRate] = useState(null);
+  // Rolling blink-quality stats (see blinkQuality.js) - avgBlinkDurationMs
+  // stays null (render "-") until hasEnoughBlinkData flips true.
   const [avgBlinkDurationMs, setAvgBlinkDurationMs] = useState(null);
   const [hasEnoughBlinkData, setHasEnoughBlinkData] = useState(false);
   const [mar, setMar] = useState(0);
@@ -298,18 +286,6 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // spec; computeHeadPose itself and every detection/distraction decision
   // that already reads currentYaw are completely unchanged.
   const [yaw, setYaw] = useState(0);
-  // Display-only mirrors of earThresholdRef/manualPitchBaselineRef/the
-  // per-frame isYawning check below - read-only, never fed back into
-  // detection/scoring, added purely so the metric cards' per-card details
-  // (section B of the restructure) have something to show. Set at the same
-  // two places the refs themselves are set/reset (the calibration-done
-  // branch and handleTurnOffCamera).
-  const [earThreshold, setEarThreshold] = useState(EAR_THRESHOLD);
-  const [pitchBaseline, setPitchBaseline] = useState(null);
-  const [isYawning, setIsYawning] = useState(false);
-  // Calibrated yaw baseline - same role/lifecycle as pitchBaseline above,
-  // just for left/right head rotation instead of up/down.
-  const [yawBaseline, setYawBaseline] = useState(null);
 
   // --- Distraction / attention state ---
   const [attentionStatus, setAttentionStatus] = useState("focused"); // "focused" | "distracted" | "away"
@@ -341,6 +317,13 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // --- Milestone 6 display state ---
   const [faceDetected, setFaceDetected] = useState(false);
   const [perclos, setPerclos] = useState(0);
+  // Already computed every frame for the fatigue score (see detectFrame's
+  // own yawnsInWindow local below) - this just surfaces that same value
+  // for the Live page's "Yawns" metric tile, same "already-computed,
+  // just not yet in state" pattern perclos itself follows. Named
+  // differently from detectFrame's own local `yawnsInWindow` purely to
+  // avoid shadowing it.
+  const [yawnsInWindowCount, setYawnsInWindowCount] = useState(0);
   const [microsleepActive, setMicrosleepActive] = useState(false);
   // Mirrors alarmControllerRef.current.isRinging() for render - a ref alone
   // wouldn't re-render the toast's Silence button when the alarm starts/
@@ -407,6 +390,11 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // The Attention card's "Next eye break" row text - same "only update on
   // an actual change" idiom as forecastText.
   const [nextEyeBreakText, setNextEyeBreakText] = useState("—");
+  // Pure display math over the scheduler's own getFocusedMs()/
+  // getMsUntilDue() getters (eyeBreak.js) - drives the Eye break card's
+  // thin progress bar. Not the scheduler's real state in any way; see
+  // refreshNextEyeBreakText below for how it's computed.
+  const [eyeBreakProgressPercent, setEyeBreakProgressPercent] = useState(0);
 
   // --- Driver mode state ---
   const [isDriverMode, setIsDriverMode] = useState(false);
@@ -829,7 +817,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     // Same gate as the recordFrame call below: no real session exists until
     // calibration is done, and "Stop session" should actually stop
     // recording even though the camera/detection loop keeps running.
-    if (calibrationStatusRef.current !== "done" || !sessionActiveRef.current) return null;
+    if (!isMonitoringActive(calibrationStatusRef.current) || !sessionActiveRef.current) return null;
     // Returned so a caller (forecastWarning's hit/miss tracking) can later
     // mutate this exact event (e.g. add an `outcome` field) - every other
     // existing call site already ignores this return value.
@@ -862,7 +850,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
 
     if (result.justEnteredDistracted || result.justEnteredAway) {
       const type = result.justEnteredAway ? "away" : "distracted";
-      if (calibrationStatusRef.current === "done" && sessionActiveRef.current) {
+      if (isMonitoringActive(calibrationStatusRef.current) && sessionActiveRef.current) {
         sessionRecorderRef.current.startDistractionEpisode(Date.now(), type);
       }
 
@@ -884,7 +872,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
 
     if (result.justExited) {
       setAttentionAlertType(null);
-      if (calibrationStatusRef.current === "done" && sessionActiveRef.current) {
+      if (isMonitoringActive(calibrationStatusRef.current) && sessionActiveRef.current) {
         sessionRecorderRef.current.endDistractionEpisode(Date.now());
         const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
         setCurrentSummary(snapshot.summary);
@@ -905,6 +893,18 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       driverMode,
     });
     setNextEyeBreakText((prev) => (prev === text ? prev : text));
+
+    // Ratio-based (focusedMs / (focusedMs + msUntilDue)) rather than
+    // focusedMs/intervalMs, so this stays correct regardless of which
+    // intervalMs a given scheduler instance was built with (it's
+    // recreated with a user-configurable interval elsewhere) - pure
+    // display math over two already-computed getters, never touching the
+    // scheduler itself.
+    const focusedMs = eyeBreakSchedulerRef.current.getFocusedMs();
+    const msUntilDue = eyeBreakSchedulerRef.current.getMsUntilDue();
+    const totalMs = focusedMs + msUntilDue;
+    const progressPercent = calibrated && totalMs > 0 ? Math.min(100, (focusedMs / totalMs) * 100) : 0;
+    setEyeBreakProgressPercent((prev) => (prev === progressPercent ? prev : progressPercent));
   }
 
   // Reacts to an eyeBreakSchedulerRef.current.update() result (see
@@ -1038,6 +1038,24 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     }
   }
 
+  // Sets --video-aspect (App.css's .video-el, driver-mode.css's .video-frame
+  // override) from the REAL stream's own resolution the moment it's known,
+  // instead of the hardcoded 16:9/4:3 guesses the camera used to be forced
+  // into - the webcam is actually 4:3, so without this there were black
+  // bars either side of a 16:9 box. Same call pattern as syncCanvasSize
+  // right above (every detectFrame as a fallback, plus resize/
+  // orientationchange) - cheap (one style property write, skipped
+  // entirely if the ratio hasn't changed) and idempotent.
+  function syncVideoAspect() {
+    const video = videoRef.current;
+    const frame = videoFrameRef.current;
+    if (!video || !frame || !video.videoWidth || !video.videoHeight) return;
+    const ratio = `${video.videoWidth} / ${video.videoHeight}`;
+    if (frame.style.getPropertyValue("--video-aspect") !== ratio) {
+      frame.style.setProperty("--video-aspect", ratio);
+    }
+  }
+
   // Keeps the canvas aligned with the video, and the mobile-FPS-cap flag
   // up to date, whenever the window resizes or the phone is rotated.
   // (detectFrame also calls syncCanvasSize every frame as a fallback, but
@@ -1049,6 +1067,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     function handleViewportChange() {
       isMobileRef.current = isSmallScreen();
       syncCanvasSize();
+      syncVideoAspect();
     }
     window.addEventListener("resize", handleViewportChange);
     window.addEventListener("orientationchange", handleViewportChange);
@@ -1081,24 +1100,28 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     };
   }, [cameraAttempt]);
 
-  // Driver mode: best-effort fullscreen + landscape lock while active (see
-  // driver-mode.css's own comment for why min-height/scroll-locking the
-  // page is ALSO needed - the real Fullscreen API alone doesn't solve
-  // that). The existing wake lock (above) is untouched - it's already
-  // held for as long as the camera is on, Driver mode or not.
+  // Driver mode: landscape lock while active (see driver-mode.css's own
+  // comment for why min-height/scroll-locking the page is what actually
+  // gives it a full-viewport look - NOT the real Fullscreen API, which is
+  // never auto-requested any more: Edge's scareware blocker flags pages
+  // that go fullscreen via script AND play an alarm, which is exactly what
+  // this page can do. Real fullscreen is now only ever entered via the
+  // user's own click on DriverMode.jsx's Fullscreen button - a genuine user
+  // gesture satisfies both Edge's heuristic and the API itself. The
+  // existing wake lock (above) is untouched - it's already held for as
+  // long as the camera is on, Driver mode or not.
   useEffect(() => {
     if (!isDriverMode) return undefined;
 
     window.scrollTo(0, 0);
     document.body.classList.add("driver-mode-no-scroll");
-    requestFullscreen(document.documentElement);
     lockLandscapeOrientation();
 
-    // The browser's OWN Esc handling (or a phone's swipe-out-of-fullscreen
-    // gesture) can exit real fullscreen without ever going through
-    // DriverMode.jsx's own Exit button/Esc listener - this keeps
-    // isDriverMode in sync with that, instead of leaving the CSS overlay
-    // up with no real fullscreen underneath it.
+    // Only matters if the user pressed the Fullscreen button below - keeps
+    // isDriverMode in sync with the browser's OWN Esc handling (or a
+    // phone's swipe-out-of-fullscreen gesture), which can exit real
+    // fullscreen without ever going through DriverMode.jsx's own Exit
+    // button/Esc listener.
     function handleFullscreenChange() {
       if (!document.fullscreenElement) setIsDriverMode(false);
     }
@@ -1530,6 +1553,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       }
 
       syncCanvasSize();
+      syncVideoAspect();
 
       // Run the model on the current video frame. `performance.now()` gives
       // it a timestamp so it knows this frame comes after the last one.
@@ -1578,6 +1602,10 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
 
         const now = performance.now();
 
+        // A face WAS found this frame - true regardless of calibration
+        // status, unlike everything scored/alerted below.
+        setFaceDetected(true);
+
         // Raw EAR/MAR for this frame (always computed/displayed, regardless
         // of calibration or pause state below).
         const avgEAR = calculateAverageEAR(landmarks, canvas.width, canvas.height);
@@ -1601,10 +1629,15 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
             lastPitchLogTime = now;
             console.log(`[pitch check] pitch=${currentPitch.toFixed(1)}deg`);
           }
-          const didNod = headNodDetectorRef.current.update(currentPitch, now);
+          // Raw pitch/yaw display always updates, same as avgEAR/avgMAR
+          // above - only the nod DETECTOR (which feeds the fatigue score)
+          // is gated on calibration being done.
           setPitch(currentPitch);
           setYaw(currentYaw);
-          if (didNod) recordSessionEvent("nod", Date.now());
+          if (isMonitoringActive(calibrationStatusRef.current)) {
+            const didNod = headNodDetectorRef.current.update(currentPitch, now);
+            if (didNod) recordSessionEvent("nod", Date.now());
+          }
         }
 
         // --- Calibration: feed samples while running, apply results once done ---
@@ -1625,9 +1658,6 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
             earThresholdRef.current = newThreshold;
             manualPitchBaselineRef.current = baselinePitch;
             manualYawBaselineRef.current = baselineYaw;
-            setEarThreshold(newThreshold);
-            setPitchBaseline(baselinePitch);
-            setYawBaseline(baselineYaw);
 
             // Rebuild the detectors that depend on the calibrated values.
             blinkDetectorRef.current = createBlinkDetector({ threshold: newThreshold });
@@ -1655,7 +1685,6 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
             setEyeBreakVerifiedSeconds(0);
 
             setBlinksPerMinute(0);
-            setBlinkRate(null);
             setAvgBlinkDurationMs(null);
             setHasEnoughBlinkData(false);
 
@@ -1668,328 +1697,345 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
           }
         }
 
-        // --- Pause condition: don't trust EAR while looking away or yawning ---
-        const pitchBaseline =
-          manualPitchBaselineRef.current !== null
-            ? manualPitchBaselineRef.current
-            : headNodDetectorRef.current.getBaseline();
-        const isPitchOff =
-          currentPitch !== null &&
-          pitchBaseline !== null &&
-          Math.abs(currentPitch - pitchBaseline) > HEAD_PITCH_PAUSE_DEG;
-        const isYawning = avgMAR > MAR_THRESHOLD;
-        setIsYawning(isYawning);
-        const isPaused = isPitchOff || isYawning;
+        // Score/PERCLOS/microsleep/alerts/forecast/distraction/eye-break
+        // must never run or display before calibration is actually done -
+        // see monitoring.js. The else branch below keeps every display
+        // value at a neutral "not monitoring yet" state every frame, so a
+        // stale score/state/alarm from a previous session (or an earlier,
+        // now-superseded calibration) can never linger on screen - see
+        // resetDetectionState for the complementary reset on camera/
+        // calibration START.
+        if (isMonitoringActive(calibrationStatusRef.current)) {
+          // --- Pause condition: don't trust EAR while looking away or yawning ---
+          const pitchBaseline =
+            manualPitchBaselineRef.current !== null
+              ? manualPitchBaselineRef.current
+              : headNodDetectorRef.current.getBaseline();
+          const isPitchOff =
+            currentPitch !== null &&
+            pitchBaseline !== null &&
+            Math.abs(currentPitch - pitchBaseline) > HEAD_PITCH_PAUSE_DEG;
+          const isYawning = avgMAR > MAR_THRESHOLD;
+          const isPaused = isPitchOff || isYawning;
 
-        // Yawn detection always runs (it's what defines isYawning above, and
-        // yawns should still be counted/feed the fatigue score either way).
-        const didYawn = yawnDetectorRef.current.update(avgMAR, now);
-        if (didYawn) recordSessionEvent("yawn", Date.now());
+          // Yawn detection always runs (it's what defines isYawning above, and
+          // yawns should still be counted/feed the fatigue score either way).
+          const didYawn = yawnDetectorRef.current.update(avgMAR, now);
+          if (didYawn) recordSessionEvent("yawn", Date.now());
 
-        // True only on the exact frame a microsleep begins (set inside the
-        // block below) - this is what's allowed to bypass the alert
-        // cooldown, never "a microsleep happens to still be going on".
-        let microsleepJustStarted = false;
+          // True only on the exact frame a microsleep begins (set inside the
+          // block below) - this is what's allowed to bypass the alert
+          // cooldown, never "a microsleep happens to still be going on".
+          let microsleepJustStarted = false;
 
-        if (!isPaused) {
-          const didBlink = blinkDetectorRef.current.update(avgEAR, now);
-          if (didBlink) {
-            const blinkDurationMs = blinkDetectorRef.current.getLastBlinkDurationMs();
-            recordSessionEvent("blink", Date.now(), { durationMs: blinkDurationMs });
-            blinkQualityRef.current.recordBlink(blinkDurationMs, now);
-          }
-
-          const isClosed = avgEAR < earThresholdRef.current;
-          perclosTrackerRef.current.update(isClosed, now);
-
-          // How long the eyes have been continuously OPEN - feeds the
-          // looping alarm's own microsleep-recovery condition below (a full
-          // continuous second, deliberately slower than the microsleep
-          // tracker's instant isClosed flip, so one noisy frame right as
-          // someone wakes up can't prematurely cut the alarm). Scoped
-          // inside this same !isPaused guard as isClosed itself, for the
-          // same reason the microsleep tracker's own update is - EAR is
-          // untrusted while paused, so this shouldn't advance then either.
-          if (isClosed) {
-            eyesOpenSinceRef.current = null;
-          } else if (eyesOpenSinceRef.current === null) {
-            eyesOpenSinceRef.current = now;
-          }
-
-          // Read the previous frame's flag before overwriting it, so a
-          // microsleep event is logged once per episode (the moment it
-          // starts), not on every frame it continues. microsleepJustStarted
-          // is also used below to let the very first alert of a microsleep
-          // skip the cooldown - see the comment there for why that used to
-          // be wrong.
-          const wasMicrosleepActive = microsleepActiveRef.current;
-          microsleepActiveRef.current = microsleepTrackerRef.current.update(isClosed, now);
-          setMicrosleepActive(microsleepActiveRef.current);
-          if (!wasMicrosleepActive && microsleepActiveRef.current) {
-            microsleepJustStarted = true;
-            recordSessionEvent("microsleep", Date.now());
-          }
-        }
-        setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
-
-        // Rounded before setState so React's Object.is bailout actually skips a
-        // re-render when nothing meaningfully changed, instead of a fresh float
-        // (which can differ by a tiny fraction frame-to-frame) always re-rendering.
-        const blinkQualitySnapshot = blinkQualityRef.current.getSnapshot(now);
-        const roundedBlinkRate =
-          blinkQualitySnapshot.blinkRate == null ? null : Math.round(blinkQualitySnapshot.blinkRate);
-        const roundedAvgBlinkDurationMs =
-          blinkQualitySnapshot.avgBlinkDurationMs == null
-            ? null
-            : Math.round(blinkQualitySnapshot.avgBlinkDurationMs);
-        setBlinkRate(roundedBlinkRate);
-        setAvgBlinkDurationMs(roundedAvgBlinkDurationMs);
-        setHasEnoughBlinkData(blinkQualitySnapshot.hasEnoughData);
-
-        // --- Fatigue score: PERCLOS + recent yawns + recent nods, smoothed ---
-        const currentPerclos = perclosTrackerRef.current.getPerclos();
-        const yawnsInWindow = yawnDetectorRef.current.getYawnsInWindow(now, FATIGUE_EVENT_WINDOW_MS);
-        const nodsInWindow = headNodDetectorRef.current.getNodsInWindow(now, FATIGUE_EVENT_WINDOW_MS);
-        const rawScore = computeRawFatigueScore({
-          perclos: currentPerclos,
-          yawnsInWindow,
-          nodsInWindow,
-        });
-        const smoothedScore = applyEma(fatigueScoreRef.current, rawScore);
-        fatigueScoreRef.current = smoothedScore;
-
-        setPerclos(currentPerclos);
-        setFatigueScore(smoothedScore);
-        // Kept as a local variable (not just React state) so the alert
-        // check right below always sees this frame's value immediately -
-        // setFatigueState() is async and wouldn't be readable yet.
-        const currentFatigueState = getFatigueState(smoothedScore, microsleepActiveRef.current);
-        fatigueStateRef.current = currentFatigueState;
-        setFatigueState(currentFatigueState);
-        setFaceDetected(true);
-
-        // --- Distraction / attention: yaw+pitch vs. calibrated baseline ---
-        // Gated on calibration being done, same as blink/yawn/nod/microsleep
-        // above, and skipped entirely while a microsleep is active - eyes-
-        // closed drowsiness logic takes priority, so the distraction state
-        // machine is simply frozen (not evaluated) for frames like that,
-        // rather than racing it for the same "what's wrong right now" slot.
-        if (calibrationStatusRef.current === "done" && !microsleepActiveRef.current) {
-          if (currentPitch !== null && currentYaw !== null) {
-            const yawBaselineForAttention = manualYawBaselineRef.current ?? 0;
-            const pitchBaselineForAttention = manualPitchBaselineRef.current ?? 0;
-            const attentionResult = distractionDetectorRef.current.update({
-              yawOffsetDeg: currentYaw - yawBaselineForAttention,
-              pitchDropDeg: pitchBaselineForAttention - currentPitch,
-              faceDetected: true,
-              nowMs: now,
-            });
-            distractionResultRef.current = attentionResult;
-            if (attentionResult.status !== attentionStatusRef.current) {
-              attentionStatusRef.current = attentionResult.status;
-              setAttentionStatus(attentionResult.status);
+          if (!isPaused) {
+            const didBlink = blinkDetectorRef.current.update(avgEAR, now);
+            if (didBlink) {
+              const blinkDurationMs = blinkDetectorRef.current.getLastBlinkDurationMs();
+              recordSessionEvent("blink", Date.now(), { durationMs: blinkDurationMs });
+              blinkQualityRef.current.recordBlink(blinkDurationMs, now);
             }
-            handleAttentionTransitions(attentionResult, now, currentFatigueState !== "Alert");
 
-            // --- Eye-break reminder: only while enabled and not in Driver
-            // mode (there is no flag for either inside eyeBreak.js itself -
-            // simply not calling update() is what pauses it, same as
-            // document.hidden already pauses every detector for free).
-            if (eyeBreakRemindersEnabledRef.current && !isDriverModeRef.current) {
-              const eyeBreakResult = eyeBreakSchedulerRef.current.update({
-                nowMs: now,
-                faceDetected: true,
-                attentionStatus: attentionResult.status,
+            const isClosed = avgEAR < earThresholdRef.current;
+            perclosTrackerRef.current.update(isClosed, now);
+
+            // How long the eyes have been continuously OPEN - feeds the
+            // looping alarm's own microsleep-recovery condition below (a full
+            // continuous second, deliberately slower than the microsleep
+            // tracker's instant isClosed flip, so one noisy frame right as
+            // someone wakes up can't prematurely cut the alarm). Scoped
+            // inside this same !isPaused guard as isClosed itself, for the
+            // same reason the microsleep tracker's own update is - EAR is
+            // untrusted while paused, so this shouldn't advance then either.
+            if (isClosed) {
+              eyesOpenSinceRef.current = null;
+            } else if (eyesOpenSinceRef.current === null) {
+              eyesOpenSinceRef.current = now;
+            }
+
+            // Read the previous frame's flag before overwriting it, so a
+            // microsleep event is logged once per episode (the moment it
+            // starts), not on every frame it continues. microsleepJustStarted
+            // is also used below to let the very first alert of a microsleep
+            // skip the cooldown - see the comment there for why that used to
+            // be wrong.
+            const wasMicrosleepActive = microsleepActiveRef.current;
+            microsleepActiveRef.current = microsleepTrackerRef.current.update(isClosed, now);
+            setMicrosleepActive(microsleepActiveRef.current);
+            if (!wasMicrosleepActive && microsleepActiveRef.current) {
+              microsleepJustStarted = true;
+              recordSessionEvent("microsleep", Date.now());
+            }
+          }
+          setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
+
+          // Rounded before setState so React's Object.is bailout actually skips a
+          // re-render when nothing meaningfully changed, instead of a fresh float
+          // (which can differ by a tiny fraction frame-to-frame) always re-rendering.
+          const blinkQualitySnapshot = blinkQualityRef.current.getSnapshot(now);
+          const roundedAvgBlinkDurationMs =
+            blinkQualitySnapshot.avgBlinkDurationMs == null
+              ? null
+              : Math.round(blinkQualitySnapshot.avgBlinkDurationMs);
+          setAvgBlinkDurationMs(roundedAvgBlinkDurationMs);
+          setHasEnoughBlinkData(blinkQualitySnapshot.hasEnoughData);
+
+          // --- Fatigue score: PERCLOS + recent yawns + recent nods, smoothed ---
+          const currentPerclos = perclosTrackerRef.current.getPerclos();
+          const yawnsInWindow = yawnDetectorRef.current.getYawnsInWindow(now, FATIGUE_EVENT_WINDOW_MS);
+          const nodsInWindow = headNodDetectorRef.current.getNodsInWindow(now, FATIGUE_EVENT_WINDOW_MS);
+          const rawScore = computeRawFatigueScore({
+            perclos: currentPerclos,
+            yawnsInWindow,
+            nodsInWindow,
+          });
+          const smoothedScore = applyEma(fatigueScoreRef.current, rawScore);
+          fatigueScoreRef.current = smoothedScore;
+
+          setPerclos(currentPerclos);
+          setYawnsInWindowCount(yawnsInWindow);
+          setFatigueScore(smoothedScore);
+          // Kept as a local variable (not just React state) so the alert
+          // check right below always sees this frame's value immediately -
+          // setFatigueState() is async and wouldn't be readable yet.
+          const currentFatigueState = getFatigueState(smoothedScore, microsleepActiveRef.current);
+          fatigueStateRef.current = currentFatigueState;
+          setFatigueState(currentFatigueState);
+
+          // --- Distraction / attention: yaw+pitch vs. calibrated baseline ---
+          // Calibration being done is already guaranteed by the outer gate
+          // this whole section now lives inside - skipped entirely while a
+          // microsleep is active, though: eyes-closed drowsiness logic takes
+          // priority, so the distraction state machine is simply frozen (not
+          // evaluated) for frames like that, rather than racing it for the
+          // same "what's wrong right now" slot.
+          if (!microsleepActiveRef.current) {
+            if (currentPitch !== null && currentYaw !== null) {
+              const yawBaselineForAttention = manualYawBaselineRef.current ?? 0;
+              const pitchBaselineForAttention = manualPitchBaselineRef.current ?? 0;
+              const attentionResult = distractionDetectorRef.current.update({
                 yawOffsetDeg: currentYaw - yawBaselineForAttention,
                 pitchDropDeg: pitchBaselineForAttention - currentPitch,
+                faceDetected: true,
+                nowMs: now,
               });
-              handleEyeBreakTransitions(eyeBreakResult, now);
-            } else {
-              eyeBreakPromptVisibleRef.current = false;
-              refreshNextEyeBreakText({ calibrated: true, driverMode: isDriverModeRef.current });
-            }
-          }
-        }
-
-        // --- Fatigue forecast: fit a trend line to the smoothed score, and
-        // warn before High if it's genuinely rising (see utils/forecast.js).
-        // Gated on calibration being done only - unlike distraction above,
-        // this keeps running straight through a microsleep, since the
-        // trend itself doesn't stop being real just because the eyes are
-        // briefly closed for a couple of seconds.
-        if (calibrationStatusRef.current === "done") {
-          const forecast = forecasterRef.current.update(smoothedScore, now);
-          const forecastReady = forecasterRef.current.isReady(now);
-          // Once already in High fatigue, a "time to reach High" projection
-          // is moot - say so plainly instead of showing a stale/confusing
-          // trend read. Below 1 minute, "~0 min" would misleadingly read as
-          // "no time left" rather than "almost there" - "imminent" instead.
-          const nextForecastText =
-            currentFatigueState === "High fatigue"
-              ? "Already in High fatigue"
-              : !forecastReady
-              ? "Gathering data…"
-              : forecast.trend === "rising"
-              ? forecast.minutesToHigh != null
-                ? forecast.minutesToHigh < 1
-                  ? "High fatigue imminent"
-                  : `Rising (High in ~${Math.round(forecast.minutesToHigh)} min)`
-                : "Stable"
-              : forecast.trend === "falling"
-              ? "Falling"
-              : "Stable";
-          setForecastText((prev) => (prev === nextForecastText ? prev : nextForecastText));
-          const minutesToHighForDisplay = forecastReady ? forecast.minutesToHigh : null;
-          setLiveForecast(forecastReady ? forecast : null);
-
-          resolvePendingForecastWarnings(currentFatigueState, now);
-          handleForecastWarning(
-            currentFatigueState,
-            minutesToHighForDisplay,
-            now,
-            Date.now(),
-            currentFatigueState !== "Alert"
-          );
-        }
-
-        // --- Alerts: beep/notify if allowed (only while a face is actually
-        // being read, so a frozen/stale fatigue state can't trigger one) ---
-        if (currentFatigueState === "Mild fatigue" || currentFatigueState === "High fatigue") {
-          // A microsleep STARTING is urgent enough to skip the cooldown
-          // (but not the snooze - see createAlertCooldownTracker's comment
-          // on why). This used to read microsleepActiveRef.current instead
-          // of microsleepJustStarted, which stays true for every frame of
-          // an entire microsleep (2-4+ seconds at ~30fps) - that made the
-          // cooldown check get skipped on every one of those frames, so a
-          // single microsleep logged/played dozens of "alerts" instead of
-          // one. microsleepJustStarted is only true on the one frame the
-          // microsleep begins, so the bypass now only ever applies once.
-          const bypassCooldown = microsleepJustStarted;
-          const alertAllowed = alertCooldownTrackerRef.current.shouldFire(currentFatigueState, now, {
-            bypassCooldown,
-          });
-
-          if (alertAllowed) {
-            recordSessionEvent("alert", Date.now());
-
-            // Mild still plays its own one-shot note here, exactly as
-            // before. High fatigue/microsleep's sound is the continuous
-            // alarm below instead - it must not wait for this cooldown
-            // (otherwise a sustained danger would stay silent for up to a
-            // minute at a time), so it's handled separately, unconditionally,
-            // every frame.
-            if (currentFatigueState === "Mild fatigue") {
-              if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
-                playMildAlert(audioContextRef.current, masterGainRef.current);
+              distractionResultRef.current = attentionResult;
+              if (attentionResult.status !== attentionStatusRef.current) {
+                attentionStatusRef.current = attentionResult.status;
+                setAttentionStatus(attentionResult.status);
               }
-              if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
-                voiceAnnouncerRef.current?.announceMild(now);
+              handleAttentionTransitions(attentionResult, now, currentFatigueState !== "Alert");
+
+              // --- Eye-break reminder: only while enabled and not in Driver
+              // mode (there is no flag for either inside eyeBreak.js itself -
+              // simply not calling update() is what pauses it, same as
+              // document.hidden already pauses every detector for free).
+              if (eyeBreakRemindersEnabledRef.current && !isDriverModeRef.current) {
+                const eyeBreakResult = eyeBreakSchedulerRef.current.update({
+                  nowMs: now,
+                  faceDetected: true,
+                  attentionStatus: attentionResult.status,
+                  yawOffsetDeg: currentYaw - yawBaselineForAttention,
+                  pitchDropDeg: pitchBaselineForAttention - currentPitch,
+                });
+                handleEyeBreakTransitions(eyeBreakResult, now);
+              } else {
+                eyeBreakPromptVisibleRef.current = false;
+                refreshNextEyeBreakText({ calibrated: true, driverMode: isDriverModeRef.current });
               }
             }
-
-            const canNotify =
-              typeof Notification !== "undefined" && Notification.permission === "granted";
-            if (
-              currentFatigueState === "High fatigue" &&
-              notificationsEnabledRef.current &&
-              document.hidden &&
-              canNotify
-            ) {
-              new Notification("WebVision", {
-                body: microsleepActiveRef.current
-                  ? "Microsleep detected"
-                  : "High fatigue detected",
-              });
-            }
           }
-        }
 
-        // --- Recovery voice announcement (High fatigue -> back to Alert) ---
-        // Purely observes currentFatigueState's own transitions - nothing
-        // here computes or changes the fatigue score/state itself. Fires
-        // once per episode (latches true the moment High is seen, fires
-        // and resets the moment Alert is reached again), so a session that
-        // dips High -> Mild -> Alert still gets exactly one "Welcome back".
-        if (currentFatigueState === "High fatigue") {
-          wasHighFatigueRef.current = true;
-        } else if (currentFatigueState === "Alert" && wasHighFatigueRef.current) {
-          wasHighFatigueRef.current = false;
-          if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
-            voiceAnnouncerRef.current?.announceRecovery(now);
-          }
-        }
+          // --- Fatigue forecast: fit a trend line to the smoothed score, and
+          // warn before High if it's genuinely rising (see utils/forecast.js).
+          // Calibration being done is already guaranteed by the outer gate -
+          // unlike distraction above, this keeps running straight through a
+          // microsleep, since the trend itself doesn't stop being real just
+          // because the eyes are briefly closed for a couple of seconds.
+          {
+            const forecast = forecasterRef.current.update(smoothedScore, now);
+            const forecastReady = forecasterRef.current.isReady(now);
+            // Once already in High fatigue, a "time to reach High" projection
+            // is moot - say so plainly instead of showing a stale/confusing
+            // trend read. Below 1 minute, "~0 min" would misleadingly read as
+            // "no time left" rather than "almost there" - "imminent" instead.
+            const nextForecastText =
+              currentFatigueState === "High fatigue"
+                ? "Already in High fatigue"
+                : !forecastReady
+                ? "Gathering data…"
+                : forecast.trend === "rising"
+                ? forecast.minutesToHigh != null
+                  ? forecast.minutesToHigh < 1
+                    ? "High fatigue imminent"
+                    : `Rising (High in ~${Math.round(forecast.minutesToHigh)} min)`
+                  : "Stable"
+                : forecast.trend === "falling"
+                ? "Falling"
+                : "Stable";
+            setForecastText((prev) => (prev === nextForecastText ? prev : nextForecastText));
+            const minutesToHighForDisplay = forecastReady ? forecast.minutesToHigh : null;
+            setLiveForecast(forecastReady ? forecast : null);
 
-        // --- The looping alarm (High fatigue / microsleep) ------------------
-        // Independent of the cooldown tracker above (which still only
-        // throttles session recording/notifications to once per 60s) - a
-        // continuous danger alarm must start the instant High fatigue
-        // begins and keep ringing through it, not wait for a cooldown
-        // window. See decideAlarmAction's own comment for the exact rules;
-        // this just stores its returned sticky flags back into their refs
-        // and acts on its decision. navigator.vibrate is handled entirely
-        // inside the alarm controller now (repeating while it rings,
-        // cancelled when it stops), not here.
-        const eyesOpenDurationMs =
-          eyesOpenSinceRef.current === null ? 0 : now - eyesOpenSinceRef.current;
-        const alarmDecision = decideAlarmAction({
-          fatigueState: currentFatigueState,
-          microsleepActive: microsleepActiveRef.current,
-          eyesOpenDurationMs,
-          isRinging: alarmControllerRef.current?.isRinging() ?? false,
-          ringingForMicrosleep: ringingForMicrosleepRef.current,
-          silenced: alarmSilencedRef.current,
-          soundEnabled: soundEnabledRef.current,
-          isSnoozed: alertCooldownTrackerRef.current.isSnoozed(now),
-        });
-        ringingForMicrosleepRef.current = alarmDecision.ringingForMicrosleep;
-        alarmSilencedRef.current = alarmDecision.silenced;
-        if (alarmDecision.action === "start") {
-          startAlarm();
-        } else if (alarmDecision.action === "stop") {
-          stopAlarm();
-        }
-
-        // --- Session recording: cheap every frame; only touches chart
-        // state roughly every SAMPLE_INTERVAL_MS (see recordFrame's comment
-        // in session.js) so the 30fps loop above is never slowed down by a
-        // chart re-render. Date.now() is used here (not `now`/performance.now())
-        // because sessions need real calendar timestamps for display.
-        //
-        // Gated on calibration actually being done (there's no real session,
-        // and no sessionStartTime, until then - see beginSessionRecording's
-        // own comment) AND the session still being active (otherwise "Stop
-        // session" wouldn't actually stop recording while the camera/
-        // detection loop keeps running). Recording frames before calibration
-        // finished used to let samples/events land in the recorder (and then
-        // in liveChartSamples/currentSummary) while sessionStartTime was
-        // still null, which is exactly how a sample's raw epoch timestamp
-        // ended up formatted as if it were an elapsed duration, and how
-        // secondsAlert/Mild/High could already be nonzero while the
-        // Duration card still read 0.
-        if (calibrationStatusRef.current === "done" && sessionActiveRef.current) {
-          const newSample = sessionRecorderRef.current.recordFrame({
-            nowMs: Date.now(),
-            score: smoothedScore,
-            perclos: currentPerclos,
-            ear: avgEAR,
-            bpm: blinkDetectorRef.current.getBlinksPerMinute(now),
-            avgBlinkMs: blinkQualitySnapshot.hasEnoughData ? roundedAvgBlinkDurationMs : 0,
-            fatigueState: currentFatigueState,
-            // Always true here - this whole branch only runs when a face was
-            // found this frame (see the `else` below). Passed explicitly so
-            // recordFrame can never silently treat a future "no face" call
-            // path as a real 0 score (see its comment in session.js).
-            faceDetected: true,
-            // Set synchronously earlier this same frame by the distraction
-            // block above - feeds session.js's secondsFocused accumulator.
-            attentionStatus: attentionStatusRef.current,
-          });
-          if (newSample) {
-            setLiveChartSamples(sessionRecorderRef.current.getLiveWindow(Date.now()));
-            setCurrentSummary(
-              sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary
+            resolvePendingForecastWarnings(currentFatigueState, now);
+            handleForecastWarning(
+              currentFatigueState,
+              minutesToHighForDisplay,
+              now,
+              Date.now(),
+              currentFatigueState !== "Alert"
             );
           }
+
+          // --- Alerts: beep/notify if allowed (only while a face is actually
+          // being read, so a frozen/stale fatigue state can't trigger one) ---
+          if (currentFatigueState === "Mild fatigue" || currentFatigueState === "High fatigue") {
+            // A microsleep STARTING is urgent enough to skip the cooldown
+            // (but not the snooze - see createAlertCooldownTracker's comment
+            // on why). This used to read microsleepActiveRef.current instead
+            // of microsleepJustStarted, which stays true for every frame of
+            // an entire microsleep (2-4+ seconds at ~30fps) - that made the
+            // cooldown check get skipped on every one of those frames, so a
+            // single microsleep logged/played dozens of "alerts" instead of
+            // one. microsleepJustStarted is only true on the one frame the
+            // microsleep begins, so the bypass now only ever applies once.
+            const bypassCooldown = microsleepJustStarted;
+            const alertAllowed = alertCooldownTrackerRef.current.shouldFire(currentFatigueState, now, {
+              bypassCooldown,
+            });
+
+            if (alertAllowed) {
+              recordSessionEvent("alert", Date.now());
+
+              // Mild still plays its own one-shot note here, exactly as
+              // before. High fatigue/microsleep's sound is the continuous
+              // alarm below instead - it must not wait for this cooldown
+              // (otherwise a sustained danger would stay silent for up to a
+              // minute at a time), so it's handled separately, unconditionally,
+              // every frame.
+              if (currentFatigueState === "Mild fatigue") {
+                if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
+                  playMildAlert(audioContextRef.current, masterGainRef.current);
+                }
+                if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+                  voiceAnnouncerRef.current?.announceMild(now);
+                }
+              }
+
+              const canNotify =
+                typeof Notification !== "undefined" && Notification.permission === "granted";
+              if (
+                currentFatigueState === "High fatigue" &&
+                notificationsEnabledRef.current &&
+                document.hidden &&
+                canNotify
+              ) {
+                new Notification("WebVision", {
+                  body: microsleepActiveRef.current
+                    ? "Microsleep detected"
+                    : "High fatigue detected",
+                });
+              }
+            }
+          }
+
+          // --- Recovery voice announcement (High fatigue -> back to Alert) ---
+          // Purely observes currentFatigueState's own transitions - nothing
+          // here computes or changes the fatigue score/state itself. Fires
+          // once per episode (latches true the moment High is seen, fires
+          // and resets the moment Alert is reached again), so a session that
+          // dips High -> Mild -> Alert still gets exactly one "Welcome back".
+          if (currentFatigueState === "High fatigue") {
+            wasHighFatigueRef.current = true;
+          } else if (currentFatigueState === "Alert" && wasHighFatigueRef.current) {
+            wasHighFatigueRef.current = false;
+            if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+              voiceAnnouncerRef.current?.announceRecovery(now);
+            }
+          }
+
+          // --- The looping alarm (High fatigue / microsleep) ------------------
+          // Independent of the cooldown tracker above (which still only
+          // throttles session recording/notifications to once per 60s) - a
+          // continuous danger alarm must start the instant High fatigue
+          // begins and keep ringing through it, not wait for a cooldown
+          // window. See decideAlarmAction's own comment for the exact rules;
+          // this just stores its returned sticky flags back into their refs
+          // and acts on its decision. navigator.vibrate is handled entirely
+          // inside the alarm controller now (repeating while it rings,
+          // cancelled when it stops), not here.
+          const eyesOpenDurationMs =
+            eyesOpenSinceRef.current === null ? 0 : now - eyesOpenSinceRef.current;
+          const alarmDecision = decideAlarmAction({
+            fatigueState: currentFatigueState,
+            microsleepActive: microsleepActiveRef.current,
+            eyesOpenDurationMs,
+            isRinging: alarmControllerRef.current?.isRinging() ?? false,
+            ringingForMicrosleep: ringingForMicrosleepRef.current,
+            silenced: alarmSilencedRef.current,
+            soundEnabled: soundEnabledRef.current,
+            isSnoozed: alertCooldownTrackerRef.current.isSnoozed(now),
+          });
+          ringingForMicrosleepRef.current = alarmDecision.ringingForMicrosleep;
+          alarmSilencedRef.current = alarmDecision.silenced;
+          if (alarmDecision.action === "start") {
+            startAlarm();
+          } else if (alarmDecision.action === "stop") {
+            stopAlarm();
+          }
+
+          // --- Session recording: cheap every frame; only touches chart
+          // state roughly every SAMPLE_INTERVAL_MS (see recordFrame's comment
+          // in session.js) so the 30fps loop above is never slowed down by a
+          // chart re-render. Date.now() is used here (not `now`/performance.now())
+          // because sessions need real calendar timestamps for display.
+          //
+          // Calibration being done is already guaranteed by the outer gate -
+          // this only additionally needs the session to still be active
+          // (otherwise "Stop session" wouldn't actually stop recording while
+          // the camera/detection loop keeps running). Recording frames before
+          // calibration finished used to let samples/events land in the
+          // recorder (and then in liveChartSamples/currentSummary) while
+          // sessionStartTime was still null, which is exactly how a sample's
+          // raw epoch timestamp ended up formatted as if it were an elapsed
+          // duration, and how secondsAlert/Mild/High could already be
+          // nonzero while the Duration card still read 0.
+          if (sessionActiveRef.current) {
+            const newSample = sessionRecorderRef.current.recordFrame({
+              nowMs: Date.now(),
+              score: smoothedScore,
+              perclos: currentPerclos,
+              ear: avgEAR,
+              bpm: blinkDetectorRef.current.getBlinksPerMinute(now),
+              avgBlinkMs: blinkQualitySnapshot.hasEnoughData ? roundedAvgBlinkDurationMs : 0,
+              fatigueState: currentFatigueState,
+              // Always true here - this whole branch only runs when a face was
+              // found this frame (see the `else` below). Passed explicitly so
+              // recordFrame can never silently treat a future "no face" call
+              // path as a real 0 score (see its comment in session.js).
+              faceDetected: true,
+              // Set synchronously earlier this same frame by the distraction
+              // block above - feeds session.js's secondsFocused accumulator.
+              attentionStatus: attentionStatusRef.current,
+            });
+            if (newSample) {
+              setLiveChartSamples(sessionRecorderRef.current.getLiveWindow(Date.now()));
+              setCurrentSummary(
+                sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current).summary
+              );
+            }
+          }
+        } else {
+          setBlinksPerMinute(0);
+          setAvgBlinkDurationMs(null);
+          setHasEnoughBlinkData(false);
+          setPerclos(null);
+          setYawnsInWindowCount(0);
+          setFatigueScore(null);
+          fatigueStateRef.current = null;
+          setFatigueState(null);
+          microsleepActiveRef.current = false;
+          setMicrosleepActive(false);
         }
       } else {
         // No face this frame: don't update the fatigue score, just flag it.
@@ -2004,7 +2050,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
 
         // "Away" only engages once a real session is running - same gate
         // as the face-found distraction block above.
-        if (calibrationStatusRef.current === "done") {
+        if (isMonitoringActive(calibrationStatusRef.current)) {
           const attentionResult = distractionDetectorRef.current.update({
             faceDetected: false,
             nowMs: now,
@@ -2095,6 +2141,11 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // real isRinging().
   function startAlarm() {
     if (!alarmControllerRef.current || alarmControllerRef.current.isRinging()) return;
+    // A looping alarm while the page is in real fullscreen is exactly the
+    // tech-support-scam signature Edge's scareware blocker looks for - drop
+    // out of fullscreen (a no-op if not currently in it) the instant the
+    // alarm starts, same spirit as never auto-REQUESTING fullscreen above.
+    exitFullscreen();
     // ~30% louder in Driver mode only (capped at MASTER_VOLUME_MAX via
     // setMasterVolume's own ceiling, so this can't clip) - restored to the
     // plain alertVolume the moment the ring actually stops, below.
@@ -2150,6 +2201,9 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     // is the first guaranteed one, same reasoning unlockAudio() itself
     // already follows for the AudioContext.
     voiceAnnouncerRef.current?.prime();
+    // A fresh camera start must never inherit a previous session's score/
+    // state/alarm - see resetDetectionState's own comment.
+    resetDetectionState();
     setCameraAttempt((n) => n + 1);
   }
 
@@ -2206,23 +2260,23 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     onExit();
   }
 
-  function handleTurnOffCamera() {
-    handleStopSession();
-
-    setCameraAttempt(0);
-    setCameraState("idle");
-    setCameraErrorMessage(null);
-    setIsPermissionDenied(false);
-
+  // Resets every piece of per-session detection/scoring/alert state back to
+  // its uncalibrated defaults - calibration status, EAR threshold/baselines,
+  // every detector/tracker, the fatigue score/state, the forecaster, the
+  // eye-break scheduler, the distraction detector, any ringing alarm, and
+  // all the live readouts. Called from camera turn-off, camera turn-on, AND
+  // calibration start, so neither a fresh camera session nor a mid-session
+  // recalibration can ever inherit a previous session's score/state/alarm -
+  // see monitoring.js's own comment on why nothing may compute/display any
+  // of this again until a NEW calibration actually finishes (detectFrame's
+  // own calibration-done branch rebuilds the calibration-dependent pieces a
+  // second time at that point, which is harmless, just redundant).
+  function resetDetectionState() {
     calibrationStatusRef.current = "idle";
     setCalibrationStatus("idle");
     earThresholdRef.current = EAR_THRESHOLD;
     manualPitchBaselineRef.current = null;
     manualYawBaselineRef.current = null;
-    setEarThreshold(EAR_THRESHOLD);
-    setPitchBaseline(null);
-    setYawBaseline(null);
-    setIsYawning(false);
     blinkDetectorRef.current = createBlinkDetector();
     blinkQualityRef.current = createBlinkQualityTracker();
     yawnDetectorRef.current = createYawnDetector();
@@ -2233,6 +2287,12 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     fatigueStateRef.current = "Alert";
     ringingForMicrosleepRef.current = false;
     wasHighFatigueRef.current = false;
+    // Silences any alarm still ringing from the session this is resetting
+    // out of - critical for the calibration-start call site, where
+    // recalibrating mid-session must not leave a High-fatigue alarm ringing
+    // through the whole countdown.
+    stopAlarm();
+    alarmSilencedRef.current = false;
     // Full reset to uncalibrated defaults, same lifecycle as fatigueScoreRef
     // right above - and clears any still-pending early warnings/cooldown,
     // since the session they'd resolve against is gone.
@@ -2272,8 +2332,9 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     setAttentionAlertType(null);
     setLiveDistractionEpisodes([]);
 
-    // Reset the live readouts too, so going idle then live again doesn't
-    // briefly flash stale numbers left over from the previous camera session.
+    // Reset the live readouts too, so going idle then live again (or
+    // recalibrating mid-session) doesn't briefly flash stale numbers left
+    // over from the previous camera session/calibration.
     setEar(0);
     setMar(0);
     setPitch(0);
@@ -2286,8 +2347,24 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     setFatigueState("Alert");
   }
 
+  function handleTurnOffCamera() {
+    handleStopSession();
+
+    setCameraAttempt(0);
+    setCameraState("idle");
+    setCameraErrorMessage(null);
+    setIsPermissionDenied(false);
+
+    resetDetectionState();
+  }
+
   function handleStartCalibration() {
     unlockAudio();
+    // Reset FIRST, before touching calibrationSessionRef/status below - a
+    // mid-session recalibration must immediately drop any stale score/
+    // state/alarm from the PREVIOUS calibration, not carry it through the
+    // new countdown (see resetDetectionState's own comment).
+    resetDetectionState();
     calibrationSessionRef.current = createCalibrationSession();
     calibrationStatusRef.current = "running";
     setCalibrationStatus("running");
@@ -2476,7 +2553,6 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     yawnDetectorRef.current = createYawnDetector();
     headNodDetectorRef.current = createHeadNodDetector({ initialBaseline: manualPitchBaselineRef.current });
     setBlinksPerMinute(0);
-    setBlinkRate(null);
     setAvgBlinkDurationMs(null);
     setHasEnoughBlinkData(false);
 
@@ -2540,17 +2616,6 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   const activeDurationSeconds =
     currentSummary.secondsAlert + currentSummary.secondsMild + currentSummary.secondsHigh;
 
-  // Display-only derivation of "when was the last blink" from liveEvents
-  // (itself a display-only mirror - see its own comment) for the Eyes
-  // card's "Last blink" row - no new detection/scoring logic, just reading
-  // the most recent "blink" entry already in that array.
-  const lastBlinkAt = useMemo(() => {
-    for (let i = liveEvents.length - 1; i >= 0; i--) {
-      if (liveEvents[i].type === "blink") return liveEvents[i].t;
-    }
-    return null;
-  }, [liveEvents]);
-
   // PDF session report for the CURRENT (possibly still-running) session.
   // Reads the FULL snapshot (every sample/event so far, not the trailing
   // liveChartSamples window AnalyticsPanel renders from) so the report
@@ -2580,7 +2645,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // current fatigue state. AlertToast.jsx owns its own enter/leave
   // delayed-unmount timing locally (it also needs to auto-dismiss Mild
   // alerts early, which this component has no reason to know about).
-  const alertBannerOpen = fatigueState !== "Alert";
+  const alertBannerOpen = shouldShowAlertBanner({ calibrationStatus, fatigueState });
   // Remembers which state (and whether it was a microsleep) the toast was
   // last actually showing. Needed because by the time the banner is
   // animating OUT, fatigueState has usually already flipped back to
@@ -2686,12 +2751,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       onSignOut={handleSignOut}
       onCreateAccount={onOpenAuth}
       onLogoClick={onExit}
-      scrolled={scrolled}
       isDriverMode={isDriverMode}
-      sessionActive={sessionActive}
-      sessionStartTime={sessionStartTime}
-      fatigueState={effectiveFatigueState}
-      fatigueStateClass={effectiveFatigueStateClass}
       currentUser={currentUser}
       isGuest={isGuest}
     >
@@ -2722,15 +2782,17 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
             even while Analytics/History are showing, so the camera and
             detection loop are never interrupted by switching pages. */}
         <div className={activePage === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
-          <div className="live-page-grid">
+          <div className={cameraState === "idle" ? "live-page-grid live-page-grid-idle" : "live-page-grid"}>
             <LiveLeftColumn
               sessionStartTime={sessionStartTime}
               sessionActive={sessionActive}
               liveChartSamples={liveChartSamples}
               liveEvents={liveEvents}
               liveDistractionEpisodes={liveDistractionEpisodes}
+              fatigueState={effectiveFatigueState}
               fatigueStateClass={effectiveFatigueStateClass}
               nextEyeBreakText={effectiveNextEyeBreakText}
+              eyeBreakProgressPercent={eyeBreakProgressPercent}
             />
             <div className="live-page-center">
               <CameraStage
@@ -2742,37 +2804,22 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
                 onTurnOffCamera={handleTurnOffCamera}
                 videoRef={videoRef}
                 canvasRef={canvasRef}
+                videoFrameRef={videoFrameRef}
                 monitoringPaused={monitoringPaused}
                 faceDetected={faceDetected}
                 fatigueState={effectiveFatigueState}
                 fatigueStateClass={effectiveFatigueStateClass}
                 scorePercent={effectiveScorePercent}
-                perclos={perclos}
-                ear={ear}
-                mar={mar}
-                pitch={pitch}
-                yaw={yaw}
-                blinksPerMinute={blinksPerMinute}
-                blinkRate={blinkRate}
-                avgBlinkDurationMs={avgBlinkDurationMs}
-                hasEnoughBlinkData={hasEnoughBlinkData}
-                lastBlinkAt={lastBlinkAt}
                 sessionStartTime={sessionStartTime}
-                earThreshold={earThreshold}
-                pitchBaseline={pitchBaseline}
-                isYawning={isYawning}
                 attentionStatus={effectiveAttentionStatus}
-                yawBaseline={yawBaseline}
                 attentionAlertType={effectiveAttentionAlertType}
                 onDismissAttentionAlert={handleDismissAttentionAlert}
                 forecastText={effectiveForecastText}
-                forecastDetail={liveForecast}
                 forecastWarning={forecastWarning}
                 onDismissForecastWarning={handleDismissForecastWarning}
                 eyeBreakPromptState={effectiveEyeBreakPromptState}
                 eyeBreakVerifiedSeconds={effectiveEyeBreakVerifiedSeconds}
                 onSkipEyeBreak={handleSkipEyeBreak}
-                nextEyeBreakText={effectiveNextEyeBreakText}
                 calibrationStatus={effectiveCalibrationStatus}
                 calibrationSecondsLeft={effectiveCalibrationSecondsLeft}
                 onStartCalibration={handleStartCalibration}
@@ -2814,6 +2861,34 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
                 />
               )}
             </div>
+
+            {/* A true sibling grid column (not nested under CameraStage
+                any more) so the outer live-page-grid can give all 3
+                columns one shared top line - see live-page.css. Hidden
+                in Driver mode, matching the old .live-sidebar's own
+                driver-mode.css rule (now moved here since this component
+                is no longer inside CameraStage's own tree). */}
+            {!isDriverMode && (
+              <LiveScoreColumn
+                cameraState={cameraState}
+                calibrationStatus={effectiveCalibrationStatus}
+                fatigueState={effectiveFatigueState}
+                fatigueStateClass={effectiveFatigueStateClass}
+                scorePercent={effectiveScorePercent}
+                forecastText={effectiveForecastText}
+                forecastDetail={liveForecast}
+                perclos={perclos}
+                ear={ear}
+                mar={mar}
+                pitch={pitch}
+                yaw={yaw}
+                blinksPerMinute={blinksPerMinute}
+                avgBlinkDurationMs={avgBlinkDurationMs}
+                hasEnoughBlinkData={hasEnoughBlinkData}
+                yawnsInWindow={yawnsInWindowCount}
+                attentionStatus={effectiveAttentionStatus}
+              />
+            )}
           </div>
         </div>
 

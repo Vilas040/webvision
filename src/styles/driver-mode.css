@@ -104,14 +104,23 @@ body.driver-mode-no-scroll {
   top: calc(var(--space-4) + var(--safe-top));
   right: calc(var(--space-4) + var(--safe-right));
   width: var(--driver-preview-size);
-  aspect-ratio: 4 / 3;
+  /* Same --video-aspect custom property .video-el reads (App.css) - the
+     corner preview box now always matches the real stream exactly (no
+     empty band under it), and the green status ring (painted on
+     .video-wrapper, which conforms to .video-el's own ratio) lines up
+     with this frame's edges instead of a mismatched hardcoded 4/3 box. */
+  aspect-ratio: var(--video-aspect, 4 / 3);
   overflow: hidden;
   z-index: 5;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   transition: opacity var(--duration-base) var(--ease-standard);
 }
-.driver-mode-active .live-sidebar,
+/* The score column (gauge + metric tiles) is a separate top-level
+   component now (LiveScoreColumn.jsx, rendered by AppView.jsx) rather
+   than a child of this tree - AppView.jsx itself skips rendering it
+   while Driver mode is active, so there's no ".live-sidebar" selector to
+   hide here any more. */
 .driver-mode-active .live-footer {
   display: none;
 }

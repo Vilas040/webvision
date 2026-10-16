@@ -4,28 +4,27 @@
    near the bottom - the base .video-frame/.video-wrapper rules
    themselves live in camera-stage.css). */
 
-/* Dark glass regardless of the active page theme - like .theme-toggle-
-   on-video, this sits directly over the live video feed, so it needs to
-   stay readable against unpredictable video content either way, not
-   follow the page's own light/dark choice. Reads the theme-independent
-   --overlay-* tokens (index.css), which are exact copies of dark theme's
-   own numbers - so this renders byte-identical to before in dark mode,
-   and is now correctly dark (instead of flipping to a white card) in
-   light mode. */
+/* A full-width banner ABOVE the camera frame now (CameraStage.jsx renders
+   it as a sibling before .video-frame, not an overlay inside the video
+   any more) - kept on the theme-independent --overlay-* tokens (index.css)
+   anyway for visual continuity with the rest of this redesign's dark-glass
+   toasts, even though it no longer strictly needs to fight unpredictable
+   video content for contrast. */
 .alert-toast {
-  position: absolute;
-  top: var(--space-3);
-  left: var(--space-3);
-  /* Stops short of the theme bulb (44px wide, pinned top-right - see
-     .video-theme-toggle in camera-stage.css) instead of running edge-to-
-     edge under it. */
-  right: calc(var(--space-3) + 44px + var(--space-2));
+  position: relative;
+  width: 100%;
+  /* The center grid column's own track is minmax(0,1fr) (live-page.css) so
+     it CAN shrink below this banner's content - but only if the banner
+     itself doesn't refuse to, which a flex child's default (content-based)
+     min-width would otherwise do. Constrains the banner to its column's
+     actual width at every viewport instead of ever pushing it wider. */
+  min-width: 0;
+  box-sizing: border-box;
   z-index: 3;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
-  max-width: 420px;
-  margin: 0 auto;
+  margin: 0 0 var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   border-left: 4px solid;
@@ -51,9 +50,12 @@
   width: 22px;
   height: 22px;
   flex-shrink: 0;
-  margin-top: 2px;
 }
 
+/* The bold title and its one-line message, stacked in the banner's middle
+   zone (icon | title+message | actions). min-width:0 (not a floor) lets
+   this shrink with its column at every width - the message itself wraps
+   (see .alert-toast-message below) instead of ever forcing extra width. */
 .alert-toast-body {
   flex: 1;
   min-width: 0;
@@ -66,10 +68,15 @@
   color: var(--overlay-text);
 }
 
-.alert-toast-tip {
+/* Wraps at every width - a single long message must never force the
+   banner (and with it, the whole center grid column) wider than the
+   column actually is. */
+.alert-toast-message {
   margin: 2px 0 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--overlay-muted);
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .alert-toast-actions {
@@ -77,6 +84,18 @@
   align-items: center;
   gap: var(--space-1);
   flex-shrink: 0;
+}
+
+/* --- Mobile: actions wrap below the text instead of squeezing it ---------- */
+@media (max-width: 599px) {
+  .alert-toast {
+    flex-wrap: wrap;
+  }
+  .alert-toast-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-top: var(--space-1);
+  }
 }
 
 /* The one way to stop the looping High-fatigue/microsleep alarm without
@@ -166,15 +185,17 @@
   animation: alert-toast-out var(--duration-slow) var(--ease-standard) both;
 }
 
-/* --- Microsleep: a full-width, more urgent treatment ----------------------- */
+/* --- Microsleep: a more urgent, solid-color treatment ---------------------- */
+/* A fixed, darker red than --overlay-color-high (#f87171) - white text on
+   that lighter red only hits ~2.8:1 contrast, well under WCAG AA's 4.5:1
+   floor for normal text. #b91c1c with white text hits ~6.5:1. */
 .alert-toast-microsleep {
-  max-width: none;
   border-left: none;
-  background: var(--overlay-color-high);
+  background: #b91c1c;
 }
 .alert-toast-microsleep .alert-toast-icon,
 .alert-toast-microsleep .alert-toast-title,
-.alert-toast-microsleep .alert-toast-tip {
+.alert-toast-microsleep .alert-toast-message {
   color: var(--color-primary-contrast);
 }
 .alert-toast-microsleep .alert-toast-dismiss {

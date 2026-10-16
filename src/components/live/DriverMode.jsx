@@ -6,8 +6,10 @@ import DriverStatusStrip from "./driver/DriverStatusStrip.jsx";
 import DriverAlertBanner from "./driver/DriverAlertBanner.jsx";
 import DriverWelcomeBackBanner from "./driver/DriverWelcomeBackBanner.jsx";
 import DriverCameraPreviewToggle from "./driver/DriverCameraPreviewToggle.jsx";
+import DriverFullscreenToggle from "./driver/DriverFullscreenToggle.jsx";
 import DriverExitConfirm from "./driver/DriverExitConfirm.jsx";
 import DriverSummaryCard from "./driver/DriverSummaryCard.jsx";
+import { requestFullscreen, exitFullscreen } from "../../utils/device.js";
 
 // A swipe-down (fast enough, far enough) or a long-press anywhere on the
 // overlay both open the exit confirmation, for a phone where finding the
@@ -67,9 +69,35 @@ export default function DriverMode({
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [summaryCardOpen, setSummaryCardOpen] = useState(false);
   const [summaryVariant, setSummaryVariant] = useState("home"); // "home" | "dashboard"
+  // Mirrors document.fullscreenElement - only ever true after the user's
+  // OWN click on the Fullscreen button below, never auto-requested (see
+  // AppView.jsx's isDriverMode effect's own comment on why). Kept in sync
+  // with the browser's own Esc/swipe-out-of-fullscreen exit too, via the
+  // same fullscreenchange listener AppView.jsx already uses to reset
+  // isDriverMode.
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
 
   function openExitConfirm() {
     setExitConfirmOpen(true);
+  }
+
+  useEffect(() => {
+    function handleFullscreenChange() {
+      setIsFullscreen(!!document.fullscreenElement);
+    }
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, []);
+
+  function handleToggleFullscreen() {
+    if (document.fullscreenElement) {
+      exitFullscreen();
+    } else {
+      // A direct click handler is as close to "the first guaranteed user
+      // gesture" as it gets - requestFullscreen() is only ever called from
+      // here, never automatically (see driver-mode.css's own comment).
+      requestFullscreen(document.documentElement);
+    }
   }
 
   useEffect(() => {
@@ -164,6 +192,8 @@ export default function DriverMode({
       <button type="button" className="driver-exit-btn" onClick={openExitConfirm}>
         Exit
       </button>
+
+      <DriverFullscreenToggle isFullscreen={isFullscreen} onToggle={handleToggleFullscreen} />
 
       {calibrationDone && (
         <DriverCameraPreviewToggle hidden={cameraPreviewHidden} onToggle={onToggleCameraPreview} />

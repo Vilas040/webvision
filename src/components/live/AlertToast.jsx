@@ -10,23 +10,24 @@ import { AlertTriangleIcon, MoonIcon, StopIcon } from "../icons/Icons.jsx";
 const MILD_AUTO_DISMISS_MS = 6000;
 
 // The ONE place a fatigue alert ever shows anywhere on the page - a
-// toast overlaid at the top of the video. `alertBannerOpen` and
-// `lastAlertContent` are computed in AppView.jsx exactly as before (the
-// "is there currently an alert, and what was it last showing" logic is
-// untouched) - this component owns its OWN exit-animation timing
-// (reusing the same useDelayedUnmount hook AppView uses elsewhere) so it
-// can also animate out for the two NEW ways a toast can disappear here -
-// the Mild auto-dismiss timer, and a manual Dismiss click - not just the
-// original "fatigue state changed back to Alert" case.
-export default function AlertToast({
-  alertBannerOpen,
-  lastAlertContent,
-  currentBreakTip,
-  onSnooze,
-  snoozeSecondsLeft,
-  onSilence,
-  alarmRinging,
-}) {
+// full-width banner above the camera frame (not an overlay inside it, so
+// its message has real room instead of fighting the video's own corner
+// buttons for space). `alertBannerOpen` and `lastAlertContent` are
+// computed in AppView.jsx exactly as before (the "is there currently an
+// alert, and what was it last showing" logic is untouched) - this
+// component owns its OWN exit-animation timing (reusing the same
+// useDelayedUnmount hook AppView uses elsewhere) so it can also animate
+// out for the two NEW ways a toast can disappear here - the Mild
+// auto-dismiss timer, and a manual Dismiss click - not just the original
+// "fatigue state changed back to Alert" case.
+//
+// Each state gets one fixed, specific message instead of the old rotating
+// generic break suggestion (which could show 20-20-20 eye-strain advice
+// under a MICROSLEEP alert - the actual bug report this fixes). That
+// rotation (createBreakSuggestionRotator, alerts.js) still exists and
+// still drives other things (the Mild one-shot chime's timing) - this
+// component just no longer reads its text.
+export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze, snoozeSecondsLeft, onSilence, alarmRinging }) {
   const [dismissed, setDismissed] = useState(false);
   // Remembers the state+microsleep "signature" of the episode we've
   // already reset `dismissed`/started a timer for, so re-renders during
@@ -65,11 +66,12 @@ export default function AlertToast({
   const isHigh = lastAlertContent.state === "High fatigue";
   const isMicrosleep = isHigh && lastAlertContent.microsleep;
 
-  const title = isMicrosleep
-    ? "Microsleep detected"
+  const title = isMicrosleep ? "Microsleep detected" : isHigh ? "High fatigue" : "Early signs of fatigue";
+  const message = isMicrosleep
+    ? "Your eyes were closed for over 2 seconds. Stop and rest."
     : isHigh
-    ? "High fatigue detected"
-    : "Mild fatigue detected";
+    ? "Take a proper break before continuing."
+    : "Consider a short break soon.";
 
   return (
     <div
@@ -85,7 +87,7 @@ export default function AlertToast({
       <AlertTriangleIcon className="alert-toast-icon" />
       <div className="alert-toast-body">
         <p className="alert-toast-title">{title}</p>
-        <p className="alert-toast-tip">Take a break: {currentBreakTip}</p>
+        <p className="alert-toast-message">{message}</p>
       </div>
       <div className="alert-toast-actions">
         {/* High fatigue/microsleep's sound is now a continuous alarm (see

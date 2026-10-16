@@ -29,12 +29,17 @@ function assert(label, condition, detail) {
   }
 }
 
-// Turns a buildTimeline() "mm:ss"/"h:mm:ss" elapsed string back into total
-// seconds, so the test can check chronological ordering without duplicating
-// formatElapsedClock's own logic.
+// Turns a buildTimeline() elapsed string (formatDuration's own "1h 04m" /
+// "4m 30s" / "12s" style) back into total seconds, so the test can check
+// chronological ordering without duplicating formatDuration's own logic.
 function elapsedToSeconds(elapsed) {
-  const parts = elapsed.split(":").map(Number);
-  return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+  const hoursMatch = elapsed.match(/(\d+)h/);
+  const minutesMatch = elapsed.match(/(\d+)m/);
+  const secondsMatch = elapsed.match(/(\d+)s/);
+  const hours = hoursMatch ? Number(hoursMatch[1]) : 0;
+  const minutes = minutesMatch ? Number(minutesMatch[1]) : 0;
+  const seconds = secondsMatch ? Number(secondsMatch[1]) : 0;
+  return hours * 3600 + minutes * 60 + seconds;
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@
 // one plain ReportData object that renderPdf.js/renderCharts.js draw from.
 
 import { FATIGUE_MILD_MAX } from "../fatigueScore.js";
-import { computeScoreStats, formatElapsedClock, formatDuration, computeForecastAccuracy } from "../format.js";
+import { computeScoreStats, formatDuration, computeForecastAccuracy } from "../format.js";
 import {
   VERDICT_HIGH_SHARE,
   VERDICT_HIGH_PEAK,
@@ -231,10 +231,10 @@ export function buildTimeline(session) {
   }
 
   for (const ep of distractionEpisodes) {
-    // A duration ("how long"), not a "when it happened" timestamp - uses
-    // the same 45s/2m 50s/1h 05m format as every other duration, not
-    // formatElapsedClock's clock style (reserved for elapsed-since-start
-    // columns like this timeline's own `elapsed` field below).
+    // A duration ("how long") - the same 45s/4m 30s/1h 04m format used
+    // everywhere else, including this timeline's own `elapsed` column
+    // below (one duration format across the whole app, not a separate
+    // clock-style "mm:ss" just for this table).
     const durationLabel = formatDuration((ep.end - ep.start) / 1000);
     candidates.push({
       tMs: ep.start,
@@ -251,7 +251,7 @@ export function buildTimeline(session) {
 
   const sorted = [...kept].sort((a, b) => a.tMs - b.tMs);
   const result = sorted.map(({ tMs, label }) => ({
-    elapsed: formatElapsedClock(tMs - startTime),
+    elapsed: formatDuration((tMs - startTime) / 1000),
     label,
   }));
 

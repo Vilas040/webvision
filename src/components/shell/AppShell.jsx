@@ -3,15 +3,31 @@ import { createPortal } from "react-dom";
 import Header from "../Header.jsx";
 import ThemeToggle from "../ThemeToggle.jsx";
 import AccountMenu from "../auth/AccountMenu.jsx";
-import { formatDuration } from "../../utils/format.js";
+import MobileNavDrawer from "./MobileNavDrawer.jsx";
 import {
   CameraIcon,
   ChartIcon,
   ClockIcon,
   SteeringWheelIcon,
   GearIcon,
+  ChevronDownIcon,
 } from "../icons/Icons.jsx";
 import "../../styles/app-shell.css";
+
+// Persisted the same way theme.js persists the user's theme choice - a
+// plain localStorage boolean, read once at mount. Only meaningful at
+// >=1200px (see .app-sidebar-collapsed in app-shell.css) - below that the
+// sidebar is already forced icon-only by the breakpoint itself, so there's
+// nothing for this to collapse further.
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "webvision.sidebarCollapsed";
+
+function readStoredCollapsed() {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 // One source of truth for "what pages/actions exist" - mapped to render
 // either the sidebar (>=768px) or the bottom tab bar (<768px); CSS shows
@@ -34,35 +50,13 @@ const NAV_ITEMS = [
 // compete for space in the one-row mobile bar.
 const BOTTOM_TAB_ITEMS = NAV_ITEMS.filter((item) => item.id !== "driver-mode");
 
-function useSessionClock(sessionStartTime, sessionActive) {
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    if (!sessionStartTime || !sessionActive) return undefined;
-    function tick() {
-      setElapsed((Date.now() - sessionStartTime) / 1000);
-    }
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [sessionStartTime, sessionActive]);
-  return elapsed;
-}
-
-// The header's center slot while in the app view - a running session
-// timer + a status pill colored by the current fatigue state. Nothing
-// here computes fatigue/session state itself, just displays what AppView
-// already tracks.
-function SessionStatusBar({ sessionActive, sessionStartTime, fatigueState, fatigueStateClass }) {
-  const elapsed = useSessionClock(sessionStartTime, sessionActive);
-  if (!sessionActive) return null;
-  return (
-    <div className="session-status-bar">
-      <span className="session-status-timer tabular-nums">{formatDuration(elapsed)}</span>
-      <span className={`session-status-pill ${fatigueStateClass}`}>{fatigueState}</span>
-    </div>
-  );
-}
-
+// One nav item, shared by the sidebar and the bottom tab bar. The
+// hover/focus tooltip (`.app-nav-tooltip`) is only ever actually visible
+// per CSS while the sidebar is icon-only (768-1199px) or user-collapsed
+// (>=1200px, see `collapsed` below) - it's unconditionally rendered here
+// (same "render always, let CSS show/hide" idiom as the label itself)
+// rather than mounted/unmounted, which is simpler and cheaper than
+// tracking hover state in JS.
 function NavButton({ item, active, onClick }) {
   const Icon = item.icon;
   return (
@@ -71,11 +65,13 @@ function NavButton({ item, active, onClick }) {
       className={active ? "app-nav-item app-nav-item-active" : "app-nav-item"}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      title={item.label}
       data-nav-id={item.id}
     >
       <Icon className="app-nav-icon" />
       <span className="app-nav-label">{item.label}</span>
+      <span className="app-nav-tooltip" aria-hidden="true">
+        {item.label}
+      </span>
     </button>
   );
 }
@@ -101,16 +97,28 @@ export default function AppShell({
   onSignOut,
   onCreateAccount,
   onLogoClick,
-  scrolled,
   isDriverMode,
-  sessionActive,
-  sessionStartTime,
-  fatigueState,
-  fatigueStateClass,
   currentUser,
   isGuest,
   children,
 }) {
+  // Only meaningful at >=1200px - see SIDEBAR_COLLAPSED_STORAGE_KEY's own
+  // comment and .app-sidebar-collapsed in app-shell.css.
+  const [collapsed, setCollapsed] = useState(readStoredCollapsed);
+  // <768px only - the sidebar/bottom-tabs split has no room for a full
+  // labeled nav list, so this hamburger-triggered drawer (MobileNavDrawer.jsx)
+  // covers it there instead, same NAV_ITEMS as the desktop sidebar.
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
+    } catch {
+      // Storage unavailable (private browsing, quota) - the toggle still
+      // works for this session, it just won't be remembered next time.
+    }
+  }, [collapsed]);
+
   function handleNavClick(item) {
     if (item.type === "page") onNavigate(item.id);
     else if (item.id === "driver-mode") onOpenDriverMode();
@@ -122,39 +130,36 @@ export default function AppShell({
       {!isDriverMode && (
         <Header
           onLogoClick={onLogoClick}
-          scrolled={scrolled}
+          solid
           showThemeToggle={false}
+          alignLogoToSidebar
+          sidebarCollapsed={collapsed}
+          onOpenMobileNav={() => setMobileNavOpen(true)}
           center={
-            <>
-              <SessionStatusBar
-                sessionActive={sessionActive}
-                sessionStartTime={sessionStartTime}
-                fatigueState={fatigueState}
-                fatigueStateClass={fatigueStateClass}
+            // The sidebar (below) has its own account slot for >=768px;
+            // CSS hides this header copy there and shows it only under
+            // 768px, where the sidebar itself is replaced by the bottom
+            // tab bar - same "render twice, hide one" idiom as the
+            // sidebar/bottom-tabs split itself. The session timer/state
+            // pill live in the Live page's own left-column Session card
+            // instead of here, so there's no duplicate copy of either.
+            <div className="app-header-account-slot">
+              <AccountMenu
+                variant="compact"
+                currentUser={currentUser}
+                isGuest={isGuest}
+                onOpenProfile={onOpenProfile}
+                onSignOut={onSignOut}
+                onCreateAccount={onCreateAccount}
               />
-              {/* The sidebar (below) has its own account slot for
-                  >=768px; CSS hides this header copy there and shows it
-                  only under 768px, where the sidebar itself is replaced
-                  by the bottom tab bar - same "render twice, hide one"
-                  idiom as the sidebar/bottom-tabs split itself. */}
-              <div className="app-header-account-slot">
-                <AccountMenu
-                  variant="compact"
-                  currentUser={currentUser}
-                  isGuest={isGuest}
-                  onOpenProfile={onOpenProfile}
-                  onSignOut={onSignOut}
-                  onCreateAccount={onCreateAccount}
-                />
-              </div>
-            </>
+            </div>
           }
         />
       )}
 
       {!isDriverMode &&
         createPortal(
-          <nav className="app-sidebar" aria-label="Main">
+          <nav className={collapsed ? "app-sidebar app-sidebar-collapsed" : "app-sidebar"} aria-label="Main">
             <div className="app-sidebar-nav">
               {NAV_ITEMS.map((item) => (
                 <NavButton
@@ -166,6 +171,23 @@ export default function AppShell({
               ))}
             </div>
             <div className="app-sidebar-footer">
+              {/* Only rendered/usable at >=1200px (see
+                  .app-sidebar-collapse-btn's own display:none-until-1200px
+                  in app-shell.css) - below that the breakpoint itself
+                  already forces icon-only, so there's nothing left to
+                  toggle. */}
+              <button
+                type="button"
+                className="app-sidebar-collapse-btn"
+                onClick={() => setCollapsed((prev) => !prev)}
+                aria-expanded={!collapsed}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              >
+                <ChevronDownIcon className={collapsed ? "app-sidebar-collapse-icon-collapsed" : ""} />
+                <span className="app-nav-tooltip" aria-hidden="true">
+                  {collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                </span>
+              </button>
               <ThemeToggle className="app-sidebar-theme-toggle" />
               <div className="app-sidebar-account-slot">
                 <AccountMenu
@@ -198,7 +220,27 @@ export default function AppShell({
           document.body
         )}
 
-      <div className="app-shell-body">{children}</div>
+      {!isDriverMode && (
+        <MobileNavDrawer
+          open={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)}
+          items={NAV_ITEMS}
+          activePage={activePage}
+          onNavClick={(item) => {
+            handleNavClick(item);
+            setMobileNavOpen(false);
+          }}
+          currentUser={currentUser}
+          isGuest={isGuest}
+          onOpenProfile={onOpenProfile}
+          onSignOut={onSignOut}
+          onCreateAccount={onCreateAccount}
+        />
+      )}
+
+      <div className={collapsed ? "app-shell-body app-shell-body-sidebar-collapsed" : "app-shell-body"}>
+        {children}
+      </div>
     </>
   );
 }

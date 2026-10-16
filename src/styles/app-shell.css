@@ -31,10 +31,36 @@
     background: var(--surface);
     border-right: 1px solid var(--border);
     overflow-y: auto;
+    /* The sidebar's own content (nav labels/tooltips) must never cause a
+       horizontal scrollbar on this fixed column itself. */
+    overflow-x: hidden;
   }
   .app-shell-body {
     margin-left: 72px;
   }
+}
+
+/* The account slot's name/username (AccountMenu.jsx's `variant="sidebar"`)
+   only ever has room to show at the full >=1200px, non-collapsed width -
+   hidden by default (icon-only 768-1199px, and the override below also
+   covers the >=1200px collapsed rail) rather than left to auth.css's own
+   ellipsis/ max-width alone, which still let fragments like "Vil"/"@vi"
+   render in a rail too narrow for even that. */
+.app-sidebar .account-menu-identity {
+  display: none;
+}
+
+/* Centers whatever max-width content a page puts inside .app-shell-body
+   (e.g. .live-page-grid, already max-width:1600px; margin:0 auto) with
+   equal left/right margins in the area actually to the right of the
+   sidebar - margin-left above only reserves that area, it doesn't center
+   anything inside it on its own. display:flex + justify-content:center
+   does that centering directly, regardless of the sidebar's current
+   width, instead of leaving a page's own margin:auto to (mis)center
+   against whatever box this element happens to be. */
+.app-shell-body {
+  display: flex;
+  justify-content: center;
 }
 
 .app-sidebar-nav {
@@ -86,6 +112,7 @@
 
 /* --- Nav item (shared by the sidebar and the bottom tab bar) -------------- */
 .app-nav-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -110,14 +137,52 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+/* The left accent bar is an inset box-shadow rather than a real border,
+   so it never shifts this item's own content by its own width relative
+   to inactive siblings (a real border-left would). */
 .app-nav-item-active {
   color: var(--color-primary);
   background: var(--color-primary-soft);
+  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 .app-nav-icon {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
+}
+
+/* --- Hover tooltip (icon-only widths only - see the >=1200px override
+   further down, which hides this again once labels are visible inline) ---
+   Same visual recipe as .control-btn-tooltip (live-layout.css), just
+   anchored to the right of the icon instead of above it - this sidebar is
+   vertical, so "above" would overlap the next item up/down instead of
+   floating clear of the rail. */
+.app-nav-tooltip {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  color: var(--text-h);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+.app-nav-item:hover .app-nav-tooltip,
+.app-nav-item:focus-visible .app-nav-tooltip {
+  opacity: 1;
+}
+/* Never shown in the bottom tab bar (<768px) - there's no room to its
+   right, and every item already has a visible label right there. */
+.app-bottom-tabs .app-nav-tooltip {
+  display: none;
 }
 
 /* Icon-only at 768-1199px - sr-only sizing (not display:none) so the
@@ -145,21 +210,136 @@
   .app-sidebar {
     width: 220px;
     padding: var(--space-4) var(--space-3);
+    /* The collapse/expand toggle (AppShell.jsx's `collapsed` state) is the
+       only time this width actually changes at this breakpoint - resizing
+       across breakpoints is a discrete snap, which this doesn't affect. */
+    transition: width var(--duration-base) var(--ease-standard);
   }
   .app-shell-body {
     margin-left: 220px;
+    transition: margin-left var(--duration-base) var(--ease-standard);
   }
   .app-nav-label {
     position: static;
     width: auto;
     height: auto;
     margin: 0;
-    overflow: visible;
+    overflow: hidden;
     clip: auto;
+    white-space: nowrap;
+    /* Expanding: the rail's own width grows first (see .app-sidebar above),
+       then the label fades in - max-width has no transition-delay (so it
+       tracks the rail's own growth), opacity's delay holds it invisible
+       until that's had time to finish. */
+    opacity: 1;
+    max-width: 160px;
+    transition: max-width var(--duration-base) var(--ease-standard),
+      opacity var(--duration-fast) var(--ease-standard) var(--duration-base);
   }
+  /* Icon + label on one row (not stacked) - a compact ~44px item instead
+     of the icon-above-label column every other breakpoint uses, where
+     there's no room for a label next to the icon anyway. Also used by the
+     user-collapsed rail below (same row, just with the label animated down
+     to zero width) rather than switching to a column layout there - flex-
+     direction isn't animatable, so changing it between these two states
+     would make the icon jump the instant the class toggles instead of
+     sliding smoothly as the label's own width/opacity animate. */
   .app-nav-item {
+    flex-direction: row;
+    align-items: center;
     justify-content: flex-start;
+    gap: var(--space-2);
+    min-height: 44px;
     padding: 0 var(--space-3);
+  }
+  /* No tooltip needed on a regular nav item once its label is already
+     visible inline - scoped to .app-nav-item specifically so the
+     collapse toggle button below (which has no visible label at any
+     width) keeps its own tooltip working via the shared hover/focus
+     opacity rule above. */
+  .app-nav-item .app-nav-tooltip {
+    display: none;
+  }
+  /* Restores the account slot's name/username, hidden by default above -
+     the only width where there's actually room for them. */
+  .app-sidebar:not(.app-sidebar-collapsed) .account-menu-identity {
+    display: flex;
+  }
+
+  /* --- User-collapsed rail (see AppShell.jsx's `collapsed` state) --------
+     Narrower than the icon-only 768-1199px breakpoint (64px vs 72px, per
+     the task's own spec for a deliberately-collapsed rail vs. the
+     breakpoint-forced one) - but keeps the SAME row flex-direction as the
+     expanded rail above (see .app-nav-item's own comment), so only the
+     label's width/opacity/margin animate, not the whole item's layout. */
+  .app-sidebar-collapsed {
+    width: 64px;
+    padding: var(--space-3) var(--space-2);
+  }
+  .app-sidebar-collapsed .app-nav-item {
+    /* The lone icon re-centers itself once the label has collapsed away -
+       justify-content isn't animatable, but by the time this value is
+       actually visited (the label already at opacity:0/max-width:0, see
+       .app-sidebar-collapsed .app-nav-label below) there's nothing left
+       for the snap to visibly displace. gap:0 so the collapsed label's own
+       zero width doesn't still reserve the expanded gap next to the icon,
+       which would otherwise skew it slightly off-center. */
+    justify-content: center;
+    gap: 0;
+    padding: 0 var(--space-1);
+  }
+  .app-sidebar-collapsed .app-nav-label {
+    /* Collapsing: the label fades out first (no opacity delay), then the
+       rail's own width shrinks after - max-width's delay holds this
+       element's layout box open long enough for the fade to actually be
+       visible before it starts shrinking away. */
+    opacity: 0;
+    max-width: 0;
+    margin: 0;
+    transition: opacity var(--duration-fast) var(--ease-standard),
+      max-width var(--duration-base) var(--ease-standard) var(--duration-fast);
+  }
+  .app-sidebar-collapsed .app-nav-item .app-nav-tooltip {
+    display: block;
+  }
+}
+
+/* --- Sidebar collapse toggle (>=1200px only) --------------------------- */
+.app-sidebar-collapse-btn {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .app-sidebar-collapse-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 32px;
+    margin-bottom: var(--space-1);
+    border: none;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .app-sidebar-collapse-btn:hover {
+    color: var(--text-h);
+    background: var(--color-primary-soft);
+  }
+  .app-sidebar-collapse-btn:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  .app-sidebar-collapse-btn svg {
+    width: 16px;
+    height: 16px;
+    transform: rotate(90deg);
+    transition: transform var(--duration-fast) var(--ease-standard);
+  }
+  /* Points the other way once collapsed - "rotate to expand again". */
+  .app-sidebar-collapse-icon-collapsed {
+    transform: rotate(-90deg);
   }
 }
 
@@ -193,17 +373,10 @@
   }
 }
 
-/* --- Session status bar (Header's center slot) ---------------------------- */
-.session-status-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.session-status-timer {
-  font-family: var(--font-display);
-  font-size: var(--text-sm);
-  color: var(--text-h);
-}
+/* --- Status pill (reused by the Live page's merged Session card and the
+   collapsed-stepper monitoring chip - see LiveLeftColumn.jsx/
+   live-layout.css) - lives here rather than a Live-page-specific file
+   since it has no other dependency on this one. --------------------------- */
 .session-status-pill {
   padding: 2px var(--space-2);
   border-radius: var(--radius-full);
@@ -225,11 +398,40 @@
   background: color-mix(in srgb, var(--color-high) 16%, transparent);
 }
 
-/* Hidden on the smallest phones - the header bar is already tight there
-   (Logo + theme bulb), no room for the timer/pill too; the Live page's
-   own left column already shows the session timer in-flow. */
-@media (max-width: 480px) {
-  .session-status-bar {
-    display: none;
+/* --- Logo alignment (app view only - see Header.jsx's alignLogoToSidebar
+   prop) ----------------------------------------------------------------
+   Gives the logo button the sidebar's own current width/offset so it
+   visually sits directly above the sidebar column, without touching
+   header.css's shared .site-header-inner/.landing-container (which the
+   landing page still needs at its own, different, max-width). */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .site-header-logo-btn-sidebar-aligned {
+    width: 72px;
+    display: flex;
+    justify-content: center;
+  }
+}
+@media (min-width: 1200px) {
+  .site-header-logo-btn-sidebar-aligned {
+    width: 220px;
+    justify-content: flex-start;
+    padding-left: var(--space-3);
+    transition: width var(--duration-base) var(--ease-standard);
+  }
+  /* Mirrors the sidebar's own collapsed width (app-shell-body-sidebar-
+     collapsed below) - just the eye icon, centered over the narrow rail,
+     wordmark hidden (see Header.jsx's sidebarCollapsed prop). */
+  .site-header-logo-btn-sidebar-collapsed {
+    width: 64px;
+    justify-content: center;
+    padding-left: 0;
+  }
+  /* Fixes the collapsed rail leaving .app-shell-body's reserved margin at
+     the full 220px (see AppShell.jsx's `collapsed` state driving this
+     class) - without this the content area doesn't actually reclaim the
+     space the rail just gave up, leaving a dead gap instead of re-
+     centering in it. */
+  .app-shell-body.app-shell-body-sidebar-collapsed {
+    margin-left: 64px;
   }
 }

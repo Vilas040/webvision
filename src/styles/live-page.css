@@ -1,52 +1,123 @@
-/* The Live page's outer 3-zone grid (desktop) - left column (session at a
-   glance) | center+right (the existing camera + toolbar + live-metrics
-   two-column block from live-layout.css, unchanged). Deliberately wraps
-   that existing, already-responsive block rather than rewriting it - see
-   the comment on the 1200px breakpoint below for why this grid's own
-   breakpoint doesn't need to match live-layout.css's internal 900px one
-   exactly. */
+/* The Live page's outer grid - 3 real columns at desktop widths:
+   left (session at a glance) | center (camera + toolbar, CameraStage.jsx)
+   | right (score ring + metric tiles, LiveScoreColumn.jsx). All 3 are true
+   grid-column siblings (not nested) so they share one top line for free;
+   `align-items: start` is what then lets each column be its own natural
+   height instead of being stretched to match the tallest one. */
 .live-page-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-5);
+  gap: var(--space-6);
   width: 100%;
   max-width: 1600px;
   margin: 0 auto;
-  padding: 0 var(--space-4);
+  /* Top padding so the first row of cards doesn't touch the sticky
+     header's own bottom border. */
+  padding: var(--space-6) var(--space-4) 0;
+  /* Without this, width:100% is a CONTENT-box width (the default) and the
+     padding above is added ON TOP of it - 32px wider than its own parent,
+     which is exactly how this forced horizontal page overflow at some
+     widths even with nothing else wrong. */
+  box-sizing: border-box;
 }
 
-/* Below 1200px, the single grid column stacks DOM order (left column,
-   then the camera block) - `order` flips that so the camera stays first/
-   on top ("the camera always stays visible at the top on mobile") and the
-   session-at-a-glance column moves below it, matching the spec, without
-   reordering the actual DOM (which would cost the video element a
-   remount - see CameraStage.jsx's own warning on why that must never
-   happen). */
+/* --- Idle (pre-camera) state -----------------------------------------------
+   Before the camera's ever turned on there's nothing for the left/right
+   columns to show yet (LiveLeftColumn/LiveScoreColumn's own placeholder
+   cards) - rather than three disconnected pieces stuck to the top of the
+   page, this collapses the grid to one centered column (see AppView.jsx's
+   isIdleCamera) so CameraStage's own idle overlay (pixel eye, "Turn on
+   camera", privacy line, 3-step hint) reads as a single deliberate welcome
+   panel in the middle of the page instead. LiveLeftColumn/LiveScoreColumn
+   keep rendering their existing placeholder markup underneath, unchanged -
+   this just hides it, the same "render always, hide via CSS" idiom
+   AppShell.jsx already uses for the sidebar/bottom-tabs split. 76px matches
+   .site-header-inner's own min-height (header.css). */
+.live-page-grid-idle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - 76px);
+}
+.live-page-grid-idle .live-left-column,
+.live-page-grid-idle .live-score-column {
+  display: none;
+}
+@media (max-width: 767px) {
+  /* The bottom tab bar reserves its own fixed space below (App.css) at
+     this range - subtracted here too so the welcome panel centers in
+     what's actually left, not behind the tab bar. */
+  .live-page-grid-idle {
+    min-height: calc(100vh - 76px - 64px);
+  }
+}
+@media (max-width: 430px) {
+  /* Header shrinks to auto-height on phones (header.css's own
+     max-width:430px rule) - roughly 56px once its padding/logo size are
+     accounted for. */
+  .live-page-grid-idle {
+    min-height: calc(100vh - 56px - 64px);
+  }
+}
+
+/* Below 768px, the single grid column stacks DOM order (left, center,
+   right) - `order` reorders that to "camera, then right column, then left
+   column" (spec: camera always on top; events last) without touching the
+   actual DOM (which would cost the video element a remount - see
+   CameraStage.jsx's own warning on why that must never happen). */
 .live-left-column {
-  order: 2;
+  order: 3;
 }
 .live-page-grid > .live-page-center {
   order: 1;
 }
+.live-score-column {
+  order: 2;
+}
 
-/* The left column moves below the camera+metrics block below 1200px
-   (spec: "768-1199px: left column moves below the camera") - note this is
-   intentionally a DIFFERENT breakpoint than live-layout.css's own 900px
-   camera/metrics two-column switch: that inner layout already has well-
-   tuned behavior all the way down to 900px, and splitting hairs to force
-   both switches to happen at the exact same width would only risk
-   destabilizing it for no visible benefit - camera+metrics simply keep
-   their own existing responsive behavior underneath wherever this outer
-   column stacks. */
+/* 768-1199px: camera on top (full width), then the right column (score +
+   metric tiles) and left column (events) side by side below it - the
+   sidebar is icon-only at this range (app-shell.css), so there's no
+   left-nav competing for the same width budget any more. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .live-page-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .live-page-grid > .live-page-center {
+    grid-column: 1 / -1;
+  }
+  .live-left-column {
+    order: 3;
+  }
+  .live-score-column {
+    order: 2;
+  }
+}
+
+/* >=1200px: the real 3-column grid. Rows default to `align-items: stretch`
+   (not `start`) - the row's height is set by its tallest column (the
+   camera, via the video's own aspect-ratio), and the other two columns
+   stretch to match it, which is what lets their LAST element each be
+   given `flex: 1 1 auto` to actually fill that height (see
+   .live-left-card-grow below and live-right-column.css's own equivalent)
+   instead of just leaving dead space - "bottoms align with the camera
+   toolbar" falls out of this for free rather than needing a JS
+   measurement. */
 @media (min-width: 1200px) {
   .live-page-grid {
-    grid-template-columns: 260px 1fr;
-    align-items: start;
+    /* The center track is minmax(0, 1fr), not a bare 1fr - a bare `fr`
+       track's automatic minimum is its content's own min-content width
+       (e.g. the camera box's intrinsic size, or a wide alert banner's),
+       which let the whole grid - and the page - overflow horizontally
+       whenever that content couldn't shrink to fit. minmax(0, 1fr) lets
+       the track actually shrink to the available space instead. */
+    grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(300px, 340px);
   }
-  /* Back to DOM order (left column, then camera) side by side - the
-     <1200px stacking order above only applies there. */
+  /* Back to DOM order (left, center, right) side by side - the narrower
+     breakpoints' own stacking order above only applies there. */
   .live-left-column,
-  .live-page-grid > .live-page-center {
+  .live-page-grid > .live-page-center,
+  .live-score-column {
     order: 0;
   }
   /* The left column's cards are naturally shorter than the camera+toolbar
@@ -64,20 +135,65 @@
   flex-direction: column;
   gap: var(--space-3);
   text-align: left;
+  /* Stretched to the grid row's full height at >=1200px (see the comment
+     above) - min-height:0 is what lets a flex CONTAINER actually shrink
+     below its content's natural height instead of silently overriding
+     the stretch, same reasoning .live-left-card-grow's own min-height:0
+     needs below. min-width:0 is the same idea on the cross axis - a grid
+     item's own automatic minimum is content-based too, not 0, so without
+     this a long word/value anywhere inside could still force this column
+     (and the whole grid) wider than its track. */
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Same min-width:0 reasoning as .live-left-column above, for the other two
+   grid-column siblings - every column needs this individually, it isn't
+   inherited. */
+.live-page-grid > .live-page-center,
+.live-score-column {
+  min-width: 0;
 }
 
 .live-left-card {
-  padding: var(--space-4);
+  padding: var(--space-5);
 }
 
 .live-left-card-grow {
   flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .live-left-empty {
   color: var(--muted);
   font-size: var(--text-sm);
   text-align: center;
+}
+
+/* The left column's pre-calibration placeholder (see LiveLeftColumn.jsx) -
+   a clean, deliberate "nothing to show yet" card instead of the bare
+   single line it used to be, which looked cut-off/collapsed next to the
+   full-height camera column beside it. */
+.live-left-card-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.live-left-empty-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+}
+.live-left-empty-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  color: var(--text-h);
 }
 
 .live-session-timer {
@@ -93,6 +209,24 @@
   color: var(--text-h);
 }
 
+/* A thin progress bar toward the next eye break - see
+   eyeBreakProgressPercent in AppView.jsx. Same --fill-percent custom-
+   property pattern as the fatigue bar/slide-to-start fill. */
+.eye-break-progress {
+  margin-top: var(--space-2);
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--border);
+  overflow: hidden;
+}
+.eye-break-progress-fill {
+  height: 100%;
+  width: var(--fill-percent, 0%);
+  background: var(--color-primary);
+  border-radius: var(--radius-full);
+  transition: width var(--duration-base) var(--ease-standard);
+}
+
 /* --- Mini sparkline -------------------------------------------------------
    See live/MiniSparkline.jsx. Reuses the same .fatigue-state-* / .gauge-
    neutral state-color classes the fatigue gauge ring already uses
@@ -100,13 +234,13 @@
    score ring. */
 .mini-sparkline {
   margin-top: var(--space-2);
-  height: 48px;
+  height: 64px;
 }
 .mini-sparkline-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 48px;
+  height: 64px;
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -119,6 +253,15 @@
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+/* The faint 30/60 fatigue-state threshold reference lines - see
+   MiniSparkline.jsx's own comment for why those exact values. */
+.mini-sparkline-threshold {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.35;
   vector-effect: non-scaling-stroke;
 }
 .mini-sparkline.fatigue-state-alert .mini-sparkline-line {
@@ -135,15 +278,50 @@
 }
 
 /* --- Recent events feed ---------------------------------------------------
-   See live/RecentEventsFeed.jsx. */
+   See live/RecentEventsFeed.jsx. Fills the remaining height of
+   .live-left-card-grow (its parent) and scrolls within itself, with a
+   subtle fade hinting there's more below - rather than growing the left
+   column past the camera's own height. */
 .recent-events-empty {
   color: var(--muted);
   font-size: var(--text-sm);
   margin: var(--space-2) 0 0;
 }
+.recent-events-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: var(--space-2);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.recent-events-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.recent-events-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.recent-events-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: var(--radius-full);
+}
+.recent-events-fade {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 20px;
+  margin-top: -20px;
+  /* Matches .card's own background exactly (dashboard.css) - --card-bg
+     only exists in light mode, --surface is dark mode's fallback - so
+     this fade never shows a seam against the card it's layered inside. */
+  background: linear-gradient(transparent, var(--card-bg, var(--surface)));
+  pointer-events: none;
+}
 .recent-events-list {
   list-style: none;
-  margin: var(--space-2) 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -155,11 +333,26 @@
   gap: var(--space-2);
   font-size: var(--text-sm);
 }
+/* One coloured icon per event type (no separate dot any more - see
+   RecentEventsFeed.jsx) - the color classes below override the base
+   --muted color per type. */
 .recent-events-icon {
   width: 16px;
   height: 16px;
-  color: var(--color-primary);
+  color: var(--muted);
   flex-shrink: 0;
+}
+.recent-events-icon-high {
+  color: var(--color-high);
+}
+.recent-events-icon-mild {
+  color: var(--color-mild-fill);
+}
+.recent-events-icon-info {
+  color: var(--color-accent-to);
+}
+.recent-events-icon-neutral {
+  color: var(--muted);
 }
 .recent-events-time {
   color: var(--muted);

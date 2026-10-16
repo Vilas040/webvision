@@ -32,6 +32,16 @@
   backdrop-filter: blur(10px);
 }
 
+/* The app view's own header (see AppShell.jsx's `solid` prop) - fully
+   opaque at all times, not just once scrolled, since app-view content has
+   no transparent hero to protect and can otherwise show through while
+   scrolling underneath. No blur needed - it's already solid. */
+.site-header-solid {
+  border-bottom-color: var(--border);
+  background: var(--surface);
+  backdrop-filter: none;
+}
+
 .site-header-inner {
   display: flex;
   align-items: center;
@@ -67,6 +77,39 @@
 .site-header-logo-btn:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+/* --- Mobile hamburger (app view only, <768px) -----------------------------
+   Opens AppShell's MobileNavDrawer - see Header.jsx's onOpenMobileNav.
+   Hidden >=768px, where the sidebar itself is visible instead. */
+.site-header-mobile-nav-btn {
+  display: none;
+}
+@media (max-width: 767px) {
+  .site-header-mobile-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    min-width: 40px;
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--text-h);
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+  }
+  .site-header-mobile-nav-btn svg {
+    width: 22px;
+    height: 22px;
+  }
+  .site-header-mobile-nav-btn:hover {
+    background: var(--color-primary-soft);
+  }
+  .site-header-mobile-nav-btn:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
 /* --- Phone-width layout --------------------------------------------------- */

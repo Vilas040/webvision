@@ -1,0 +1,104 @@
+/* The Live page's right-hand column - score card (ring + state + forecast
+   line) and an always-visible metric tile grid - see
+   ../components/live/LiveScoreColumn.jsx and MetricTile.jsx. No accordion,
+   no inner scrollbar: both cards size to their own natural content height,
+   and the column itself stretches to the grid row's height (see
+   live-page.css's own comment on why), so there's nothing left to scroll
+   within. */
+
+.live-score-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: left;
+  min-height: 0;
+}
+
+.live-score-card {
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+/* The friendly line (e.g. "Rising - High in ~6 min") is the only thing
+   shown by default - the technical slope/R²/time-to-High figures live in
+   this same element's native `title` tooltip instead (see
+   LiveScoreColumn.jsx), rather than a second always-visible row. */
+.live-score-forecast-line {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-h);
+  text-align: center;
+}
+
+.live-metrics-card {
+  padding: var(--space-5);
+}
+
+/* 3 columns (not 2) - with 8 regular tiles + 1 full-width Attention tile,
+   this is 4 rows instead of 5, which is what actually keeps the whole
+   grid fitting within the column's available height at >=1200px (the
+   column's own width is fixed by the grid track, minmax(300px,340px) in
+   live-page.css, regardless of viewport width - so this is a column-width
+   problem, not something a viewport media query alone can fix). */
+.metric-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.metric-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  /* A tile's own automatic min-width is content-based (its nowrap value
+     text) - min-width:0 lets it actually shrink to its 1/3 grid track at
+     this column's narrow 300-340px width instead of forcing the grid (and
+     the column) wider than its track. */
+  min-width: 0;
+}
+/* The one odd-count tile (Attention) spans all three columns instead of
+   sitting alone in column 1 of a new row - same reasoning the old
+   .metric-group-attention full-span rule used. */
+.metric-tile-full {
+  grid-column: 1 / -1;
+}
+
+.metric-tile-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.metric-tile-value {
+  font-family: var(--font-display);
+  /* One size down from the old 2-column grid's --text-lg - 3 columns at
+     this column's 300-340px width needs the smaller floor to avoid
+     clipping a value like "45.2°" or "Distracted". */
+  font-size: var(--text-base);
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Responsive --------------------------------------------------------- */
+/* On the narrowest phones, the tile grid still gets a bit tighter so no
+   column crowds its neighbors. */
+@media (max-width: 430px) {
+  .metric-tile-grid {
+    gap: var(--space-1);
+  }
+  .metric-tile {
+    padding: var(--space-1);
+  }
+  .metric-tile-value {
+    font-size: var(--text-sm);
+  }
+}

@@ -34,18 +34,6 @@
   height: min(46vh, 46vw);
 }
 
-/* A backing disc for the compact video-overlay copy only (see
-   .video-gauge-overlay in live-layout.css) - against a busy camera image,
-   the ring/text need real contrast behind them that the sidebar's plain
-   page background already gives the other copy for free. Pinned to the
-   theme-independent --overlay-bg (index.css), not the page's own --bg -
-   this is one of "the overlays on the video" that must stay dark glass in
-   both themes, same reasoning as .theme-toggle-on-video/.alert-toast. */
-.video-gauge-overlay .fatigue-gauge {
-  background: color-mix(in srgb, var(--overlay-bg) 55%, transparent);
-  backdrop-filter: blur(4px);
-}
-
 .fatigue-gauge-svg {
   width: 100%;
   height: 100%;
@@ -104,33 +92,6 @@
 }
 .fatigue-gauge.gauge-neutral {
   box-shadow: 0 0 24px -10px var(--color-primary);
-}
-
-/* The compact video-overlay gauge (see .video-gauge-overlay in
-   live-layout.css) sits directly on the live video, so - like its own
-   backing disc above - its state colors are pinned to the
-   theme-independent --overlay-color-* tokens instead of the page's own
-   (theme-reactive) state colors, so it stays dark-glass-consistent
-   rather than mixing a light-tuned color onto a dark glass disc. More
-   specific than the plain .fatigue-gauge.fatigue-state-* rules above, so
-   this wins for this one instance only. */
-.video-gauge-overlay .fatigue-gauge.fatigue-state-alert .fatigue-gauge-fill {
-  stroke: var(--overlay-color-alert);
-}
-.video-gauge-overlay .fatigue-gauge.fatigue-state-mild .fatigue-gauge-fill {
-  stroke: var(--overlay-color-mild);
-}
-.video-gauge-overlay .fatigue-gauge.fatigue-state-high .fatigue-gauge-fill {
-  stroke: var(--overlay-color-high);
-}
-.video-gauge-overlay .fatigue-gauge.fatigue-state-alert {
-  box-shadow: 0 0 30px -10px var(--overlay-color-alert);
-}
-.video-gauge-overlay .fatigue-gauge.fatigue-state-mild {
-  box-shadow: 0 0 30px -10px var(--overlay-color-mild);
-}
-.video-gauge-overlay .fatigue-gauge.fatigue-state-high {
-  box-shadow: 0 0 36px -8px var(--overlay-color-high);
 }
 
 /* --- Center label/value -------------------------------------------------- */
