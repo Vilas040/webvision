@@ -40,13 +40,24 @@
   }
 }
 
-/* The account slot's name/username (AccountMenu.jsx's `variant="sidebar"`)
-   only ever has room to show at the full >=1200px, non-collapsed width -
-   hidden by default (icon-only 768-1199px, and the override below also
-   covers the >=1200px collapsed rail) rather than left to auth.css's own
-   ellipsis/ max-width alone, which still let fragments like "Vil"/"@vi"
-   render in a rail too narrow for even that. */
-.app-sidebar .account-menu-identity {
+/* The account slot's text (AccountMenu.jsx's `variant="sidebar"` -
+   .account-menu-identity's name/username for a signed-in user,
+   .account-menu-guest-label's "Guest" for a guest) only ever has room to
+   show at the full >=1200px, non-collapsed width - hidden by default
+   (icon-only 768-1199px, and the override below also covers the
+   >=1200px collapsed rail) rather than left to auth.css's own ellipsis/
+   max-width alone, which still let fragments like "Vil"/"@vi" render in a
+   rail too narrow for even that. */
+.app-sidebar .account-menu-identity,
+.app-sidebar .account-menu-guest-label {
+  display: none;
+}
+/* The guest-only "Create account" link (AccountMenu.jsx) - a direct child
+   of .account-menu, not inside its popover (.account-menu-item is reused by
+   both; this selector only reaches the guest one) - wraps to multiple lines
+   if left visible in the narrow rail, same overflow problem as the
+   name/username above. */
+.app-sidebar .account-menu > .account-menu-item {
   display: none;
 }
 
@@ -260,9 +271,15 @@
   .app-nav-item .app-nav-tooltip {
     display: none;
   }
-  /* Restores the account slot's name/username, hidden by default above -
-     the only width where there's actually room for them. */
+  /* Restores the account slot's text, hidden by default above - the only
+     width where there's actually room for it. */
   .app-sidebar:not(.app-sidebar-collapsed) .account-menu-identity {
+    display: flex;
+  }
+  .app-sidebar:not(.app-sidebar-collapsed) .account-menu-guest-label {
+    display: inline;
+  }
+  .app-sidebar:not(.app-sidebar-collapsed) .account-menu > .account-menu-item {
     display: flex;
   }
 
