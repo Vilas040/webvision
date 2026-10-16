@@ -58,6 +58,21 @@
   position: relative;
 }
 
+/* The app view's own header-inner (see AppShell.jsx's alignLogoToSidebar) -
+   NOT wrapped in .landing-container, unlike the landing page's. The
+   sidebar (app-shell.css) is fixed and left-anchored at the viewport edge;
+   .landing-container's max-width:1280px/margin:auto would center this bar
+   independently of that, leaving the logo's left edge at the wrong
+   x-position no matter how correctly .site-header-logo-btn-sidebar-aligned
+   itself is sized/padded. This keeps the bar full-bleed from x:0 instead,
+   so the logo's own padding-left (app-shell.css) lines up exactly with the
+   sidebar's nav icon column. */
+.site-header-inner-app {
+  max-width: none;
+  margin: 0;
+  padding-inline: 0;
+}
+
 /* Wraps the app view's <Logo> in a real <button> - clicking it returns
    to the landing page. Reset to look nothing like a default browser
    button; Logo.jsx handles its own sizing/color. The landing page's own

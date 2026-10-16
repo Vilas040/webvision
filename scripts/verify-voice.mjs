@@ -22,6 +22,7 @@ class FakeUtterance {
     this.text = text;
     this.voice = undefined;
     this.volume = 1;
+    this.rate = 1;
     this.onend = null;
     this.onerror = null;
   }
@@ -225,6 +226,44 @@ async function withFreshVoiceModule() {
     threw = true;
   }
   assert("unsupported browsers never throw", !threw);
+  uninstallFakeWindow();
+}
+
+// --- 11. Speaking rate: 1.15 for everything except "Wake up!" -----------
+{
+  const synth = installFakeWindow([]);
+  const { createVoiceAnnouncer } = await withFreshVoiceModule();
+  const announcer = createVoiceAnnouncer();
+  announcer.announceMild(0);
+  assert("default speak() sets rate to 1.15", synth.speakCalls[0].rate === 1.15, `rate=${synth.speakCalls[0].rate}`);
+  uninstallFakeWindow();
+}
+
+// --- 12. announceWakeUpOnce: rate 1.25, bypasses cooldown, calls onEnd --
+{
+  const synth = installFakeWindow([]);
+  const { createVoiceAnnouncer } = await withFreshVoiceModule();
+  const announcer = createVoiceAnnouncer();
+  let endCount = 0;
+  announcer.announceWakeUpOnce(0, { onEnd: () => (endCount += 1) });
+  assert("announceWakeUpOnce sets rate to 1.25", synth.speakCalls[0].rate === 1.25, `rate=${synth.speakCalls[0].rate}`);
+  assert(
+    "announceWakeUpOnce speaks \"Wake up!\"",
+    synth.speakCalls[0].text === "Wake up!",
+    synth.speakCalls[0].text
+  );
+  // Called again immediately (well within the normal 8s microsleep
+  // cooldown) - the loop's own active/stop state is what prevents overlap,
+  // not voice.js's cooldown table, so this must still speak.
+  announcer.announceWakeUpOnce(1, { onEnd: () => (endCount += 1) });
+  assert(
+    "announceWakeUpOnce bypasses the microsleep cooldown",
+    synth.speakCalls.length === 2,
+    `speakCalls=${synth.speakCalls.length}`
+  );
+  assert("onEnd has not fired yet", endCount === 0);
+  synth.speakCalls[1].onend();
+  assert("onEnd fires exactly once from onend", endCount === 1, `endCount=${endCount}`);
   uninstallFakeWindow();
 }
 

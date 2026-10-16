@@ -424,12 +424,16 @@
 /* --- Profile page ---------------------------------------------------------- */
 
 .profile-page {
-  max-width: 560px;
+  max-width: 720px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  gap: var(--space-5);
+  /* Asymmetric top padding - clears the sticky header on initial load (the
+     header is already solid/opaque and above content via z-index; this is
+     purely a spacing fix) so the first card's content, including the
+     "Current password" label further down, is never clipped. */
+  padding: var(--space-8) var(--space-4) var(--space-6);
 }
 
 .profile-section-title {
@@ -439,6 +443,18 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
+}
+
+/* Additive section-level framing for the Delete-account card - the
+   "Delete account" subsection label/action itself is unchanged. */
+.profile-danger-zone-title {
+  color: var(--color-high);
+}
+.profile-subsection-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-h);
 }
 
 .profile-identity-row {

@@ -264,8 +264,9 @@ export default function ProfilePage({ onAccountDeleted }) {
         </div>
       </section>
 
-      <section className="card">
-        <h3 className="profile-section-title">Delete account</h3>
+      <section className="card profile-danger-zone-section">
+        <h3 className="profile-section-title profile-danger-zone-title">Danger zone</h3>
+        <h4 className="profile-subsection-title">Delete account</h4>
         <div className="profile-danger-zone">
           <span>Permanently deletes your account and every session saved under it.</span>
           <button type="button" className="btn btn-danger" onClick={handleOpenDelete}>

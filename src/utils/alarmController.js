@@ -194,31 +194,38 @@ export function createAlarmController(audioContext, masterGain) {
     return ringing;
   }
 
-  // Temporarily lowers the ring's overall gain (e.g. while a voice alert
-  // speaks over it - see createVoiceAnnouncer's onSpeakStart/onSpeakEnd in
-  // AppView.jsx), then `unduck` ramps it back to full. Both just ramp the
-  // same envelopeGain node start()/stop() already use for the ring's own
-  // fade-in/out, so the siren's per-pulse pattern (pulseGain, scheduled
-  // separately) is untouched - only the overall volume underneath it dips
-  // and recovers. No-op if nothing is currently ringing (envelopeGain is
-  // null between rings), so callers never need to check isRinging() first.
-  function duck(fraction, rampSeconds) {
+  // Silences the ring's overall gain (e.g. while a voice alert speaks over
+  // it - see createVoiceAnnouncer's onSpeakStart/onSpeakEnd in AppView.jsx),
+  // then `unmute` ramps it back to full - the voice and the siren take
+  // turns, never overlapping, both always at full volume (no ducking to a
+  // partial level). Both just ramp the same envelopeGain node start()/
+  // stop() already use for the ring's own fade-in/out, so the siren's
+  // per-pulse pattern (pulseGain, scheduled separately by
+  // scheduleUpcomingPulses's own interval) keeps running untouched
+  // underneath - pulses stay in cadence while muted, so unmute() resumes
+  // exactly in sync instead of restarting. isRinging() still reports true
+  // while muted - the ring episode itself hasn't stopped, only its audible
+  // output has. No-op if nothing is currently ringing (envelopeGain is null
+  // between rings), so callers never need to check isRinging() first.
+  const MUTE_RAMP_SECONDS = 0.05; // just long enough to avoid an audible click
+
+  function mute() {
     if (!envelopeGain) return;
     const now = audioContext.currentTime;
     envelopeGain.gain.cancelScheduledValues(now);
     envelopeGain.gain.setValueAtTime(envelopeGain.gain.value, now);
-    envelopeGain.gain.linearRampToValueAtTime(fraction, now + rampSeconds);
+    envelopeGain.gain.linearRampToValueAtTime(0, now + MUTE_RAMP_SECONDS);
   }
 
-  function unduck(rampSeconds) {
+  function unmute() {
     if (!envelopeGain) return;
     const now = audioContext.currentTime;
     envelopeGain.gain.cancelScheduledValues(now);
     envelopeGain.gain.setValueAtTime(envelopeGain.gain.value, now);
-    envelopeGain.gain.linearRampToValueAtTime(1, now + rampSeconds);
+    envelopeGain.gain.linearRampToValueAtTime(1, now + MUTE_RAMP_SECONDS);
   }
 
-  return { start, stop, isRinging, duck, unduck };
+  return { start, stop, isRinging, mute, unmute };
 }
 
 // ---------------------------------------------------------------------------

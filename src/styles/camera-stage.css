@@ -21,6 +21,15 @@
   width: 100%;
 }
 
+/* Hides .video-wrapper (and everything inside it - the <video>/<canvas>
+   stay mounted, just visually hidden) while idle, so the welcome card
+   (a sibling inside .video-frame, see CameraStage.jsx) isn't constrained
+   by .video-wrapper's own overflow:hidden/aspect-ratio box. Safe: no
+   stream is attached to <video> yet at this point. */
+.video-wrapper-idle-hidden {
+  display: none;
+}
+
 /* A small pill shown over the video when live but no face is currently
    detected - the one piece of the old always-visible stats-chip strip
    still worth surfacing on the video itself (the rest moved into the
@@ -73,28 +82,51 @@
   color: var(--text-h);
 }
 
-/* --- Idle pixel-eye (reused from the landing hero) ------------------------
-   Replaces the old standalone FaceMeshIdle placeholder with the SAME visual
-   used on the landing page (see ../components/landing/EyeHero.jsx and
-   landing-hero.css, imported above) - the pixel-art eye + viewfinder
-   brackets, just scaled down to fit inside the video frame and calmed down
-   (no mood loop, no bursts - see PixelEye.jsx's "idle" variant) so it
-   doesn't compete with the "Turn on camera" button for attention. Nothing
-   about the shared component or landing-hero.css itself changes -
-   everything here is a scoped override via the camera-overlay-idle/
-   camera-idle-face/eye-hero-camera classes below. */
-.camera-overlay-idle {
-  /* More breathing room between the eye, the button, and the privacy
-     line than .camera-overlay's own default --space-3 gap. */
+/* --- Idle welcome card (reused eye illustration from the landing hero) ----
+   .video-wrapper is hidden while idle (see .video-wrapper-idle-hidden and
+   CameraStage.jsx) - this card is a sibling of it inside .video-frame, not
+   constrained by .video-wrapper's overflow:hidden/aspect-ratio box, which
+   was too cramped for a properly padded card with a stepper at the bottom
+   and clipped the eye illustration's top edge. Centered within
+   .live-page-grid-idle's own flex centering (live-page.css) - nothing
+   there needs to change, it already centers whatever single child
+   CameraStage renders. */
+.idle-welcome-card {
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: var(--space-5);
+  text-align: center;
 }
 
-/* position: relative hosts the glow pseudo-element below. width: 100% for
-   the same reason .hero-slide-wrapper needs it (see landing-hero.css's own
-   comment): .camera-overlay uses align-items: center, so without an
-   explicit width this would shrink to fit its content, leaving the
-   percentage width on .eye-hero-camera below nothing definite to
-   resolve against. */
+.idle-welcome-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--text-h);
+}
+
+.idle-welcome-desc {
+  margin: calc(-1 * var(--space-3)) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  max-width: 38ch;
+}
+
+/* The SAME visual used on the landing page (see
+   ../components/landing/EyeHero.jsx and landing-hero.css, imported above) -
+   the pixel-art eye + viewfinder brackets, just scaled down and calmed down
+   (no mood loop, no bursts - see PixelEye.jsx's "idle" variant) so it
+   doesn't compete with the "Turn on camera" button for attention. position:
+   relative hosts the glow pseudo-element below. width: 100% for the same
+   reason .hero-slide-wrapper needs it (see landing-hero.css's own comment):
+   the card uses align-items: center, so without an explicit width this
+   would shrink to fit its content, leaving the percentage width on
+   .eye-hero-camera below nothing definite to resolve against. */
 .camera-idle-face {
   position: relative;
   width: 100%;
@@ -118,7 +150,11 @@
 .camera-idle-face::before {
   content: "";
   position: absolute;
-  inset: -22%;
+  /* Was -22%, sized for the old overlay pinned flush to .video-wrapper's
+     overflow:hidden edge - now that the eye sits inside a real card with
+     its own 40px padding, a smaller inset keeps the glow from crowding the
+     card's edges. */
+  inset: -10%;
   background: radial-gradient(
     circle,
     rgba(139, 92, 246, 0.35) 0%,
@@ -165,8 +201,9 @@
    tightening pattern landing-hero.css/live-layout.css already use at this
    breakpoint. */
 @media (max-width: 430px) {
-  .camera-overlay-idle {
-    gap: var(--space-2);
+  .idle-welcome-card {
+    padding: var(--space-5);
+    gap: var(--space-3);
   }
   .eye-hero-camera {
     max-width: 90px;
@@ -185,39 +222,34 @@
 }
 
 .camera-privacy-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font-size: var(--text-xs);
   color: var(--muted);
   max-width: 32ch;
   margin: 0;
 }
-
-/* --- Idle 3-step hint -------------------------------------------------------
-   A small, static "what's next" row under the privacy line - see the
-   cameraState === "idle" branch above. Deliberately lighter than
-   Stepper.jsx (no dots/connectors/highlighting), just icon+word per step. */
-.idle-steps-hint {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-.idle-steps-hint li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.idle-steps-hint svg {
+.camera-privacy-note svg {
   width: 14px;
   height: 14px;
+  flex-shrink: 0;
 }
-.idle-steps-hint li:not(:last-child)::after {
-  content: "→";
-  margin-left: var(--space-2);
-  color: var(--border);
+
+/* The numbered-circle preview at the bottom of the idle welcome card (see
+   IdleStepper.jsx) - reuses live-layout.css's .stepper-* classes as-is;
+   width:100% (live-layout.css's .stepper-list has no width of its own,
+   normally relying on the real Stepper's .stepper wrapper for that) is
+   what lets the connecting lines actually grow to fill the card instead of
+   sitting at their unstretched base width. */
+.idle-stepper-list {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+.idle-stepper-list .stepper-dot {
+  font-family: var(--font-display);
+  font-weight: 600;
 }
 
 /* --- Calibration scanning line -------------------------------------------

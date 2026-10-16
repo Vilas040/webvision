@@ -7,6 +7,7 @@ import {
 import { buildSessionCsv } from "../utils/session.js";
 import { downloadTextFile } from "../utils/downloadFile.js";
 import { formatDuration, computeScoreStats, formatPeakScore, computeForecastAccuracy } from "../utils/format.js";
+import { getFatigueState } from "../utils/fatigueScore.js";
 import { useReportDownload } from "../utils/report/useReportDownload.js";
 import SummaryCards from "./SummaryCards.jsx";
 import FatigueLineChart from "./FatigueLineChart.jsx";
@@ -24,6 +25,19 @@ function getSessionDurationSeconds(session) {
     session.samples.length > 0 ? session.samples[session.samples.length - 1].t : session.startTime;
   const end = session.endTime ?? lastSampleTime;
   return (end - session.startTime) / 1000;
+}
+
+// The session list's small color bar - reuses getFatigueState's existing
+// Alert/Mild/High thresholds (not a new/duplicated cutoff) against the
+// session's peak score, so a session reads at a glance by its worst
+// moment. `false` for microsleepActive: a session's peak SCORE already
+// reflects a microsleep occurring (see fatigueScore.js), there's no
+// separate per-session "was there ever a live microsleep" flag to pass.
+function severityClassFor(peakScore) {
+  const state = getFatigueState(peakScore, false);
+  if (state === "High fatigue") return "high";
+  if (state === "Mild fatigue") return "mild";
+  return "alert";
 }
 
 // The History tab: lists every saved session OWNED BY THE CURRENT USER
@@ -46,6 +60,17 @@ export default function HistoryTab({ refreshKey, ownerId }) {
       if (result.ok) {
         setSessions(result.sessions);
         setLoadError(null);
+        // Select the most recent session by default, rather than leaving
+        // the right pane empty until the user clicks one - don't assume
+        // getSessionsByOwner's own ordering, just find the max startTime.
+        // Only applies the FIRST time (prev ?? ...) - a later autosave-
+        // driven refresh must never yank the view away from whatever
+        // session the user is actually looking at.
+        const mostRecent = result.sessions.reduce(
+          (latest, session) => (session.startTime > (latest?.startTime ?? -Infinity) ? session : latest),
+          null
+        );
+        setSelectedId((prev) => prev ?? mostRecent?.id ?? null);
       } else {
         setLoadError(result.error);
       }
@@ -124,10 +149,17 @@ export default function HistoryTab({ refreshKey, ownerId }) {
 function SessionList({ sessions, selectedId, onSelect, onDeleteAll }) {
   return (
     <div>
-      <div className="history-toolbar">
-        <button type="button" className="btn btn-danger" onClick={onDeleteAll} disabled={sessions.length === 0}>
+      <div className="history-list-header">
+        <h3 className="history-list-title">Sessions ({sessions.length})</h3>
+        <button
+          type="button"
+          className="icon-btn icon-btn-danger history-delete-all-btn"
+          onClick={onDeleteAll}
+          disabled={sessions.length === 0}
+          aria-label="Delete all data"
+          title="Delete all data"
+        >
           <TrashIcon />
-          Delete all data
         </button>
       </div>
       {sessions.length === 0 ? (
@@ -147,6 +179,7 @@ function SessionList({ sessions, selectedId, onSelect, onDeleteAll }) {
                   onClick={() => onSelect(session.id)}
                   aria-pressed={session.id === selectedId}
                 >
+                  <span className={`session-severity-bar session-severity-${severityClassFor(peak)}`} aria-hidden="true" />
                   <span className="session-date">{new Date(session.startTime).toLocaleString()}</span>
                   <span className="session-stat tabular-nums">{formatDuration(durationSeconds)}</span>
                   <span className="session-stat tabular-nums">avg {Math.round(avg)}</span>

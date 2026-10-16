@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:unit": "vitest run",
-    "test": "vitest run && node scripts/verify-forecast.mjs && node scripts/verify-eyebreak.mjs && node scripts/verify-report.mjs && node scripts/verify-voice.mjs"
+    "test": "vitest run && node scripts/verify-forecast.mjs && node scripts/verify-eyebreak.mjs && node scripts/verify-report.mjs && node scripts/verify-voice.mjs && node scripts/verify-alarm-controller.mjs && node scripts/verify-wake-up-loop.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

@@ -90,6 +90,12 @@
   pointer-events: none;
 }
 
+/* Desktop camera/calibration viewport-fit: see live-layout.css's own
+   ".live-page-center flex-shrink chain" comment - that's where
+   .video-wrapper/.video-el get their >=1200px height-driven sizing rules,
+   since the fix needs to reach up through .live-video-column/.video-frame
+   too, not just these two elements on their own. */
+
 /* --- Mobile: portrait-friendly video ---------------------------------------
    On a phone, a landscape 4:3 box wastes most of the screen - force a
    portrait ~3:4 box instead and crop the (landscape-ish) camera feed to

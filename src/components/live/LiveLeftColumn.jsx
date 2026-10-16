@@ -40,16 +40,23 @@ export default function LiveLeftColumn({
   const elapsedSeconds = useElapsedSeconds(sessionStartTime, sessionActive);
 
   if (!sessionStartTime) {
+    // Deliberately NOT live-left-card-grow (which the Recent-events card
+    // below uses) - this card is content-sized and sits at the top of the
+    // column, rather than being stretched to the grid row's full height
+    // with its text ending up bottom-aligned.
     return (
       <div className="live-left-column">
-        {/* live-left-card-grow (same class the Recent-events card uses in
-            the real layout below) fills the column's full stretched
-            height at >=1200px, instead of one short card looking
-            collapsed/cut-off next to the camera column beside it. */}
-        <div className="card live-left-card live-left-card-grow live-left-card-empty">
-          <ClockIcon className="live-left-empty-icon" />
-          <h3 className="live-left-empty-title">Session not started</h3>
-          <p className="live-left-empty">Session details appear once calibration finishes.</p>
+        <div className="card live-left-card calibration-tips-card">
+          <div className="panel-header">
+            <ClockIcon className="panel-header-icon" />
+            <h3 className="panel-header-title">Calibration tips</h3>
+          </div>
+          <ul className="calibration-tips-list">
+            <li>Sit facing the camera</li>
+            <li>Make sure you're in good lighting</li>
+            <li>Look at the screen as you normally would</li>
+            <li>Blink normally during calibration</li>
+          </ul>
         </div>
       </div>
     );

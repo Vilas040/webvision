@@ -22,7 +22,8 @@ import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import DriverMode from "./live/DriverMode.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon } from "./icons/Icons.jsx";
+import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, LockIcon } from "./icons/Icons.jsx";
+import IdleStepper from "./live/IdleStepper.jsx";
 
 // How long the calibration prompt keeps rendering (with a "leaving" class)
 // after calibration finishes, before actually unmounting - long enough for
@@ -248,7 +249,13 @@ export default function CameraStage({
           (isDriverMode && cameraPreviewHidden ? " video-frame-preview-hidden" : "")
         }
       >
-        <div className={`video-wrapper ${ringClass}`}>
+        {/* Hidden (not unmounted - see the comment on this component's
+            return below for why <video>/<canvas> must never unmount) while
+            idle: .video-wrapper's overflow:hidden + aspect-ratio-driven
+            box is sized for the camera feed, not a comfortably-padded
+            welcome card, which is why the idle state renders as its own
+            sibling below instead - see .idle-welcome-card. */}
+        <div className={`video-wrapper ${ringClass}${cameraState === "idle" ? " video-wrapper-idle-hidden" : ""}`}>
           <video ref={videoRef} autoPlay playsInline muted className="video-el" />
           {/* The canvas is drawn on top of the video, mirrored the same
               way, so the green dots line up with the face in the video.
@@ -274,59 +281,6 @@ export default function CameraStage({
               was showing into whichever's next, instead of one vanishing
               and the next popping in on the very next render. */}
           <AnimatePresence>
-            {/* The same pixel-art eye as the landing hero (see
-                PixelEye.jsx), small and calm - just the slow blink and a
-                rare gentle glitch (no mood loop, no bursts; see the "idle"
-                variant branch inside PixelEye.jsx), reusing the hero's own
-                corner-bracket/glow styling (eye-hero-camera,
-                camera-stage.css). Staying inside this cameraState ===
-                "idle" branch is what unmounts it the instant the camera
-                turns on. */}
-            {cameraState === "idle" && (
-              <motion.div
-                key="idle"
-                className="camera-overlay camera-overlay-idle"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={fadeTransition}
-              >
-                <div className="camera-idle-face">
-                  <div className="eye-hero-camera">
-                    <PixelEye variant="idle" />
-                    <span className="eye-bracket eye-bracket-tl" />
-                    <span className="eye-bracket eye-bracket-tr" />
-                    <span className="eye-bracket eye-bracket-bl" />
-                    <span className="eye-bracket eye-bracket-br" />
-                  </div>
-                </div>
-                <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
-                  <CameraIcon />
-                  Turn on camera
-                </button>
-                <p className="camera-privacy-note">Your video never leaves this device.</p>
-                {/* A light, static preview of what's coming - not a reuse of
-                    Stepper.jsx (which only mounts once isLive, and tracks
-                    real progress/highlights the current step); this is just
-                    a 3-word hint for someone who hasn't turned the camera on
-                    yet. */}
-                <ol className="idle-steps-hint" aria-label="How it works">
-                  <li>
-                    <CameraIcon />
-                    Camera
-                  </li>
-                  <li>
-                    <TargetIcon />
-                    Calibrate
-                  </li>
-                  <li>
-                    <EyeIcon />
-                    Monitor
-                  </li>
-                </ol>
-              </motion.div>
-            )}
-
             {cameraState === "requesting" && (
               <motion.div
                 key="requesting"
@@ -440,6 +394,50 @@ export default function CameraStage({
             <ForecastToast warning={forecastWarning} onDismiss={onDismissForecastWarning} />
           )}
         </div>
+
+        {/* A sibling of .video-wrapper (not nested inside it) - .video-
+            frame has no size/overflow constraint of its own (see its own
+            comment above), unlike .video-wrapper's overflow:hidden,
+            aspect-ratio-driven box, which is too cramped for a properly
+            padded welcome card with a stepper at the bottom. The same pixel
+            -art eye as the landing hero (see PixelEye.jsx), small and calm
+            - just the slow blink and a rare gentle glitch (no mood loop, no
+            bursts; see the "idle" variant branch inside PixelEye.jsx),
+            reusing the hero's own corner-bracket/glow styling (eye-hero-
+            camera, camera-stage.css). */}
+        <AnimatePresence>
+          {cameraState === "idle" && (
+            <motion.div
+              key="idle"
+              className="card idle-welcome-card"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={fadeTransition}
+            >
+              <div className="camera-idle-face">
+                <div className="eye-hero-camera">
+                  <PixelEye variant="idle" />
+                  <span className="eye-bracket eye-bracket-tl" />
+                  <span className="eye-bracket eye-bracket-tr" />
+                  <span className="eye-bracket eye-bracket-bl" />
+                  <span className="eye-bracket eye-bracket-br" />
+                </div>
+              </div>
+              <h2 className="idle-welcome-title">Start a monitoring session</h2>
+              <p className="idle-welcome-desc">We'll watch for signs of fatigue and distraction while you work.</p>
+              <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
+                <CameraIcon />
+                Turn on camera
+              </button>
+              <p className="camera-privacy-note">
+                <LockIcon />
+                Your video never leaves this device.
+              </p>
+              <IdleStepper />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Available any time there's no other way to turn the camera off:

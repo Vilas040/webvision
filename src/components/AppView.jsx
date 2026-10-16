@@ -35,10 +35,12 @@ import {
   playMildAlert,
   playDistractionChime,
   playEyeBreakChime,
+  playWakeUpBeeps,
   playTestSound,
 } from "../utils/alerts.js";
 import { createAlarmController, decideAlarmAction } from "../utils/alarmController.js";
 import { createVoiceAnnouncer } from "../utils/voice.js";
+import { createWakeUpLoop } from "../utils/wakeUpLoop.js";
 import { createDistractionDetector } from "../utils/attention.js";
 import { createFatigueForecaster } from "../utils/forecast.js";
 import { createEyeBreakScheduler, computeNextEyeBreakText } from "../utils/eyeBreak.js";
@@ -150,6 +152,11 @@ const DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY = "webvision.driverModeAcknowledged";
 const EYE_BREAK_ENABLED_STORAGE_KEY = "webvision.eyeBreakRemindersEnabled";
 const EYE_BREAK_INTERVAL_MINUTES_STORAGE_KEY = "webvision.eyeBreakIntervalMinutes";
 const DEFAULT_EYE_BREAK_INTERVAL_MINUTES = 20;
+// Auto-ends (and saves) a running session after this many minutes with no
+// face detected / camera off - 0 means "Off". See the no-face branch in
+// detectFrame below for where this is actually enforced.
+const AUTO_END_MINUTES_STORAGE_KEY = "webvision.autoEndSessionMinutes";
+const DEFAULT_AUTO_END_MINUTES = 10;
 
 // Reads a "true"/"false" string setting back out of localStorage, falling
 // back to `defaultValue` the first time (before the user has touched it).
@@ -381,6 +388,9 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   const [eyeBreakIntervalMinutes, setEyeBreakIntervalMinutes] = useState(() =>
     readStoredNumberSafe(EYE_BREAK_INTERVAL_MINUTES_STORAGE_KEY, DEFAULT_EYE_BREAK_INTERVAL_MINUTES)
   );
+  const [autoEndSessionMinutes, setAutoEndSessionMinutes] = useState(() =>
+    readStoredNumberSafe(AUTO_END_MINUTES_STORAGE_KEY, DEFAULT_AUTO_END_MINUTES)
+  );
   // Mirrors eyeBreakSchedulerRef's current state for render - one of the
   // scheduler's own state strings, or null before calibration/while
   // disabled. Only ever set via the guarded "prev === next ? prev : next"
@@ -610,6 +620,9 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // done branch first constructs the scheduler for a session - same
   // staleness reasoning as every other detector-affecting setting ref.
   const eyeBreakIntervalMinutesRef = useRef(eyeBreakIntervalMinutes);
+  // Mirrors autoEndSessionMinutes, read inside detectFrame's rAF closure -
+  // same staleness reasoning as every other detector-affecting setting ref.
+  const autoEndSessionMinutesRef = useRef(autoEndSessionMinutes);
   // True exactly while a break is due/being verified/just completed -
   // read synchronously, same frame it's set, by handleAttentionTransitions
   // to suppress distraction/away toasts+chimes+voice+episode recording for
@@ -704,6 +717,10 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // The alarm's own looping siren (see utils/alarmController.js) - created
   // lazily inside unlockAudio(), alongside audioContextRef/masterGainRef.
   const voiceAnnouncerRef = useRef(null);
+  // The microsleep "Wake up! -> beep beep -> ..." cadence (see
+  // utils/wakeUpLoop.js) - also created lazily inside unlockAudio(), since
+  // it wraps voiceAnnouncerRef/alarmControllerRef/masterGainRef.
+  const wakeUpLoopRef = useRef(null);
   // Mirrors the EFFECTIVE voiceAlertsEnabled value (computed below from
   // voiceAlertsUserChoice + isDriverMode), same reason soundEnabledRef
   // exists - detectFrame's rAF loop closes over the render it was created
@@ -1294,6 +1311,9 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     eyeBreakIntervalMinutesRef.current = eyeBreakIntervalMinutes;
   }, [eyeBreakIntervalMinutes]);
   useEffect(() => {
+    autoEndSessionMinutesRef.current = autoEndSessionMinutes;
+  }, [autoEndSessionMinutes]);
+  useEffect(() => {
     showPerformancePanelRef.current = showPerformancePanel;
   }, [showPerformancePanel]);
 
@@ -1765,6 +1785,13 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
             if (!wasMicrosleepActive && microsleepActiveRef.current) {
               microsleepJustStarted = true;
               recordSessionEvent("microsleep", Date.now());
+            } else if (wasMicrosleepActive && !microsleepActiveRef.current) {
+              // Eyes reopened - stop the Wake-up/beep loop right away, even
+              // though the ring itself may keep going a little longer as a
+              // plain siren (decideAlarmAction's own EYES_RECOVERED_MS
+              // debounce) until it fully stops or the score drops below High.
+              wakeUpLoopRef.current?.stop();
+              window.speechSynthesis?.cancel();
             }
           }
           setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
@@ -2047,6 +2074,26 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
         } else if (now - noFaceSinceRef.current > NO_FACE_TIMEOUT_MS) {
           setCameraState("no-face");
         }
+        // Auto-end: a SEPARATE, much longer timeout from the 6s UI-state
+        // one above - 0 means "Off" (see SettingsDrawer). Ends the session
+        // using the LAST face-present moment (noFaceSinceRef.current
+        // itself, performance.now()-based) as the end time, converted to
+        // Date.now()'s epoch since handleStopSession/session.js use real
+        // calendar timestamps - so a long away period is never logged as
+        // "still active" the whole time.
+        const autoEndMs = autoEndSessionMinutesRef.current * 60_000;
+        if (
+          autoEndMs > 0 &&
+          sessionActiveRef.current &&
+          noFaceSinceRef.current !== null &&
+          now - noFaceSinceRef.current > autoEndMs
+        ) {
+          handleStopSession(Date.now() - (now - noFaceSinceRef.current));
+          setSessionDiscardedNotice(
+            `Session ended automatically after ${autoEndSessionMinutesRef.current} min away.`
+          );
+          setTimeout(() => setSessionDiscardedNotice(""), 4_000);
+        }
 
         // "Away" only engages once a real session is running - same gate
         // as the face-found distraction block above.
@@ -2087,8 +2134,14 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       // Forces the alarm off on every unmount, Retry, AND React StrictMode's
       // synthetic double-invoke of this effect in dev - stop() is a safe
       // no-op if nothing is ringing, so this never fails even when the
-      // alarm was never started this generation.
+      // alarm was never started this generation. The wake-up loop has its
+      // own pending setTimeouts/speechSynthesis state independent of the
+      // alarm controller itself, so it needs its own explicit stop here too
+      // - otherwise it would keep speaking/beeping after the camera/alarm
+      // is gone.
       alarmControllerRef.current?.stop();
+      wakeUpLoopRef.current?.stop();
+      window.speechSynthesis?.cancel();
       if (animationFrameId) cancelAnimationFrame(animationFrameId);
       if (faceLandmarker) faceLandmarker.close();
       if (streamRef.current) {
@@ -2118,16 +2171,26 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       alarmControllerRef.current = createAlarmController(audioContextRef.current, masterGainRef.current);
     }
     if (!voiceAnnouncerRef.current) {
-      // Ducks the siren (if it happens to be ringing) while a voice
-      // message speaks over it, and restores it once the message ends -
-      // voice.js itself knows nothing about Web Audio, it just calls these.
+      // Mutes the siren (if it happens to be ringing) while a voice message
+      // speaks over it, and restores it once the message ends - the voice
+      // and the siren take turns, never overlapping, both always at full
+      // volume. voice.js itself knows nothing about Web Audio, it just
+      // calls these.
       voiceAnnouncerRef.current = createVoiceAnnouncer({
         onSpeakStart: () => {
-          if (alarmControllerRef.current?.isRinging()) alarmControllerRef.current.duck(0.35, 0.15);
+          if (alarmControllerRef.current?.isRinging()) alarmControllerRef.current.mute();
         },
         onSpeakEnd: () => {
-          if (alarmControllerRef.current?.isRinging()) alarmControllerRef.current.unduck(0.15);
+          if (alarmControllerRef.current?.isRinging()) alarmControllerRef.current.unmute();
         },
+      });
+    }
+    if (!wakeUpLoopRef.current) {
+      wakeUpLoopRef.current = createWakeUpLoop({
+        speak: ({ onEnd }) => voiceAnnouncerRef.current?.announceWakeUpOnce(performance.now(), { onEnd }),
+        playBeeps: (onDone) => playWakeUpBeeps(audioContextRef.current, masterGainRef.current, onDone),
+        mute: () => alarmControllerRef.current?.mute(),
+        unmute: () => alarmControllerRef.current?.unmute(),
       });
     }
     if (audioContextRef.current.state === "suspended") {
@@ -2162,7 +2225,10 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       onMaxDurationReached: () => {
         // The 2-minute cap ended the ring on its own - without this, the
         // very next frame would see "not ringing, still High fatigue" and
-        // immediately start it right back up.
+        // immediately start it right back up. Also bounds the Wake-up/beep
+        // loop, not just the siren, since it may still be running.
+        wakeUpLoopRef.current?.stop();
+        window.speechSynthesis?.cancel();
         alarmSilencedRef.current = true;
         setAlarmRinging(false);
       },
@@ -2170,18 +2236,24 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     setAlarmRinging(true);
     // Voice, once per NEW ring start (this function already no-ops while
     // already ringing, above) - not every frame, the way the siren itself
-    // keeps going.
+    // keeps going. A microsleep starts the repeating "Wake up! -> beep
+    // beep -> ..." loop (see utils/wakeUpLoop.js) instead of a single
+    // announcement; it keeps running on its own until the eyes reopen or
+    // Silence is pressed (see the microsleep-recovery transition below and
+    // handleSilence/stopAlarm). When voice alerts are off, this whole
+    // block is skipped and the siren above rings on its own, unchanged.
     if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
-      const nowMs = performance.now();
       if (microsleepActiveRef.current) {
-        voiceAnnouncerRef.current?.announceMicrosleep(nowMs);
+        wakeUpLoopRef.current?.start();
       } else {
-        voiceAnnouncerRef.current?.announceHigh(nowMs);
+        voiceAnnouncerRef.current?.announceHigh(performance.now());
       }
     }
   }
   function stopAlarm() {
     if (!alarmControllerRef.current?.isRinging()) return;
+    wakeUpLoopRef.current?.stop();
+    window.speechSynthesis?.cancel();
     alarmControllerRef.current.stop();
     setAlarmRinging(false);
     // Undo startAlarm's own Driver-mode boost above, so the next ordinary
@@ -2223,7 +2295,11 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // session" as a separate action from "Turn off camera" (same save
   // behavior either way; handleTurnOffCamera below still calls this too,
   // so turning the camera off always safely closes out a session first).
-  function handleStopSession() {
+  // `endAtMs` lets a caller backdate when the session actually ended (the
+  // auto-end-after-no-face check above passes the last-face-present
+  // moment, not the instant the timeout fired) - every other call site
+  // omits it and gets the normal "right now" behavior.
+  function handleStopSession(endAtMs) {
     // Stopping the session doesn't turn off the camera/detection loop, so
     // without this the alarm would just restart on the very next frame if
     // fatigue is still High - silence it for the rest of this episode, same
@@ -2232,7 +2308,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     alarmSilencedRef.current = true;
 
     if (!sessionActiveRef.current) return;
-    const nowMs = Date.now();
+    const nowMs = endAtMs ?? Date.now();
     // Flush any still-open distraction/away episode so it's captured in
     // the final snapshot, instead of silently dropped because it never
     // got an end timestamp.
@@ -2480,6 +2556,13 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     setEyeBreakVerifiedSeconds(0);
   }
 
+  // 0 means "Off" - see the auto-end check in detectFrame's no-face branch.
+  function handleAutoEndSessionMinutesChange(event) {
+    const next = Number(event.target.value);
+    setAutoEndSessionMinutes(next);
+    writeStoredNumberSafe(AUTO_END_MINUTES_STORAGE_KEY, next);
+  }
+
   // The Driver mode toolbar button's handler - shows the one-time safety
   // notice first if it hasn't been acknowledged yet, otherwise enters
   // straight away.
@@ -2685,6 +2768,8 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
     onToggleEyeBreakReminders: handleToggleEyeBreakReminders,
     eyeBreakIntervalMinutes,
     onEyeBreakIntervalChange: handleEyeBreakIntervalChange,
+    autoEndSessionMinutes,
+    onAutoEndSessionMinutesChange: handleAutoEndSessionMinutesChange,
     showPerformancePanel,
     onToggleShowPerformancePanel: handleToggleShowPerformancePanel,
     onRecalibrate: handleStartCalibration,
@@ -2877,6 +2962,7 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
                 scorePercent={effectiveScorePercent}
                 forecastText={effectiveForecastText}
                 forecastDetail={liveForecast}
+                faceDetected={faceDetected}
                 perclos={perclos}
                 ear={ear}
                 mar={mar}

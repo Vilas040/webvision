@@ -165,6 +165,23 @@
   margin-bottom: var(--space-4);
 }
 
+/* The session list's own header row - a title + a small icon button for
+   "Delete all data" (with its existing window.confirm guard, unchanged),
+   replacing the old large standalone danger button that used to float
+   above the list on its own. */
+.history-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+.history-list-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  color: var(--text-h);
+}
+
 .session-list {
   list-style: none;
   padding: 0;
@@ -176,6 +193,7 @@
 }
 
 .session-list-item {
+  position: relative;
   width: 100%;
   min-height: 44px;
   display: flex;
@@ -183,7 +201,10 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  /* Extra left padding makes room for the severity bar below, which sits
+     inside the item's own rounded corner rather than overlapping the
+     first line of text. */
+  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 4px);
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -192,9 +213,30 @@
   text-align: left;
   font-size: var(--text-base);
   box-shadow: var(--shadow-sm);
+  overflow: hidden;
   transition: transform var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+/* A session's worst moment, at a glance - see HistoryTab.jsx's
+   severityClassFor, which reuses getFatigueState's existing thresholds
+   rather than a new/duplicated cutoff. */
+.session-severity-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+}
+.session-severity-alert {
+  background: var(--color-alert);
+}
+.session-severity-mild {
+  background: var(--color-mild-fill);
+}
+.session-severity-high {
+  background: var(--color-high);
 }
 
 /* A small hover "lift" (moves up 1px + a bigger shadow) - a common way to
@@ -320,7 +362,7 @@
 }
 @media (min-width: 1024px) {
   .history-grid {
-    grid-template-columns: 320px 1fr;
+    grid-template-columns: 360px 1fr;
   }
   .history-grid .session-list {
     max-width: none;

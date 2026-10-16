@@ -127,8 +127,8 @@ export function setMasterVolume(masterGain, volumeFraction) {
 // Plays a single note with the click-free attack/decay envelope described
 // above, routed through `masterGain` (which is already connected to the
 // low-pass filter and speakers). This is the one building block every alert
-// sound below is made of.
-function playNote(audioContext, masterGain, frequencyHz, peakVolume) {
+// sound below (including playWakeUpBeeps) is made of.
+export function playNote(audioContext, masterGain, frequencyHz, peakVolume) {
   const oscillator = audioContext.createOscillator();
   const noteGain = audioContext.createGain();
 
@@ -186,6 +186,22 @@ export function playEyeBreakChime(audioContext, masterGain) {
   setTimeout(() => {
     playNote(audioContext, masterGain, secondHz, EYE_BREAK_CHIME_PEAK_VOLUME);
   }, (NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS + EYE_BREAK_CHIME_NOTE_GAP_SECONDS) * 1000);
+}
+
+// --- Microsleep wake-up loop: two sharp beeps ---------------------------
+// Played between each "Wake up!" utterance by src/utils/wakeUpLoop.js -
+// same pitch twice (not a two-note pair like the chimes above), tighter
+// gap and louder, so it reads as urgent rather than a gentle nudge.
+export const WAKE_UP_BEEP_FREQUENCY_HZ = 1100;
+export const WAKE_UP_BEEP_GAP_SECONDS = 0.1;
+export const WAKE_UP_BEEP_PEAK_VOLUME = 0.7;
+
+export function playWakeUpBeeps(audioContext, masterGain, onDone) {
+  playNote(audioContext, masterGain, WAKE_UP_BEEP_FREQUENCY_HZ, WAKE_UP_BEEP_PEAK_VOLUME);
+  setTimeout(() => {
+    playNote(audioContext, masterGain, WAKE_UP_BEEP_FREQUENCY_HZ, WAKE_UP_BEEP_PEAK_VOLUME);
+    setTimeout(() => onDone?.(), (NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS) * 1000);
+  }, (NOTE_ATTACK_SECONDS + NOTE_DECAY_SECONDS + WAKE_UP_BEEP_GAP_SECONDS) * 1000);
 }
 
 // Preview sound for the "Test sound" button: the Mild note, followed

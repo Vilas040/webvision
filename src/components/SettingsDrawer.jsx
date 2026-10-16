@@ -36,6 +36,8 @@ export default function SettingsDrawer({
   onToggleEyeBreakReminders,
   eyeBreakIntervalMinutes,
   onEyeBreakIntervalChange,
+  autoEndSessionMinutes,
+  onAutoEndSessionMinutesChange,
   showPerformancePanel,
   onToggleShowPerformancePanel,
   onRecalibrate,
@@ -218,6 +220,23 @@ export default function SettingsDrawer({
 
         <section className="settings-section">
           <h3 className="settings-section-title">Data</h3>
+          <div className="settings-item settings-eye-break-interval-row">
+            <label htmlFor="auto-end-session-select">Auto-end session after</label>
+            <select
+              id="auto-end-session-select"
+              className="settings-select"
+              value={autoEndSessionMinutes}
+              onChange={onAutoEndSessionMinutesChange}
+            >
+              <option value={5}>5 minutes</option>
+              <option value={10}>10 minutes</option>
+              <option value={30}>30 minutes</option>
+              <option value={0}>Off</option>
+            </select>
+          </div>
+          <p className="notice-text">
+            Ends and saves a session automatically if no face is detected (or the camera is off) for this long.
+          </p>
           <div className="settings-item settings-row-with-action">
             <span>Session history</span>
             <button type="button" className="btn btn-danger" onClick={onClearHistory}>

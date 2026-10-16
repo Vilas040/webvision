@@ -49,7 +49,17 @@ export const VOICE_MESSAGES = {
   recovery: "Welcome back. You seem alert again.",
   eyeBreak: "Time for an eye break. Look at something far away for 20 seconds.",
   eyeBreakDone: "Nice. Eye break complete.",
+  // Spoken on a loop (see src/utils/wakeUpLoop.js) while a microsleep alarm
+  // is active - short on purpose, since it repeats every cycle alongside
+  // two sharp beeps rather than being said once like `microsleep` below.
+  wakeUp: "Wake up!",
 };
+
+// Speaking rate for every announcement - `wakeUp` is noticeably faster/more
+// urgent than everything else, which all share one calmer rate. Pitch is
+// left at the browser default (natural) for both.
+const DEFAULT_RATE = 1.15;
+const WAKE_UP_RATE = 1.25;
 
 // Voice language preference, most to least preferred - see pickVoice.
 const VOICE_LANG_PREFERENCE = ["en-IN", "en-GB", "en-US"];
@@ -102,7 +112,7 @@ export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd } = {}) {
     return COOLDOWN_MS_BY_TYPE[type] ?? DEFAULT_COOLDOWN_MS;
   }
 
-  function speak(type, text, nowMs) {
+  function speak(type, text, nowMs, { rate = DEFAULT_RATE } = {}) {
     if (!supported) return; // fail silently - no speechSynthesis at all
 
     const lastAt = lastSpokenAtMs[type];
@@ -117,6 +127,7 @@ export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd } = {}) {
     synth.cancel(); // no-op if nothing was speaking
 
     const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.rate = rate;
     if (voice) utterance.voice = voice;
 
     // Set BEFORE calling speak(), not after - two calls landing in the
@@ -143,8 +154,35 @@ export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd } = {}) {
     prime() {
       if (!supported || primed) return;
       primed = true;
+      // Defensive: a stuck/leftover utterance from a previous load could
+      // otherwise leave speechSynthesis.speaking stuck true, which would
+      // block this very call from actually unlocking anything.
+      window.speechSynthesis.cancel();
       const utterance = new window.SpeechSynthesisUtterance(" ");
       utterance.volume = 0;
+      window.speechSynthesis.speak(utterance);
+    },
+    // Speaks "Wake up!" once, bypassing speak()'s own priority/cooldown
+    // gate entirely - this is called repeatedly in a tight loop by
+    // src/utils/wakeUpLoop.js, whose own active/stop state is what
+    // prevents overlap, not a cooldown table (the normal 8s microsleep
+    // cooldown would otherwise block nearly every repeat). `onEnd` fires
+    // once the utterance finishes or errors, so the loop can chain the
+    // next step - it's deliberately not routed through onSpeakStart/
+    // onSpeakEnd either, since the loop manages its own mute/unmute for
+    // the whole cycle rather than per utterance.
+    announceWakeUpOnce(nowMs, { onEnd } = {}) {
+      if (!supported) {
+        onEnd?.();
+        return;
+      }
+      lastSpokenAtMs.microsleep = nowMs;
+      window.speechSynthesis.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(VOICE_MESSAGES.wakeUp);
+      utterance.rate = WAKE_UP_RATE;
+      if (voice) utterance.voice = voice;
+      utterance.onend = () => onEnd?.();
+      utterance.onerror = () => onEnd?.();
       window.speechSynthesis.speak(utterance);
     },
     announceMild(nowMs) {

@@ -223,7 +223,7 @@
     height: 14px;
   }
   .stepper-connector {
-    max-width: 16px;
+    max-width: 24px;
   }
   .stepper-item-label {
     font-size: var(--text-xs);
@@ -444,7 +444,7 @@
     height: 12px;
   }
   .stepper-connector {
-    width: 10px;
+    width: 16px;
     margin: 0 2px;
   }
   .stepper-item-label {

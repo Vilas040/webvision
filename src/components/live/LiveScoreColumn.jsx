@@ -34,6 +34,7 @@ export default function LiveScoreColumn({
   hasEnoughBlinkData,
   yawnsInWindow,
   attentionStatus,
+  faceDetected,
 }) {
   const monitoringActive = isMonitoringActive(calibrationStatus);
   const shouldReduceMotion = useReducedMotion();
@@ -117,26 +118,29 @@ export default function LiveScoreColumn({
             </div>
             {monitoringActive ? (
               <div className="metric-tile-grid">
-                <MetricTile label="EAR" value={ear.toFixed(3)} />
+                <MetricTile label="EAR" value={faceDetected ? ear.toFixed(3) : "—"} />
                 <MetricTile label="PERCLOS" value={`${perclos.toFixed(1)}%`} />
                 <MetricTile label="Blinks/min" value={blinksPerMinute} />
                 <MetricTile label="Avg blink" value={hasEnoughBlinkData ? `${avgBlinkDurationMs}ms` : "—"} />
-                <MetricTile label="MAR" value={mar.toFixed(3)} />
+                <MetricTile label="MAR" value={faceDetected ? mar.toFixed(3) : "—"} />
                 <MetricTile label="Yawns" value={yawnsInWindow} />
-                <MetricTile label="Head pitch" value={`${pitch.toFixed(1)}°`} />
-                <MetricTile label="Head yaw" value={`${yaw.toFixed(1)}°`} />
+                <MetricTile label="Pitch" value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
+                <MetricTile label="Yaw" value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
                 <MetricTile label="Attention" value={attentionLabel} fullWidth />
               </div>
             ) : (
               // Only the raw signals (still computed/displayed every frame
               // regardless of calibration - see AppView.jsx's detectFrame)
               // plus PERCLOS as "-", which genuinely has no meaning yet.
+              // Yaw is the last tile and spans the full row (reusing the
+              // same fullWidth mechanism as Attention above) so 5 tiles in
+              // a 4- or 2-column grid never leave a lone orphan tile.
               <div className="metric-tile-grid">
-                <MetricTile label="EAR (raw)" value={ear.toFixed(3)} />
-                <MetricTile label="MAR (raw)" value={mar.toFixed(3)} />
+                <MetricTile label="EAR" raw value={faceDetected ? ear.toFixed(3) : "—"} />
+                <MetricTile label="MAR" raw value={faceDetected ? mar.toFixed(3) : "—"} />
                 <MetricTile label="PERCLOS" value="—" />
-                <MetricTile label="Head pitch (raw)" value={`${pitch.toFixed(1)}°`} />
-                <MetricTile label="Head yaw (raw)" value={`${yaw.toFixed(1)}°`} />
+                <MetricTile label="Pitch" raw value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
+                <MetricTile label="Yaw" raw fullWidth value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
               </div>
             )}
           </motion.div>

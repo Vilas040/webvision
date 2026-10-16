@@ -72,6 +72,14 @@
 .app-shell-body {
   display: flex;
   justify-content: center;
+  /* Matches the header/sidebar's own --surface tone (cards already fall
+     back to the same value - see .card's background in dashboard.css), so
+     the page reads as one continuous column instead of a darker --bg strip
+     showing through the gap between the sticky header and the first row of
+     cards. Cards stay visually distinct via their own border + shadow, not
+     a background-color difference, so nothing else needs to change. */
+  background: var(--surface);
+  min-height: calc(100vh - 76px);
 }
 
 .app-sidebar-nav {
@@ -432,15 +440,32 @@
   .site-header-logo-btn-sidebar-aligned {
     width: 220px;
     justify-content: flex-start;
-    padding-left: var(--space-3);
+    /* Matches the sidebar ICON's actual x-position, not the nav item's own
+       outer edge: the icon sits past TWO nested left paddings - the
+       sidebar's own (--space-3) plus the nav item's own (--space-3) again
+       (app-nav-item's >=1200px override) - so the logo needs the same
+       doubled padding to land on the icon column, not just the row. */
+    padding-left: calc(var(--space-3) * 2);
     transition: width var(--duration-base) var(--ease-standard);
   }
   /* Mirrors the sidebar's own collapsed width (app-shell-body-sidebar-
      collapsed below) - just the eye icon, centered over the narrow rail,
-     wordmark hidden (see Header.jsx's sidebarCollapsed prop). */
+     wordmark hidden (see Header.jsx's sidebarCollapsed prop). The width
+     below isn't just 64px - .app-sidebar-collapsed is 64px in the
+     (default, content-box) box-sizing sense, so ITS true rendered width is
+     actually 64px + its own left+right padding (--space-2 each side, see
+     .app-sidebar-collapsed below), unlike this <button> (border-box, see
+     index.css's button reset), where padding would eat into the content
+     area instead of adding to the outer box. Matching the SIDEBAR's true
+     rendered width directly here (rather than its bare 64px declared
+     width) is what makes centering a differently-sized logo mark inside
+     land on the same visual center as the rail itself. */
   .site-header-logo-btn-sidebar-collapsed {
-    width: 64px;
+    width: calc(64px + (var(--space-2) * 2));
     justify-content: center;
+    /* Both "-aligned" and "-collapsed" classes are on the button at once
+       here (Header.jsx) - without resetting this, the expanded rule's own
+       padding-left above would still apply and throw off the centering. */
     padding-left: 0;
   }
   /* Fixes the collapsed rail leaving .app-shell-body's reserved margin at

@@ -119,7 +119,7 @@ try {
       const scoreVisibleIdle = await page.locator(".live-score-column").isVisible().catch(() => false);
       assert(`${prefix}-idle: left/score placeholder cards hidden`, !leftVisibleIdle && !scoreVisibleIdle);
       const welcomeVisible = await page.locator(".camera-turn-on-btn").isVisible().catch(() => false);
-      const hintVisible = await page.locator(".idle-steps-hint").isVisible().catch(() => false);
+      const hintVisible = await page.locator(".idle-stepper-list").isVisible().catch(() => false);
       assert(`${prefix}-idle: welcome panel (turn-on button + 3-step hint) visible`, welcomeVisible && hintVisible);
 
       // The sidebar text slot is .account-menu-identity for a signed-in

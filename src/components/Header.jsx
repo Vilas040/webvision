@@ -58,7 +58,11 @@ export default function Header({
     .join(" ");
   return (
     <header className={headerClassName}>
-      <div className="landing-container site-header-inner">
+      <div
+        className={
+          alignLogoToSidebar ? "site-header-inner site-header-inner-app" : "landing-container site-header-inner"
+        }
+      >
         {onOpenMobileNav && (
           <button
             type="button"

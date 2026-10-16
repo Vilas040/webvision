@@ -38,15 +38,19 @@
   padding: var(--space-5);
 }
 
-/* 3 columns (not 2) - with 8 regular tiles + 1 full-width Attention tile,
-   this is 4 rows instead of 5, which is what actually keeps the whole
-   grid fitting within the column's available height at >=1200px (the
-   column's own width is fixed by the grid track, minmax(300px,340px) in
-   live-page.css, regardless of viewport width - so this is a column-width
-   problem, not something a viewport media query alone can fix). */
+/* 4 columns - the live grid's 8 regular tiles divide evenly into exactly 2
+   rows (plus the full-width Attention tile as a 3rd row), and the
+   pre-calibration grid's 5 tiles divide evenly too (4 tiles + the last one
+   spanning full-width via metric-tile-full, same mechanism as Attention -
+   see LiveScoreColumn.jsx) - neither grid ever leaves a lone orphan tile in
+   a half-empty row the way 3 columns did with 8 tiles (4+4+... no, 3+3+2).
+   Also shorter overall than 3 columns was, which helps the column fit
+   within its available height at >=1200px (the column's own width is fixed
+   by the grid track, minmax(300px,340px) in live-page.css, regardless of
+   viewport width). */
 .metric-tile-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
@@ -78,9 +82,9 @@
 
 .metric-tile-value {
   font-family: var(--font-display);
-  /* One size down from the old 2-column grid's --text-lg - 3 columns at
-     this column's 300-340px width needs the smaller floor to avoid
-     clipping a value like "45.2°" or "Distracted". */
+  /* One size down from the old 2-column grid's --text-lg - needed at this
+     column's 300-340px width to avoid clipping a value like "45.2°" or
+     "Distracted". */
   font-size: var(--text-base);
   color: var(--text-h);
   white-space: nowrap;
@@ -88,11 +92,23 @@
   text-overflow: ellipsis;
 }
 
+.metric-tile-raw-badge {
+  margin-left: 4px;
+  font-size: 9px;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--color-primary-soft);
+  border-radius: var(--radius-sm);
+  padding: 1px 4px;
+}
+
 /* --- Responsive --------------------------------------------------------- */
-/* On the narrowest phones, the tile grid still gets a bit tighter so no
-   column crowds its neighbors. */
+/* On the narrowest phones, 4 columns would crowd the labels/values too
+   much - 2 columns gives every tile real room, still with no orphan (8
+   tiles -> 4 rows of 2; 5 tiles -> 2 rows of 2 + the full-width last tile). */
 @media (max-width: 430px) {
   .metric-tile-grid {
+    grid-template-columns: repeat(2, 1fr);
     gap: var(--space-1);
   }
   .metric-tile {

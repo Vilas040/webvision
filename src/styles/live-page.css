@@ -130,6 +130,66 @@
   }
 }
 
+/* --- Desktop: keep the camera + calibration/control panel within the
+   viewport (not idle - the welcome card has no footer competing with it
+   for space) -----------------------------------------------------------
+   .live-page-center's natural height is just "however tall its content
+   wants to be" (align-items: start above) - fine until the video's own
+   width-driven height (from its aspect-ratio, App.css) plus the Stepper
+   above it and the calibration/control footer below it (CameraStage.jsx)
+   together exceed the real viewport height at common desktop resolutions
+   (1920x1080, 1440x900), forcing a page scrollbar. This turns the whole
+   center column into a flex column with a real height budget, and makes
+   ONLY the video itself the flexible, shrinkable item: the Stepper and the
+   footer below always keep their own natural size (never compressed or
+   clipped), and the video absorbs however much height is actually left
+   over - no guessed fixed pixel budget for "the footer's height" needed,
+   so this keeps working for every state sharing this same video+footer
+   structure (calibration prompt, calibration running, monitoring) without
+   retuning a magic number per state. */
+@media (min-width: 1200px) {
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 76px - var(--space-6));
+    min-height: 0;
+  }
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center > .live-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .live-video-column {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  /* .video-frame is normally display:inline-block, shrink-wrapped to
+     .video-wrapper's own width-driven size (camera-stage.css) - flex here
+     instead is what lets its height actually come from the space this
+     chain hands down, rather than from .video-wrapper's own content. */
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-frame {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* width: fit-content (not 100%) is what keeps .canvas-overlay - sized to
+     100%/100% of .video-wrapper, App.css - lined up with the video exactly
+     once the video's rendered WIDTH is itself a function of this now-
+     constrained height (via aspect-ratio) rather than the grid column's
+     full width. */
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-wrapper {
+    height: 100%;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-el {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+  }
+}
+
 .live-left-column {
   display: flex;
   flex-direction: column;
@@ -173,27 +233,17 @@
 }
 
 /* The left column's pre-calibration placeholder (see LiveLeftColumn.jsx) -
-   a clean, deliberate "nothing to show yet" card instead of the bare
-   single line it used to be, which looked cut-off/collapsed next to the
-   full-height camera column beside it. */
-.live-left-card-empty {
+   a short, content-sized "Calibration tips" card instead of a stretched
+   empty-state card. */
+.calibration-tips-list {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: var(--space-2);
-  text-align: center;
-}
-.live-left-empty-icon {
-  width: 28px;
-  height: 28px;
-  color: var(--muted);
-}
-.live-left-empty-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-base);
+  font-size: var(--text-sm);
   color: var(--text-h);
+  list-style: disc;
 }
 
 .live-session-timer {
