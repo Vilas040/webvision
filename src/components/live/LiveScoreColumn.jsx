@@ -118,6 +118,7 @@ export default function LiveScoreColumn({
             </div>
             {monitoringActive ? (
               <div className="metric-tile-grid">
+                <MetricTile label="Attention" value={attentionLabel} fullWidth status={attentionStatus || "focused"} />
                 <MetricTile label="EAR" value={faceDetected ? ear.toFixed(3) : "—"} />
                 <MetricTile label="PERCLOS" value={`${perclos.toFixed(1)}%`} />
                 <MetricTile label="Blinks/min" value={blinksPerMinute} />
@@ -126,21 +127,18 @@ export default function LiveScoreColumn({
                 <MetricTile label="Yawns" value={yawnsInWindow} />
                 <MetricTile label="Pitch" value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
                 <MetricTile label="Yaw" value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
-                <MetricTile label="Attention" value={attentionLabel} fullWidth />
               </div>
             ) : (
               // Only the raw signals (still computed/displayed every frame
               // regardless of calibration - see AppView.jsx's detectFrame)
               // plus PERCLOS as "-", which genuinely has no meaning yet.
-              // Yaw is the last tile and spans the full row (reusing the
-              // same fullWidth mechanism as Attention above) so 5 tiles in
-              // a 4- or 2-column grid never leave a lone orphan tile.
+              // PERCLOS is fullWidth at top so 5 tiles form 1 banner + 2 clean pairs.
               <div className="metric-tile-grid">
+                <MetricTile label="PERCLOS" value="—" fullWidth />
                 <MetricTile label="EAR" raw value={faceDetected ? ear.toFixed(3) : "—"} />
                 <MetricTile label="MAR" raw value={faceDetected ? mar.toFixed(3) : "—"} />
-                <MetricTile label="PERCLOS" value="—" />
                 <MetricTile label="Pitch" raw value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
-                <MetricTile label="Yaw" raw fullWidth value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
+                <MetricTile label="Yaw" raw value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
               </div>
             )}
           </motion.div>

@@ -10,7 +10,6 @@ import {
   ClockIcon,
   SteeringWheelIcon,
   GearIcon,
-  ChevronDownIcon,
 } from "../icons/Icons.jsx";
 import "../../styles/app-shell.css";
 
@@ -134,6 +133,13 @@ export default function AppShell({
           showThemeToggle={false}
           alignLogoToSidebar
           sidebarCollapsed={collapsed}
+          onToggleNav={() => {
+            if (typeof window !== "undefined" && window.innerWidth < 768) {
+              setMobileNavOpen((prev) => !prev);
+            } else {
+              setCollapsed((prev) => !prev);
+            }
+          }}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           center={
             // The sidebar (below) has its own account slot for >=768px;
@@ -171,34 +177,19 @@ export default function AppShell({
               ))}
             </div>
             <div className="app-sidebar-footer">
-              {/* Only rendered/usable at >=1200px (see
-                  .app-sidebar-collapse-btn's own display:none-until-1200px
-                  in app-shell.css) - below that the breakpoint itself
-                  already forces icon-only, so there's nothing left to
-                  toggle. */}
-              <button
-                type="button"
-                className="app-sidebar-collapse-btn"
-                onClick={() => setCollapsed((prev) => !prev)}
-                aria-expanded={!collapsed}
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              >
-                <ChevronDownIcon className={collapsed ? "app-sidebar-collapse-icon-collapsed" : ""} />
-                <span className="app-nav-tooltip" aria-hidden="true">
-                  {collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                </span>
-              </button>
-              <ThemeToggle className="app-sidebar-theme-toggle" />
-              <div className="app-sidebar-account-slot">
-                <AccountMenu
-                  variant="sidebar"
-                  currentUser={currentUser}
-                  isGuest={isGuest}
-                  onOpenProfile={onOpenProfile}
-                  onSignOut={onSignOut}
-                  onCreateAccount={onCreateAccount}
-                  popoverDirection="up"
-                />
+              <div className="app-sidebar-footer-row">
+                <div className="app-sidebar-account-slot">
+                  <AccountMenu
+                    variant="sidebar"
+                    currentUser={currentUser}
+                    isGuest={isGuest}
+                    onOpenProfile={onOpenProfile}
+                    onSignOut={onSignOut}
+                    onCreateAccount={onCreateAccount}
+                    popoverDirection="up"
+                  />
+                </div>
+                <ThemeToggle className="app-sidebar-theme-toggle" />
               </div>
             </div>
           </nav>,

@@ -13,8 +13,10 @@ import { ClockIcon, EyeIcon, MouthIcon, TargetIcon, ChartIcon, MoonIcon } from "
 // instead of 17 cards in no particular order.
 const SECTIONS = [
   {
+    id: "overview",
     title: "Overview",
     icon: ClockIcon,
+    accent: "var(--color-primary)",
     cards: ({ durationSeconds, avgScore, peakScore }) => [
       { label: "Duration", value: formatDuration(durationSeconds) },
       { label: "Average score", value: Math.round(avgScore) },
@@ -22,8 +24,10 @@ const SECTIONS = [
     ],
   },
   {
+    id: "eyes",
     title: "Eyes",
     icon: EyeIcon,
+    accent: "#38bdf8",
     cards: ({ totalBlinks, avgBlinkRate, avgBlinkDurationMs, slowBlinks }) => [
       { label: "Blinks", value: totalBlinks },
       { label: "Blink rate", value: `${Math.round(avgBlinkRate)}/min` },
@@ -32,16 +36,20 @@ const SECTIONS = [
     ],
   },
   {
+    id: "mouth",
     title: "Mouth & head",
     icon: MouthIcon,
+    accent: "#f59e0b",
     cards: ({ totalYawns, totalNods }) => [
       { label: "Yawns", value: totalYawns },
       { label: "Nods", value: totalNods },
     ],
   },
   {
+    id: "attention",
     title: "Attention",
     icon: TargetIcon,
+    accent: "#10b981",
     cards: ({ totalDistractions, secondsDistracted, secondsFocused, totalAlerts }) => [
       { label: "Distractions", value: totalDistractions },
       // True durations (how long, not when) - formatDuration's "45s"/"2m
@@ -52,16 +60,20 @@ const SECTIONS = [
     ],
   },
   {
+    id: "forecast",
     title: "Forecast",
     icon: ChartIcon,
+    accent: "#818cf8",
     cards: ({ earlyWarnings, forecastAccuracy }) => [
       { label: "Early warnings", value: earlyWarnings ?? 0 },
       { label: "Forecast accuracy", value: forecastAccuracy },
     ],
   },
   {
+    id: "health",
     title: "Eye health",
     icon: MoonIcon,
+    accent: "#ec4899",
     cards: ({ eyeBreaksTaken, eyeBreaksPrompted, totalMicrosleeps }) => [
       { label: "Eye breaks taken", value: `${eyeBreaksTaken ?? 0} / ${eyeBreaksPrompted ?? 0}` },
       { label: "Microsleeps", value: totalMicrosleeps },
@@ -114,14 +126,20 @@ export default function SummaryCards({
     <div className="summary-sections">
       {SECTIONS.map((section) => {
         const Icon = section.icon;
+        const cardList = section.cards(data);
         return (
-          <section className="summary-section" key={section.title}>
+          <section
+            className={`summary-section summary-section-${section.id}`}
+            key={section.title}
+            style={{ "--section-accent": section.accent }}
+          >
             <div className="panel-header summary-section-header">
               <Icon className="panel-header-icon" />
               <h3 className="panel-header-title">{section.title}</h3>
+              <span className="summary-section-count">{cardList.length} metrics</span>
             </div>
             <div className="cards-grid">
-              {section.cards(data).map((card) => (
+              {cardList.map((card) => (
                 <div className="card" key={card.label}>
                   <p className="card-value tabular-nums">{card.value}</p>
                   <p className="card-label">{card.label}</p>

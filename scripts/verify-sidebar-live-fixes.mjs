@@ -140,18 +140,20 @@ try {
 
       if (canCollapse) {
         // --- Sidebar collapsed (idle) ------------------------------------
-        await page.locator(".app-sidebar-collapse-btn").click();
+        await page.locator(".site-header-nav-toggle").click();
         await page.waitForTimeout(350);
         await page.screenshot({ path: path.join(OUT_DIR, `${prefix}-2-idle-collapsed.png`), fullPage: true });
         await assertNoOverflow(page, `${prefix}-idle-collapsed`);
         const identityVisibleCollapsed = await page.locator(identitySelector).isVisible().catch(() => false);
         assert(`${prefix}-idle-collapsed: account identity/guest label hidden (not merely clipped)`, !identityVisibleCollapsed);
-        const ariaExpanded = await page.locator(".app-sidebar-collapse-btn").getAttribute("aria-expanded");
+        const ariaExpanded = await page.locator(".site-header-nav-toggle").getAttribute("aria-expanded");
         assert(`${prefix}-idle-collapsed: toggle button aria-expanded=false`, ariaExpanded === "false", ariaExpanded);
+        const wordmarkVisible = await page.locator(".logo-wordmark").isVisible().catch(() => false);
+        assert(`${prefix}-idle-collapsed: WebVision wordmark remains visible`, wordmarkVisible);
 
         // Expand again before turning the camera on, so the monitoring pass
         // below starts from the same (expanded) baseline every time.
-        await page.locator(".app-sidebar-collapse-btn").click();
+        await page.locator(".site-header-nav-toggle").click();
         await page.waitForTimeout(350);
       }
 
@@ -167,10 +169,12 @@ try {
 
       if (canCollapse) {
         // --- Sidebar collapsed (monitoring) ------------------------------
-        await page.locator(".app-sidebar-collapse-btn").click();
+        await page.locator(".site-header-nav-toggle").click();
         await page.waitForTimeout(350);
         await page.screenshot({ path: path.join(OUT_DIR, `${prefix}-4-monitoring-collapsed.png`), fullPage: true });
         await assertNoOverflow(page, `${prefix}-monitoring-collapsed`);
+        const wordmarkVisibleMonitoring = await page.locator(".logo-wordmark").isVisible().catch(() => false);
+        assert(`${prefix}-monitoring-collapsed: WebVision wordmark remains visible`, wordmarkVisibleMonitoring);
       }
 
       await page.evaluate(() => window.__driverModeDebug?.clear());
@@ -189,7 +193,7 @@ try {
     await page.screenshot({ path: path.join(OUT_DIR, "sidebar-live-390x844-1-drawer-closed.png"), fullPage: true });
     await assertNoOverflow(page, "390x844-drawer-closed");
 
-    await page.locator(".site-header-mobile-nav-btn").click();
+    await page.locator(".site-header-nav-toggle").click();
     await page.waitForTimeout(350);
     await page.screenshot({ path: path.join(OUT_DIR, "sidebar-live-390x844-2-drawer-open.png"), fullPage: true });
     await assertNoOverflow(page, "390x844-drawer-open");

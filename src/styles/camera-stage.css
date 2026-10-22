@@ -92,15 +92,74 @@
    there needs to change, it already centers whatever single child
    CameraStage renders. */
 .idle-welcome-card {
-  max-width: 520px;
+  position: relative;
+  max-width: 540px;
   width: 100%;
   margin: 0 auto;
-  padding: 40px;
+  padding: 34px 30px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
   text-align: center;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.65),
+              0 0 36px -12px rgba(139, 92, 246, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+:root[data-theme="light"] .idle-welcome-card {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.12),
+              0 0 30px -10px rgba(139, 92, 246, 0.15),
+              inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* Status beacon above the eye */
+.idle-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  border: 1px solid rgba(139, 92, 246, 0.22);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-primary);
+  text-transform: uppercase;
+}
+.idle-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 10px #10b981;
+  animation: idle-beacon-pulse 2s ease-in-out infinite;
+}
+@keyframes idle-beacon-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(0.85);
+  }
+}
+
+.idle-welcome-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .idle-welcome-title {
@@ -108,60 +167,94 @@
   font-family: var(--font-display);
   font-size: var(--text-lg);
   color: var(--text-h);
+  letter-spacing: -0.01em;
 }
 
 .idle-welcome-desc {
-  margin: calc(-1 * var(--space-3)) 0 0;
+  margin: 0;
   color: var(--muted);
   font-size: var(--text-sm);
-  max-width: 38ch;
+  max-width: 44ch;
+  line-height: 1.45;
 }
 
-/* The SAME visual used on the landing page (see
-   ../components/landing/EyeHero.jsx and landing-hero.css, imported above) -
-   the pixel-art eye + viewfinder brackets, just scaled down and calmed down
-   (no mood loop, no bursts - see PixelEye.jsx's "idle" variant) so it
-   doesn't compete with the "Turn on camera" button for attention. position:
-   relative hosts the glow pseudo-element below. width: 100% for the same
-   reason .hero-slide-wrapper needs it (see landing-hero.css's own comment):
-   the card uses align-items: center, so without an explicit width this
-   would shrink to fit its content, leaving the percentage width on
-   .eye-hero-camera below nothing definite to resolve against. */
+/* Telemetry capability chips */
+.idle-feature-pills {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 470px;
+  margin: 2px 0;
+}
+.idle-pill {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+  border: 1px solid var(--border);
+  text-align: left;
+  transition: border-color var(--duration-fast) var(--ease-standard),
+              transform var(--duration-fast) var(--ease-standard),
+              box-shadow var(--duration-fast) var(--ease-standard);
+}
+.idle-pill:hover {
+  border-color: rgba(139, 92, 246, 0.45);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -2px rgba(139, 92, 246, 0.15);
+}
+.idle-pill-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+.idle-pill-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.idle-pill-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.idle-pill-desc {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The visual eye with corner brackets and orbital scanner ring */
 .camera-idle-face {
   position: relative;
   width: 100%;
   display: flex;
   justify-content: center;
+  overflow: visible;
+  border-radius: var(--radius-md);
 }
 
-/* A soft, STATIC glow behind the eye, in the same purple -> blue palette
-   as the landing hero's aurora background - not a reuse of that component
-   itself, which is sized/positioned for a full-bleed hero section and
-   would mostly read as one oversized, misplaced smear cropped into a small
-   video-frame overlay. Static (never-animated) blur, same rule the real
-   aurora blobs follow - cheap, and nothing to pause under reduced motion.
-   Dark theme's purple/blue glow is unchanged; light theme swaps to the
-   same frosted lilac-to-sky glow the landing hero's eye uses (see
-   --eye-glow in index.css, and .pixel-eye-glow in landing-hero.css) so
-   the eye has somewhere light to sit instead of looking harsh floating
-   over the idle panel's own light surface. PixelEye.jsx renders its OWN
-   .pixel-eye-glow too, scaled for the hero - this is a second, smaller
-   one sized for the idle box instead of trying to reuse that one here. */
 .camera-idle-face::before {
   content: "";
   position: absolute;
-  /* Was -22%, sized for the old overlay pinned flush to .video-wrapper's
-     overflow:hidden edge - now that the eye sits inside a real card with
-     its own 40px padding, a smaller inset keeps the glow from crowding the
-     card's edges. */
-  inset: -10%;
+  inset: -14%;
   background: radial-gradient(
     circle,
-    rgba(139, 92, 246, 0.35) 0%,
-    rgba(59, 130, 246, 0.18) 45%,
+    rgba(139, 92, 246, 0.4) 0%,
+    rgba(59, 130, 246, 0.2) 45%,
     transparent 72%
   );
-  filter: blur(26px);
+  filter: blur(28px);
   z-index: -1;
   pointer-events: none;
 }
@@ -169,14 +262,6 @@
   background: var(--eye-glow);
 }
 
-/* Scaled down to fit the idle video frame, about 160px - the landing
-   hero's own version runs up to 480px wide. A percentage width keeps it
-   proportional to the actual video box at any screen size instead of
-   needing the hero's own set of viewport-width breakpoints. position:
-   relative hosts the corner brackets (plain position: absolute children,
-   same markup CameraStage.jsx uses). The SAME PixelEye.jsx component as
-   the landing hero, just `variant="idle"` - no mood loop, no bursts, and
-   no three.js/canvas of any kind here. */
 .eye-hero-camera {
   position: relative;
   width: 42%;
@@ -185,67 +270,103 @@
   margin: 0 auto;
 }
 
-/* Calmer pace than the landing hero's own bracket breathing loop - this is
-   a quiet "waiting" moment, not the hero's attention-grabbing centerpiece. */
+/* Orbital scanner ring behind the eye */
+.eye-scanner-ring {
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  border: 1px dashed rgba(139, 92, 246, 0.35);
+  pointer-events: none;
+  animation: eye-scanner-rotate 28s linear infinite;
+}
+@keyframes eye-scanner-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .eye-hero-camera .eye-bracket {
   animation-duration: 4s;
+  width: 12px;
+  height: 12px;
+  border-color: var(--color-primary);
+  filter: drop-shadow(0 0 4px rgba(139, 92, 246, 0.5));
 }
 
-/* Safety valve on the smallest phones: the idle box's height is capped by
-   the video's own 4:3 placeholder aspect ratio (see .video-el in App.css),
-   which leaves much less vertical room than the hero section has (which
-   is why this shrinks much further than the hero's own equivalent
-   breakpoint) - eye + button + privacy line must all fit inside that
-   fixed-ratio box without spilling past .video-wrapper's overflow:hidden
-   edge. Checked against real layouts from 320px to 430px wide - same
-   tightening pattern landing-hero.css/live-layout.css already use at this
-   breakpoint. */
-@media (max-width: 430px) {
+@media (max-width: 520px) {
   .idle-welcome-card {
-    padding: var(--space-5);
+    padding: var(--space-4);
     gap: var(--space-3);
   }
+  .idle-feature-pills {
+    flex-direction: column;
+    width: 100%;
+    max-width: 300px;
+  }
   .eye-hero-camera {
-    max-width: 90px;
-    min-width: 70px;
+    max-width: 100px;
+    min-width: 75px;
   }
 }
 
+/* Vibrant glowing primary CTA button */
 .camera-turn-on-btn {
   font-size: var(--text-md);
+  font-weight: 600;
   padding: 0 var(--space-6);
-  min-height: 56px;
+  min-height: 52px;
+  background: linear-gradient(135deg, var(--color-primary) 0%, #6366f1 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--color-primary-contrast);
+  box-shadow: 0 4px 20px -4px rgba(139, 92, 246, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform var(--duration-fast) var(--ease-standard),
+              box-shadow var(--duration-fast) var(--ease-standard),
+              filter var(--duration-fast) var(--ease-standard);
+}
+.camera-turn-on-btn:hover {
+  transform: translateY(-2px) scale(1.01);
+  box-shadow: 0 8px 30px -4px rgba(139, 92, 246, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  filter: brightness(1.06);
 }
 .camera-turn-on-btn svg {
   width: 20px;
   height: 20px;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+.camera-turn-on-btn:hover svg {
+  transform: scale(1.08);
 }
 
+/* Privacy assurance tag */
 .camera-privacy-note {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   font-size: var(--text-xs);
   color: var(--muted);
-  max-width: 32ch;
+  max-width: 46ch;
   margin: 0;
+  line-height: 1.35;
 }
 .camera-privacy-note svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
+  color: var(--color-primary);
 }
 
-/* The numbered-circle preview at the bottom of the idle welcome card (see
-   IdleStepper.jsx) - reuses live-layout.css's .stepper-* classes as-is;
-   width:100% (live-layout.css's .stepper-list has no width of its own,
-   normally relying on the real Stepper's .stepper wrapper for that) is
-   what lets the connecting lines actually grow to fill the card instead of
-   sitting at their unstretched base width. */
+/* The numbered-circle preview at the bottom of the idle welcome card */
 .idle-stepper-list {
   width: 100%;
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 .idle-stepper-list .stepper-dot {
   font-family: var(--font-display);
@@ -319,19 +440,16 @@
 
 /* --- Calibration prompt ---------------------------------------------------- */
 .calibration-prompt {
-  max-width: 480px;
-  width: 100%;
-  margin: 0 auto var(--space-4);
-  /* A notch tighter than the space-4 this used to be - just enough to
-     keep the Live page fitting without a page scrollbar at 1440x900
-     specifically, where this card's full height (title + body + ring +
-     "Turn off camera" link) was a few px too tall otherwise. */
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--color-primary);
-  /* A static glow, same idea as the buttons/video ring - never animated. */
-  box-shadow: var(--shadow-sm), 0 0 20px -8px color-mix(in srgb, var(--color-primary) 60%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: auto;
+  margin: var(--space-2) auto var(--space-2);
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   text-align: center;
   /* A short "grow in" entrance - transform+opacity only, matching the
      settings popover's own entrance (settings-drawer.css). */
@@ -340,7 +458,7 @@
 @keyframes calibration-prompt-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(6px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -367,14 +485,98 @@
 }
 
 .calibration-prompt-title {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-md);
+  margin: 0 0 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .calibration-prompt-body {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-sm);
+  margin: 0 0 10px;
+  font-size: var(--text-xs);
+  line-height: 1.35;
   color: var(--muted);
+  max-width: 290px;
+}
+
+.calibration-btn-wrap {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.calibration-start-btn {
+  min-height: 40px;
+  padding: 0 var(--space-5);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  gap: 8px;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 20px -6px color-mix(in srgb, var(--color-primary) 70%, transparent);
+  transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}
+.calibration-start-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 28px -4px color-mix(in srgb, var(--color-primary) 85%, transparent);
+}
+.calibration-start-btn:active {
+  transform: translateY(0);
+}
+.calibration-start-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Floating tooltip shown on hover/focus */
+.calibration-tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: max-content;
+  max-width: 270px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg), 0 0 20px -8px color-mix(in srgb, var(--color-primary) 35%, transparent);
+  font-size: var(--text-xs);
+  text-align: center;
+  pointer-events: none;
+  animation: calibration-tooltip-in var(--duration-fast) var(--ease-standard) both;
+}
+.calibration-tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 5px;
+  border-style: solid;
+  border-color: var(--border) transparent transparent transparent;
+}
+.calibration-tooltip strong {
+  color: var(--text-h);
+  font-weight: 600;
+}
+.calibration-tooltip span {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+@keyframes calibration-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
 /* Wraps the countdown-ring FatigueGauge shown in place of the "Start
@@ -382,6 +584,7 @@
 .calibration-countdown {
   display: flex;
   justify-content: center;
+  margin: 4px 0;
 }
 
 /* Small and low-emphasis (ghost, no fill/border until hovered) - Start
@@ -394,8 +597,18 @@
   /* .btn's own default is inline-flex, which would sit it side-by-side
      with the Start Calibration button above instead of on its own line
      underneath it ("...a small ghost Turn off camera button under it"). */
-  display: flex;
-  margin: var(--space-3) auto 0;
-  font-size: var(--text-xs);
-  padding: 0 var(--space-3);
+  display: inline-flex;
+  margin: 6px auto 0;
+  min-height: 22px;
+  height: 22px;
+  font-size: 11px;
+  padding: 0 var(--space-2);
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+.calibration-turnoff-btn:hover {
+  color: var(--text-h);
+  background: transparent;
+  text-decoration: underline;
 }

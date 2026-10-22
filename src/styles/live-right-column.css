@@ -38,19 +38,16 @@
   padding: var(--space-5);
 }
 
-/* 4 columns - the live grid's 8 regular tiles divide evenly into exactly 2
-   rows (plus the full-width Attention tile as a 3rd row), and the
-   pre-calibration grid's 5 tiles divide evenly too (4 tiles + the last one
-   spanning full-width via metric-tile-full, same mechanism as Attention -
-   see LiveScoreColumn.jsx) - neither grid ever leaves a lone orphan tile in
-   a half-empty row the way 3 columns did with 8 tiles (4+4+... no, 3+3+2).
-   Also shorter overall than 3 columns was, which helps the column fit
-   within its available height at >=1200px (the column's own width is fixed
-   by the grid track, minmax(300px,340px) in live-page.css, regardless of
-   viewport width). */
+/* 2 columns - gives each tile ~130-150px of breathing room at this column's
+   300-340px width track, preventing any value (such as "249ms" or "45.2°")
+   from clipping/truncating, and keeping labels readable on a single line.
+   8 regular tiles divide evenly into 4 rows of 2 (Eye, Blink, Mouth, Pose),
+   with the full-width Attention status bar completing the card.
+   This also gives the card the perfect natural height (~340px) to balance
+   the camera and left columns without dead space. */
 .metric-tile-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
@@ -58,38 +55,98 @@
 .metric-tile {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-primary-soft);
-  /* A tile's own automatic min-width is content-based (its nowrap value
-     text) - min-width:0 lets it actually shrink to its 1/3 grid track at
-     this column's narrow 300-340px width instead of forcing the grid (and
-     the column) wider than its track. */
+  border: 1px solid rgba(139, 92, 246, 0.14);
+  /* A tile's own automatic min-width is content-based - min-width:0 lets it
+     shrink within its track if needed without forcing grid blowouts. */
   min-width: 0;
+  transition: background var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard);
 }
-/* The one odd-count tile (Attention) spans all three columns instead of
-   sitting alone in column 1 of a new row - same reasoning the old
-   .metric-group-attention full-span rule used. */
+
+:root[data-theme="light"] .metric-tile {
+  border-color: rgba(109, 74, 255, 0.12);
+}
+
+.metric-tile:hover {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(139, 92, 246, 0.28);
+}
+
+:root[data-theme="light"] .metric-tile:hover {
+  background: rgba(109, 74, 255, 0.16);
+  border-color: rgba(109, 74, 255, 0.25);
+}
+
+/* Full-width tile (Attention in monitoring, PERCLOS in pre-cal)
+   spans both columns as a clean horizontal status bar - label on left,
+   value and status dot on right - eliminating awkward empty vertical space. */
 .metric-tile-full {
   grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
 }
 
 .metric-tile-label {
   font-size: var(--text-xs);
   color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .metric-tile-value {
   font-family: var(--font-display);
-  /* One size down from the old 2-column grid's --text-lg - needed at this
-     column's 300-340px width to avoid clipping a value like "45.2°" or
-     "Distracted". */
   font-size: var(--text-base);
   color: var(--text-h);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Status indicator dot for Attention */
+.metric-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+
+.metric-status-dot-focused {
+  background: var(--color-alert);
+  box-shadow: 0 0 6px var(--color-alert);
+}
+
+.metric-status-dot-distracted {
+  background: var(--color-mild);
+  box-shadow: 0 0 6px var(--color-mild);
+}
+
+.metric-status-dot-away {
+  background: var(--color-high);
+  box-shadow: 0 0 6px var(--color-high);
+}
+
+.metric-value-focused {
+  color: var(--color-alert);
+}
+
+.metric-value-distracted {
+  color: var(--color-mild);
+}
+
+.metric-value-away {
+  color: var(--color-high);
 }
 
 .metric-tile-raw-badge {
@@ -103,16 +160,13 @@
 }
 
 /* --- Responsive --------------------------------------------------------- */
-/* On the narrowest phones, 4 columns would crowd the labels/values too
-   much - 2 columns gives every tile real room, still with no orphan (8
-   tiles -> 4 rows of 2; 5 tiles -> 2 rows of 2 + the full-width last tile). */
 @media (max-width: 430px) {
   .metric-tile-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: var(--space-1);
   }
   .metric-tile {
-    padding: var(--space-1);
+    padding: var(--space-1) var(--space-2);
   }
   .metric-tile-value {
     font-size: var(--text-sm);

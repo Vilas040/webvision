@@ -49,7 +49,9 @@ export default function DistractionToast({ alertType, onDismiss }) {
       className={"alert-toast alert-toast-mild " + (reallyOpen ? "alert-toast-enter" : "alert-toast-leaving")}
       role="status"
     >
-      <EyeIcon className="alert-toast-icon" />
+      <div className="alert-toast-icon-wrap">
+        <EyeIcon className="alert-toast-icon" />
+      </div>
       <div className="alert-toast-body">
         <p className="alert-toast-title">{title}</p>
       </div>

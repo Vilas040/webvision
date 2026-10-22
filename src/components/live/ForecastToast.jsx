@@ -44,7 +44,9 @@ export default function ForecastToast({ warning, onDismiss }) {
       className={"alert-toast alert-toast-mild " + (reallyOpen ? "alert-toast-enter" : "alert-toast-leaving")}
       role="status"
     >
-      <ChartIcon className="alert-toast-icon" />
+      <div className="alert-toast-icon-wrap">
+        <ChartIcon className="alert-toast-icon" />
+      </div>
       <div className="alert-toast-body">
         <p className="alert-toast-title">
           {/* A rounded-to-0 minutes value means the real prediction was

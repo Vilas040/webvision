@@ -28,20 +28,12 @@ export default function Header({
   // over `scrolled` when both are passed.
   solid = false,
   showThemeToggle = true,
-  // App-view only: gives the logo button the sidebar's own current
-  // width/offset (app-shell.css) so it sits visually above the sidebar
-  // column instead of pinned to this shared header's own, different,
-  // max-width container. The landing page never passes this.
+  // App-view only: aligns the header bar with the app shell layout
   alignLogoToSidebar = false,
-  // App-view only: whether the sidebar is currently user-collapsed
-  // (AppShell.jsx's own `collapsed` state) - narrows the aligned logo
-  // button to the rail's 64px width and drops the wordmark, same as the
-  // rail itself only ever shows icons once collapsed.
+  // App-view only: whether the sidebar is currently collapsed
   sidebarCollapsed = false,
-  // App-view only, <768px: opens AppShell's MobileNavDrawer. Rendered as a
-  // hamburger button before the logo, hidden >=768px via CSS - the landing
-  // page never passes this, so it never renders there (it already has its
-  // own separate mobile nav sheet).
+  // App-view nav toggle (hamburger button): operates navigation on both desktop and mobile
+  onToggleNav,
   onOpenMobileNav,
 }) {
   const headerClassName = solid
@@ -49,13 +41,9 @@ export default function Header({
     : scrolled
     ? "site-header site-header-scrolled"
     : "site-header";
-  const logoButtonClassName = [
-    "site-header-logo-btn",
-    alignLogoToSidebar && "site-header-logo-btn-sidebar-aligned",
-    alignLogoToSidebar && sidebarCollapsed && "site-header-logo-btn-sidebar-collapsed",
-  ]
-    .filter(Boolean)
-    .join(" ");
+
+  const handleNavToggle = onToggleNav || onOpenMobileNav;
+
   return (
     <header className={headerClassName}>
       <div
@@ -63,22 +51,29 @@ export default function Header({
           alignLogoToSidebar ? "site-header-inner site-header-inner-app" : "landing-container site-header-inner"
         }
       >
-        {onOpenMobileNav && (
+        {handleNavToggle && (
           <button
             type="button"
-            className="site-header-mobile-nav-btn"
-            onClick={onOpenMobileNav}
-            aria-label="Open navigation menu"
+            className="site-header-nav-toggle"
+            onClick={handleNavToggle}
+            aria-label={sidebarCollapsed ? "Expand sidebar navigation" : "Collapse sidebar navigation"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!sidebarCollapsed}
           >
             <MenuIcon />
           </button>
         )}
         {onLogoClick ? (
-          <button type="button" className={logoButtonClassName} onClick={onLogoClick} aria-label="Back to landing page">
-            <Logo size="nav" showWordmark={!(alignLogoToSidebar && sidebarCollapsed)} />
+          <button
+            type="button"
+            className="site-header-logo-btn"
+            onClick={onLogoClick}
+            aria-label="Back to landing page"
+          >
+            <Logo size="nav" showWordmark={true} />
           </button>
         ) : (
-          <Logo size="nav" />
+          <Logo size="nav" showWordmark={true} />
         )}
         {center}
         {showThemeToggle && <ThemeToggle />}

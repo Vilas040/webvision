@@ -84,7 +84,9 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
       }
       role="alert"
     >
-      <AlertTriangleIcon className="alert-toast-icon" />
+      <div className="alert-toast-icon-wrap">
+        <AlertTriangleIcon className="alert-toast-icon" />
+      </div>
       <div className="alert-toast-body">
         <p className="alert-toast-title">{title}</p>
         <p className="alert-toast-message">{message}</p>
@@ -99,7 +101,7 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
         {isHigh && (
           <button type="button" className="alert-toast-silence" onClick={onSilence} disabled={!alarmRinging}>
             <StopIcon />
-            Silence
+            <span>Silence</span>
           </button>
         )}
         <button type="button" className="icon-btn alert-toast-btn" onClick={onSnooze} disabled={snoozeSecondsLeft > 0}>

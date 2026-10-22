@@ -40,26 +40,57 @@
 .summary-sections {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6);
+  width: 100%;
+}
+
+.summary-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   width: 100%;
 }
 
 .summary-section-header {
-  margin-bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  margin-bottom: 0;
+}
+.summary-section-header .panel-header-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--section-accent, var(--color-primary));
+}
+.summary-section-header .panel-header-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+  letter-spacing: -0.01em;
+}
+.summary-section-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  margin-left: auto;
 }
 
 .cards-grid {
   display: grid;
-  /* Widened from 132px - the pixel font's glyphs run wider per-character
-     than Geist Sans's did, so the floor needs to grow too for values like
-     "1m 10s" (duration) to keep fitting on one line (see .card-value's own
-     white-space:nowrap below). The longest label ("Average score") is
-     allowed to wrap onto a second line now instead (see .card-label) -
-     it's static text, not a live-changing number, so wrapping there costs
-     nothing visually unlike it would on the value above it. */
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
   width: 100%;
+}
+@media (max-width: 1100px) {
+  .cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* --- Shared panel header (icon + title + optional action) ----------------
@@ -103,6 +134,50 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* Enhanced styling specifically for the telemetry summary cards */
+.summary-section .card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 14px;
+  min-height: 96px;
+  background: color-mix(in srgb, var(--card-bg, var(--surface)) 82%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--card-border, var(--border)) 85%, transparent);
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.2s ease,
+              box-shadow 0.2s ease;
+  overflow: hidden;
+}
+
+.summary-section .card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: var(--section-accent, var(--color-primary));
+  opacity: 0.65;
+  transition: opacity 0.2s ease, height 0.2s ease;
+}
+
+.summary-section .card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--section-accent, var(--color-primary)) 45%, var(--border));
+  box-shadow: 0 8px 24px -4px color-mix(in srgb, var(--section-accent, var(--color-primary)) 20%, rgba(0, 0, 0, 0.4));
+}
+
+.summary-section .card:hover::before {
+  opacity: 1;
+  height: 3.5px;
+}
+
 .card-value {
   margin: 0;
   font-size: var(--text-lg);
@@ -117,6 +192,13 @@
   min-width: 7ch;
 }
 
+.summary-section .card-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
 .card-label {
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
@@ -125,6 +207,17 @@
      (unlike .card-value above) rather than forcing nowrap, since the
      pixel font's wider glyphs can push the longest label ("Average
      score") past a narrow card's width. */
+}
+
+.summary-section .card-label {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.3;
 }
 
 /* --- Charts -------------------------------------------------------------- */
@@ -314,10 +407,92 @@
 }
 
 .app-page-header {
-  margin-bottom: var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
+
+.app-page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.app-page-header-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
 .app-page-header .panel-header-title {
-  font-size: var(--text-lg);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-h);
+  margin: 0;
+}
+
+.app-page-header .panel-header-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--color-primary);
+}
+
+.app-page-subtitle {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.session-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.session-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.session-live-badge.active {
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  border-color: color-mix(in srgb, #10b981 40%, transparent);
+  color: #10b981;
+}
+
+.session-live-badge.active .session-live-dot {
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  animation: pulse-dot 2s infinite ease-in-out;
+}
+
+@keyframes pulse-dot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
 }
 
 /* On narrow phones there isn't room for the icon+title and both action

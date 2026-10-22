@@ -41,19 +41,42 @@ export default function RecentEventsFeed({ events, distractionEpisodes, sessionS
 
   const fromEvents = (events ?? [])
     .filter((e) => EVENT_META[e.type])
-    .map((e) => ({ t: e.t, ...EVENT_META[e.type] }));
+    .map((e) => ({
+      t: e.t,
+      title: EVENT_META[e.type].label,
+      badge:
+        e.type === "microsleep"
+          ? "Critical"
+          : e.type === "alert"
+          ? "Alert"
+          : e.type === "yawn"
+          ? "Mouth"
+          : e.type === "forecastWarning"
+          ? "Warning"
+          : e.type === "eyeBreakDone"
+          ? "Done"
+          : null,
+      icon: EVENT_META[e.type].icon,
+      colorClass: EVENT_META[e.type].colorClass,
+    }));
 
   const fromEpisodes = (distractionEpisodes ?? []).map((ep) => ({
     t: ep.start,
+    title: ep.type === "away" ? "Looked away" : "Distracted",
+    badge: formatDuration((ep.end - ep.start) / 1000),
     icon: TargetIcon,
     colorClass: "recent-events-icon-info",
-    label: `${ep.type === "away" ? "Looked away" : "Distracted"} ${formatDuration((ep.end - ep.start) / 1000)}`,
   }));
 
   const rows = [...fromEvents, ...fromEpisodes].sort((a, b) => b.t - a.t).slice(0, MAX_VISIBLE);
 
   if (rows.length === 0) {
-    return <p className="recent-events-empty">No events yet this session.</p>;
+    return (
+      <div className="recent-events-empty-box">
+        <span className="recent-events-live-pulse" />
+        <p className="recent-events-empty">Monitoring active — events appear here live</p>
+      </div>
+    );
   }
 
   return (
@@ -62,18 +85,31 @@ export default function RecentEventsFeed({ events, distractionEpisodes, sessionS
         {rows.map((row, index) => {
           const Icon = row.icon;
           return (
-            <li className="recent-events-row" key={`${row.t}-${index}`}>
-              <Icon className={`recent-events-icon ${row.colorClass}`} />
-              <span className="recent-events-time tabular-nums">
-                {formatDuration((row.t - sessionStartTime) / 1000)}
-              </span>
-              <span className="recent-events-label">{row.label}</span>
+            <li className={`recent-events-row ${row.colorClass}-row`} key={`${row.t}-${index}`}>
+              <div className={`recent-events-icon-wrap ${row.colorClass}-wrap`}>
+                <Icon className={`recent-events-icon ${row.colorClass}`} />
+              </div>
+              <div className="recent-events-details">
+                <span className="recent-events-title">{row.title}</span>
+                <span className="recent-events-time tabular-nums">
+                  {formatDuration((row.t - sessionStartTime) / 1000)}
+                </span>
+              </div>
+              {row.badge && (
+                <span className={`recent-events-badge ${row.colorClass}-badge`}>
+                  {row.badge}
+                </span>
+              )}
             </li>
           );
         })}
+        {rows.length < 4 && (
+          <li className="recent-events-live-status">
+            <span className="recent-events-live-pulse" />
+            <span>Monitoring active — events stream live</span>
+          </li>
+        )}
       </ul>
-      {/* A subtle fade at the bottom hinting there's more to scroll to -
-          purely decorative, see .recent-events-scroll::after. */}
       <div className="recent-events-fade" aria-hidden="true" />
     </div>
   );

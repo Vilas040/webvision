@@ -22,8 +22,9 @@ import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import DriverMode from "./live/DriverMode.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, LockIcon } from "./icons/Icons.jsx";
+import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, LockIcon, ShieldIcon } from "./icons/Icons.jsx";
 import IdleStepper from "./live/IdleStepper.jsx";
+import CalibrationPrompt from "./live/CalibrationPrompt.jsx";
 
 // How long the calibration prompt keeps rendering (with a "leaving" class)
 // after calibration finishes, before actually unmounting - long enough for
@@ -230,17 +231,6 @@ export default function CameraStage({
           it), so its text has real room instead of fighting the video's
           own corner buttons for space. Hidden in Driver mode -
           DriverMode.jsx shows its own big state word/score instead. */}
-      {isLive && !isDriverMode && (
-        <AlertToast
-          alertBannerOpen={alertBannerOpen}
-          lastAlertContent={lastAlertContent}
-          onSnooze={onSnooze}
-          snoozeSecondsLeft={snoozeSecondsLeft}
-          onSilence={onSilence}
-          alarmRinging={alarmRinging}
-        />
-      )}
-
       <div
         ref={videoFrameRef}
         className={
@@ -263,6 +253,18 @@ export default function CameraStage({
               above) - opacity only, detectFrame keeps drawing into the
               pixel buffer every frame regardless. */}
           <canvas ref={canvasRef} className={landmarksVisible ? "canvas-overlay" : "canvas-overlay canvas-overlay-hidden"} />
+
+          {/* Dynamic HUD Island Alert: floats inside top-center of video frame, zero camera movement */}
+          {isLive && !isDriverMode && (
+            <AlertToast
+              alertBannerOpen={alertBannerOpen}
+              lastAlertContent={lastAlertContent}
+              onSnooze={onSnooze}
+              snoozeSecondsLeft={snoozeSecondsLeft}
+              onSilence={onSilence}
+              alarmRinging={alarmRinging}
+            />
+          )}
 
           {/* A stable sibling here (not inside any cameraState branch
               below) is what keeps it showing in EVERY state - idle,
@@ -410,13 +412,19 @@ export default function CameraStage({
             <motion.div
               key="idle"
               className="card idle-welcome-card"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
               transition={fadeTransition}
             >
+              <div className="idle-status-badge">
+                <span className="idle-status-dot" aria-hidden="true" />
+                <span>AI Vision Ready</span>
+              </div>
+
               <div className="camera-idle-face">
                 <div className="eye-hero-camera">
+                  <span className="eye-scanner-ring" aria-hidden="true" />
                   <PixelEye variant="idle" />
                   <span className="eye-bracket eye-bracket-tl" />
                   <span className="eye-bracket eye-bracket-tr" />
@@ -424,16 +432,48 @@ export default function CameraStage({
                   <span className="eye-bracket eye-bracket-br" />
                 </div>
               </div>
-              <h2 className="idle-welcome-title">Start a monitoring session</h2>
-              <p className="idle-welcome-desc">We'll watch for signs of fatigue and distraction while you work.</p>
+
+              <div className="idle-welcome-header">
+                <h2 className="idle-welcome-title">Start a monitoring session</h2>
+                <p className="idle-welcome-desc">
+                  Real-time computer vision actively tracks signs of fatigue, drowsiness, and distraction while you work.
+                </p>
+              </div>
+
+              <div className="idle-feature-pills" aria-label="Key capabilities">
+                <div className="idle-pill">
+                  <EyeIcon className="idle-pill-icon" />
+                  <div className="idle-pill-text">
+                    <span className="idle-pill-title">Blink & Gaze</span>
+                    <span className="idle-pill-desc">EAR & PERCLOS</span>
+                  </div>
+                </div>
+                <div className="idle-pill">
+                  <TargetIcon className="idle-pill-icon" />
+                  <div className="idle-pill-text">
+                    <span className="idle-pill-title">Fatigue AI</span>
+                    <span className="idle-pill-desc">Real-time score</span>
+                  </div>
+                </div>
+                <div className="idle-pill">
+                  <LockIcon className="idle-pill-icon" />
+                  <div className="idle-pill-text">
+                    <span className="idle-pill-title">100% Private</span>
+                    <span className="idle-pill-desc">On-device only</span>
+                  </div>
+                </div>
+              </div>
+
               <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
                 <CameraIcon />
                 Turn on camera
               </button>
+
               <p className="camera-privacy-note">
-                <LockIcon />
-                Your video never leaves this device.
+                <ShieldIcon />
+                <span>Private by design — video is processed purely in your browser memory and never uploaded.</span>
               </p>
+
               <IdleStepper />
             </motion.div>
           )}
@@ -488,40 +528,13 @@ export default function CameraStage({
       transition={fadeTransition}
     >
       {showCalibrationPrompt && (
-        // A clear, hard-to-miss prompt - calibration is the obvious next
-        // step once the camera is live, not one button lost among several.
-        <div className={calibrationDone ? "calibration-prompt calibration-prompt-leaving" : "calibration-prompt"}>
-          <h2 className="calibration-prompt-title">Calibrate to start monitoring</h2>
-          <p className="calibration-prompt-body">
-            A quick ~10 second calibration learns your normal blink and head position. Your
-            session starts automatically once it's done.
-          </p>
-          {calibrationStatus === "running" ? (
-            <div className="calibration-countdown">
-              <FatigueGauge
-                value={
-                  ((CALIBRATION_DURATION_MS / 1000 - calibrationSecondsLeft) / (CALIBRATION_DURATION_MS / 1000)) * 100
-                }
-                valueText={`${calibrationSecondsLeft}s`}
-                stateClass="gauge-neutral"
-                size="md"
-              />
-            </div>
-          ) : (
-            <button type="button" className="btn btn-primary calibration-start-btn" onClick={onStartCalibration}>
-              <TargetIcon />
-              Start Calibration
-            </button>
-          )}
-          {/* Small and low-emphasis on purpose - Start Calibration is the
-              one action meant to stand out here. Covers the same "back out
-              before calibrating" need the old always-visible toolbar button
-              used to, for this specific state (see its own tightened
-              condition in videoColumn above). */}
-          <button type="button" className="btn btn-ghost calibration-turnoff-btn" onClick={onTurnOffCamera}>
-            Turn off camera
-          </button>
-        </div>
+        <CalibrationPrompt
+          calibrationDone={calibrationDone}
+          calibrationStatus={calibrationStatus}
+          calibrationSecondsLeft={calibrationSecondsLeft}
+          onStartCalibration={onStartCalibration}
+          onTurnOffCamera={onTurnOffCamera}
+        />
       )}
       {calibrationDone && (
         <ControlBar

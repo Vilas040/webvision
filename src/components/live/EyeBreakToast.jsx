@@ -28,7 +28,9 @@ export default function EyeBreakToast({ state, verifiedSeconds, onSkip }) {
       className={"alert-toast alert-toast-mild " + (reallyOpen ? "alert-toast-enter" : "alert-toast-leaving")}
       role="status"
     >
-      <SunIcon className="alert-toast-icon" />
+      <div className="alert-toast-icon-wrap">
+        <SunIcon className="alert-toast-icon" />
+      </div>
       <div className="alert-toast-body">
         {isDone ? (
           <p className="alert-toast-title">Eye break done ✓</p>

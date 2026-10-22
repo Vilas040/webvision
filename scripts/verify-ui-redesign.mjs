@@ -142,7 +142,7 @@ async function navigateTo(page, width, navId) {
 
 async function openProfile(page, width) {
   if (width < 768) {
-    await page.locator(".site-header-mobile-nav-btn").click();
+    await page.locator(".site-header-nav-toggle").click();
     await page.waitForTimeout(250);
     await page.locator(".mobile-nav-drawer .account-menu-trigger").click();
   } else {
@@ -295,14 +295,14 @@ try {
       assert(`${prefix}-monitoring-expanded: metric tile grid visible`, stepperConnectorVisible);
 
       if (canCollapse) {
-        await page.locator(".app-sidebar-collapse-btn").click();
+        await page.locator(".site-header-nav-toggle").click();
         await page.waitForTimeout(350);
         await page.screenshot({ path: path.join(OUT_DIR, `${prefix}-6-monitoring-collapsed.png`) });
         await assertNoOverflow(page, `${prefix}-monitoring-collapsed`);
         await checkLogoSidebarAlignment(page, `${prefix}-monitoring-collapsed`, { collapsed: true });
         // Expand again before moving on, so every later pass in this page
         // session starts from the same (expanded) baseline.
-        await page.locator(".app-sidebar-collapse-btn").click();
+        await page.locator(".site-header-nav-toggle").click();
         await page.waitForTimeout(350);
       }
       await page.evaluate(() => window.__driverModeDebug?.clear());

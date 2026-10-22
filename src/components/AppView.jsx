@@ -2986,8 +2986,19 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
         <div className={activePage === "analytics" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
           <div className="app-page">
             <div className="panel-header app-page-header">
-              <ChartIcon className="panel-header-icon" />
-              <h2 className="panel-header-title">Session analytics</h2>
+              <div className="app-page-header-text">
+                <div className="app-page-header-title-row">
+                  <ChartIcon className="panel-header-icon" />
+                  <h2 className="panel-header-title">Session analytics</h2>
+                  <span className={activeDurationSeconds > 0 ? "session-live-badge active" : "session-live-badge"}>
+                    <span className="session-live-dot" aria-hidden="true" />
+                    {activeDurationSeconds > 0 ? "Active Session" : "Ready / Idle"}
+                  </span>
+                </div>
+                <p className="app-page-subtitle">
+                  Real-time biometric telemetry, attentiveness tracking, and fatigue scoring for the current session.
+                </p>
+              </div>
               <div className="panel-header-actions">
                 <button type="button" className="btn btn-secondary" onClick={handleExportLiveCsv}>
                   <DownloadIcon />

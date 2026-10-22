@@ -30,15 +30,15 @@ export default function MiniSparkline({ samples, stateClass = "gauge-neutral" })
   const last = samples[samples.length - 1].t;
   const span = Math.max(1, last - first);
 
-  const points = samples
-    .map((s) => {
-      const x = ((s.t - first) / span) * WIDTH;
-      // Score is 0-100 - invert for SVG's y-down coordinate system so a
-      // higher score (more fatigue) draws higher on the line.
-      const y = scoreToY(s.score);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
+  const coords = samples.map((s) => {
+    const x = ((s.t - first) / span) * WIDTH;
+    const y = scoreToY(s.score);
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) };
+  });
+
+  const points = coords.map((c) => `${c.x},${c.y}`).join(" ");
+  const lastPoint = coords[coords.length - 1];
+  const areaPoints = `${points} ${WIDTH},${HEIGHT} 0,${HEIGHT}`;
 
   const alertY = scoreToY(FATIGUE_ALERT_MAX);
   const mildY = scoreToY(FATIGUE_MILD_MAX);
@@ -46,9 +46,18 @@ export default function MiniSparkline({ samples, stateClass = "gauge-neutral" })
   return (
     <div className={`mini-sparkline ${stateClass}`}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="mini-sparkline-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="mini-sparkline-area-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0.0" />
+          </linearGradient>
+        </defs>
         <line x1="0" y1={alertY} x2={WIDTH} y2={alertY} className="mini-sparkline-threshold" />
         <line x1="0" y1={mildY} x2={WIDTH} y2={mildY} className="mini-sparkline-threshold" />
+        <polygon points={areaPoints} fill="url(#mini-sparkline-area-grad)" className="mini-sparkline-area" />
         <polyline points={points} className="mini-sparkline-line" />
+        <circle cx={lastPoint.x} cy={lastPoint.y} r="3" className="mini-sparkline-dot" />
+        <circle cx={lastPoint.x} cy={lastPoint.y} r="6" className="mini-sparkline-dot-pulse" />
       </svg>
     </div>
   );
