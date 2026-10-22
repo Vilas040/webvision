@@ -134,11 +134,13 @@ export default function SummaryCards({
             style={{ "--section-accent": section.accent }}
           >
             <div className="panel-header summary-section-header">
-              <Icon className="panel-header-icon" />
+              <span className="summary-section-icon-badge" aria-hidden="true">
+                <Icon className="panel-header-icon" />
+              </span>
               <h3 className="panel-header-title">{section.title}</h3>
               <span className="summary-section-count">{cardList.length} metrics</span>
             </div>
-            <div className="cards-grid">
+            <div className={`cards-grid cards-grid-${cardList.length}`}>
               {cardList.map((card) => (
                 <div className="card" key={card.label}>
                   <p className="card-value tabular-nums">{card.value}</p>

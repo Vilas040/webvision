@@ -136,14 +136,40 @@
    compared to every other FatigueGauge call site - sized off the ring's
    own vh/vw-driven dimension (see .fatigue-gauge-xl above) so the word/
    score scale together with the ring across all 4 required layouts. */
+.fatigue-gauge-xl {
+  background: radial-gradient(circle, rgba(22, 26, 56, 0.65) 0%, rgba(10, 12, 26, 0.9) 70%, transparent 100%);
+  border-radius: 50%;
+  box-shadow: 0 0 40px -10px rgba(0, 0, 0, 0.8), inset 0 0 24px -6px rgba(139, 92, 246, 0.2);
+}
+.fatigue-gauge-xl .fatigue-gauge-track {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 9;
+}
+.fatigue-gauge-xl .fatigue-gauge-fill {
+  stroke-width: 9;
+  filter: drop-shadow(0 0 10px currentColor);
+}
 .fatigue-gauge-xl .fatigue-gauge-value {
-  font-size: clamp(28px, 11vh, 64px);
-  letter-spacing: 0.04em;
+  font-family: var(--font-sans);
+  font-weight: 800;
+  font-size: clamp(34px, 11vh, 60px);
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.6);
 }
 .fatigue-gauge-xl .fatigue-gauge-label {
-  font-size: clamp(18px, 6vh, 36px);
-  text-transform: none;
-  color: var(--text-h);
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(12px, 3.5vh, 16px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 240, 0.85);
+  padding: 4px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-top: 6px;
+  backdrop-filter: blur(8px);
 }
 
 /* 14px is the site-wide floor for readable text - up from the 12px this

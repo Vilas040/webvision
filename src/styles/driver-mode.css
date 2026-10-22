@@ -99,23 +99,43 @@ body.driver-mode-no-scroll {
    permission/error overlay (see CameraStage.jsx), which is taller than a
    plain video frame and would otherwise overflow past the box's bottom
    edge and overlap the HUD content below it. */
+/* 1. During calibration (driver mode active, but calibration NOT done yet):
+   The camera frame is prominently centered in front of the driver so they
+   can clearly see their face, verify head posture, and see what they are doing! */
+.driver-mode-active:not(.driver-mode-calibrated) .video-frame {
+  position: fixed;
+  top: max(10vh, 70px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(340px, 85vw, 36vh);
+  aspect-ratio: var(--video-aspect, 4 / 3);
+  overflow: hidden;
+  z-index: 10;
+  border-radius: var(--radius-xl, 20px);
+  border: 2px solid rgba(139, 92, 246, 0.75);
+  box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.85), 0 0 32px -4px rgba(139, 92, 246, 0.55);
+  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 2. When calibration is done:
+   The camera smoothly slides to the top-right corner preview so the driver HUD
+   centerpiece (ring + metrics) has the full center stage! */
 .driver-mode-active.driver-mode-calibrated .video-frame {
   position: fixed;
   top: calc(var(--space-4) + var(--safe-top));
   right: calc(var(--space-4) + var(--safe-right));
+  left: auto;
+  transform: none;
   width: var(--driver-preview-size);
-  /* Same --video-aspect custom property .video-el reads (App.css) - the
-     corner preview box now always matches the real stream exactly (no
-     empty band under it), and the green status ring (painted on
-     .video-wrapper, which conforms to .video-el's own ratio) lines up
-     with this frame's edges instead of a mismatched hardcoded 4/3 box. */
   aspect-ratio: var(--video-aspect, 4 / 3);
   overflow: hidden;
-  z-index: 5;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  transition: opacity var(--duration-base) var(--ease-standard);
+  z-index: 10;
+  border-radius: var(--radius-lg, 14px);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.65), 0 0 16px -2px rgba(139, 92, 246, 0.3);
+  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
 /* The score column (gauge + metric tiles) is a separate top-level
    component now (LiveScoreColumn.jsx, rendered by AppView.jsx) rather
    than a child of this tree - AppView.jsx itself skips rendering it
@@ -137,15 +157,14 @@ body.driver-mode-no-scroll {
   opacity: 0;
 }
 
-/* The full-screen HUD overlay itself - a sibling of the video column (see
-   CameraStage.jsx), sitting BEHIND the corner camera preview above
-   (z-index 5) but above everything else. */
+/* The full-screen HUD overlay itself - modern luxury cockpit gradient
+   providing depth and high contrast for instrument clusters */
 .driver-mode-overlay {
   position: fixed;
   inset: 0;
   z-index: 4;
   overflow: hidden;
-  background-color: var(--bg);
+  background: radial-gradient(circle at 50% 40%, #161838 0%, #0c0e20 55%, #05060e 100%);
 }
 
 /* --- One-time acknowledgement notice (DriverModeAck.jsx) ------------------
@@ -187,3 +206,260 @@ body.driver-mode-no-scroll {
   color: var(--text-h);
   font-size: var(--text-sm);
 }
+
+/* --- Driver Setup Modal (DriverSetupModal.jsx) --------------------------
+   In-page setup launchpad displayed before entering Driver mode.
+   Clean, dark, automotive cockpit styling with glassmorphism and clear
+   prototype disclosure. */
+.driver-setup-backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: rgba(8, 10, 22, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: default;
+  z-index: 9998;
+  animation: driver-fade-in 0.25s var(--ease-standard);
+}
+
+.driver-setup-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9999;
+  max-width: 480px;
+  width: min(92vw, 480px);
+  box-sizing: border-box;
+  padding: var(--space-5, 24px);
+  border-radius: var(--radius-xl, 20px);
+  background: linear-gradient(145deg, rgba(22, 24, 46, 0.94), rgba(13, 15, 30, 0.98));
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.65), 0 0 32px -8px rgba(139, 92, 246, 0.3);
+  color: var(--text-h);
+  animation: driver-modal-pop 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes driver-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes driver-modal-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.driver-setup-header {
+  margin-bottom: var(--space-4, 16px);
+}
+
+.driver-setup-badge-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-2, 8px);
+}
+
+.driver-setup-tag-prototype {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full, 9999px);
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.driver-setup-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+}
+
+.driver-setup-icon-bubble {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(139, 92, 246, 0.18);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a78bfa;
+  flex-shrink: 0;
+}
+
+.driver-setup-wheel-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.driver-setup-title {
+  margin: 0;
+  font-size: var(--text-lg, 1.25rem);
+  font-weight: 700;
+  color: #ffffff;
+  font-family: var(--font-display);
+}
+
+.driver-setup-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--text-xs, 0.8rem);
+  color: rgba(203, 213, 225, 0.75);
+}
+
+.driver-setup-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+}
+
+.driver-setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.driver-setup-label {
+  font-size: var(--text-xs, 0.8rem);
+  font-weight: 600;
+  color: rgba(241, 245, 249, 0.9);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.driver-setup-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.driver-setup-input-icon {
+  position: absolute;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: rgba(167, 139, 250, 0.8);
+  pointer-events: none;
+}
+
+.driver-setup-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 14px 11px 40px;
+  border-radius: var(--radius-md, 10px);
+  background: rgba(15, 17, 34, 0.85);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  color: #ffffff;
+  font-size: var(--text-sm, 0.925rem);
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.driver-setup-input:focus {
+  border-color: #a78bfa;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+}
+
+.driver-setup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.driver-setup-chip {
+  padding: 6px 12px;
+  border-radius: var(--radius-full, 9999px);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(226, 232, 240, 0.85);
+  font-size: var(--text-xs, 0.8rem);
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.driver-setup-chip:hover {
+  background: rgba(139, 92, 246, 0.15);
+  border-color: rgba(139, 92, 246, 0.35);
+  color: #ffffff;
+}
+
+.driver-setup-chip-selected {
+  background: rgba(139, 92, 246, 0.3) !important;
+  border-color: #8b5cf6 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 12px -2px rgba(139, 92, 246, 0.5);
+  font-weight: 600;
+}
+
+.driver-setup-notice {
+  padding: 10px 14px;
+  border-radius: var(--radius-md, 10px);
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+}
+
+.driver-setup-notice-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(254, 243, 199, 0.9);
+}
+
+.driver-setup-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3, 12px);
+  margin-top: 4px;
+}
+
+.driver-setup-btn-cancel {
+  padding: 10px 18px;
+  border-radius: var(--radius-md, 10px);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(226, 232, 240, 0.85);
+  font-size: var(--text-sm, 0.9rem);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.driver-setup-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.driver-setup-btn-start {
+  padding: 10px 22px;
+  border-radius: var(--radius-md, 10px);
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  border: 1px solid #8b5cf6;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: var(--text-sm, 0.9rem);
+  cursor: pointer;
+  box-shadow: 0 4px 16px -2px rgba(124, 58, 237, 0.5);
+  transition: all 0.2s;
+}
+
+.driver-setup-btn-start:hover {
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px -2px rgba(124, 58, 237, 0.65);
+}
+

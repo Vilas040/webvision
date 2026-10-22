@@ -103,10 +103,12 @@ function drawHeader(doc, reportData, logoDataUrl) {
   doc.text("WebVision — Session Report", MARGIN + 14, 19);
 
   const endLabel = meta.endTime ? new Date(meta.endTime).toLocaleTimeString() : "in progress";
+  const driverPart = meta.driverName ? `  •  Driver: ${meta.driverName}${meta.tripType ? ` (${meta.tripType})` : ""}` : "";
   const metaLine =
     `${startDate.toLocaleDateString()}  •  ` +
     `${startDate.toLocaleTimeString()} – ${endLabel}  •  ` +
-    `Duration: ${formatDuration(meta.durationSeconds)}`;
+    `Duration: ${formatDuration(meta.durationSeconds)}` +
+    driverPart;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
@@ -347,7 +349,7 @@ function drawRecommendations(doc, reportData, cursorY) {
 
 const DISCLOSURE_TEXT =
   "Generated locally in your browser — no video or data left this device. WebVision is an assistive " +
-  "tool, not a medical or safety device. MCA project, Dayananda Sagar College of Engineering — Vilas G V.";
+  "research prototype, not a certified medical or automotive safety device. MCA project, Dayananda Sagar College of Engineering — Vilas G V.";
 
 // Draws page numbers on every page, plus the fixed disclosure note on the
 // last page only. Run once after all other content, since only at that

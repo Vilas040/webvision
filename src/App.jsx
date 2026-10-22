@@ -51,7 +51,8 @@ function AppRoutes() {
   // which case success just stays on the landing page.
   const [pendingRoute, setPendingRoute] = useState(null);
   const [authInitialTab, setAuthInitialTab] = useState("signin");
-  const { isSignedInOrGuest, loading, legacyImportCandidate, resolveLegacyImport } = useAuth();
+  const [driverDetails, setDriverDetails] = useState(null);
+  const { isSignedInOrGuest, loading, continueAsGuest, legacyImportCandidate, resolveLegacyImport } = useAuth();
 
   // Keeps `route` in sync when the hash changes some way OTHER than the
   // goToApp/goToDrive/goToLanding calls below - the browser's Back/Forward
@@ -83,12 +84,9 @@ function AppRoutes() {
     }
   }
 
-  // The auth gate: Slide-to-enter and the Driver-mode pill both go through
-  // here first. Nobody signed in (and no guest choice made this tab
-  // session) -> detour to the auth screen, remembering where we were
-  // headed so AuthScreen can resume it on success. While the one-time
-  // identity restore (AuthProvider's IndexedDB lookup) is still running,
-  // do nothing rather than gate a signed-in user by mistake.
+  // The auth gate: Slide-to-enter goes through here first. Nobody signed in
+  // (and no guest choice made this tab session) -> detour to the auth screen,
+  // remembering where we were headed so AuthScreen can resume it on success.
   function goToApp() {
     if (loading) return;
     if (!isSignedInOrGuest) {
@@ -100,13 +98,22 @@ function AppRoutes() {
     navigateToApp();
   }
 
-  function goToDrive() {
+  // Driver mode entry: receives optional { driverName, tripType } from the
+  // in-page setup modal. Zero-friction: if not signed in, automatically
+  // continues as a guest and marks the driver disclaimer as acknowledged
+  // so the user launches right into monitoring without an auth detour.
+  function goToDrive(details) {
     if (loading) return;
+    if (details) {
+      setDriverDetails(details);
+    }
     if (!isSignedInOrGuest) {
-      setPendingRoute("drive");
-      setAuthInitialTab("signin");
-      setRoute("auth");
-      return;
+      continueAsGuest();
+    }
+    try {
+      localStorage.setItem("webvision_driver_mode_ack_v1", "true");
+    } catch {
+      // Storage unavailable, ignore
     }
     navigateToDrive();
   }
@@ -208,6 +215,7 @@ function AppRoutes() {
           <AppView
             onExit={goToLanding}
             driverEntry={route === "drive"}
+            driverDetails={driverDetails}
             onDriverModeHashSync={syncDriveHash}
             onOpenAuth={() => goToAuth("signup")}
           />

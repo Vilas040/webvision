@@ -337,6 +337,8 @@ export function buildReport(session, options = {}) {
       startTime: session.startTime,
       endTime: session.endTime,
       durationSeconds,
+      driverName: session.driverName || options.driverName || null,
+      tripType: session.tripType || options.tripType || null,
     },
     verdict: { verdict, reasons },
     keyNumbers: { avgScore, peakScore, avgPerclos, totalMicrosleeps, totalYawns, totalNods },

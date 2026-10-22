@@ -25,7 +25,7 @@ export default function DriverRing({ fatigueState, fatigueStateClass, scorePerce
       stateClass={fatigueStateClass}
       size="xl"
       valueText={RING_WORD[fatigueState] ?? "ALERT"}
-      label={String(scorePercent)}
+      label={`SCORE · ${scorePercent}`}
     />
   );
 }

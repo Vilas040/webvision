@@ -24,12 +24,18 @@ export default function DriverSummaryCard({
   isGeneratingReport,
   onBackHome,
   onBackToDashboard,
+  driverName,
 }) {
   return createPortal(
     <>
       <div className="driver-exit-confirm-backdrop" aria-hidden="true" />
       <div className="driver-summary-card driver-hud" role="dialog" aria-label="Drive summary">
-        <h2 className="driver-summary-title">Drive summary</h2>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-3)" }}>
+          <h2 className="driver-summary-title" style={{ margin: 0 }}>
+            {driverName ? `Drive summary · ${driverName}` : "Drive summary"}
+          </h2>
+          <span className="driver-profile-pill-tag">PROTOTYPE</span>
+        </div>
         <dl className="driver-summary-stats">
           <div className="driver-summary-stat">
             <dt>Duration</dt>

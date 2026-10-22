@@ -13,6 +13,7 @@ import SpotlightCard from "../components/landing/SpotlightCard.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
 import MobileNav from "../components/landing/MobileNav.jsx";
+import DriverSetupModal from "../components/live/driver/DriverSetupModal.jsx";
 import { SCROLL_REVEAL_VIEWPORT } from "../utils/motionViewport.js";
 import "../styles/landing.css";
 import "../styles/landing-hero.css";
@@ -105,6 +106,7 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
   // One-time read, same pattern as FeatureGrid.jsx - tunes the "how it
   // works" cards' entrance to be calmer on mobile (see the steps map below).
   const [isMobile] = useState(() => window.matchMedia("(max-width: 900px)").matches);
+  const [driverSetupOpen, setDriverSetupOpen] = useState(false);
 
   useEffect(() => {
     function handleScroll() {
@@ -206,7 +208,7 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
             <motion.button
               type="button"
               className="hero-driver-mode-pill"
-              onClick={onLaunchDriverMode}
+              onClick={() => setDriverSetupOpen(true)}
               initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.8 }}
@@ -290,6 +292,15 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
       </section>
 
       <Footer />
+      <DriverSetupModal
+        open={driverSetupOpen}
+        initialDriverName={currentUser?.fullName || ""}
+        onStart={(details) => {
+          setDriverSetupOpen(false);
+          onLaunchDriverMode?.(details);
+        }}
+        onCancel={() => setDriverSetupOpen(false)}
+      />
     </div>
   );
 }

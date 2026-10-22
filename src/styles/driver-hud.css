@@ -12,76 +12,154 @@
 /* --- Exit button + camera-preview toggle -------------------------------- */
 /* Large and clear, top-left, per the spec - opens the confirmation
    (DriverMode.jsx), never exits immediately. */
+/* --- Exit button + camera-preview toggle -------------------------------- */
+/* Sleek automotive glass exit pill */
 .driver-exit-btn {
   position: fixed;
   top: calc(var(--space-4) + var(--safe-top));
   left: calc(var(--space-4) + var(--safe-left));
-  z-index: 6;
-  min-width: 88px;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--border);
+  z-index: 12;
+  min-width: 96px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--text-h);
-  font-family: var(--font-display);
-  font-size: var(--text-sm);
+  background: rgba(20, 22, 44, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
   cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.driver-exit-btn:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.35);
+  transform: translateY(-1px);
 }
 
-/* Bottom-right, away from the corner camera preview (top-right) and the
-   Exit button (top-left) - a small, unobtrusive circular toggle. */
+/* Centered at the top of the HUD - sleek glassmorphic driver identity badge */
+.driver-profile-pill {
+  position: fixed;
+  top: calc(var(--space-4) + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: var(--radius-full);
+  background: rgba(18, 20, 42, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text-h);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs, 0.8rem);
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 0 16px -2px rgba(139, 92, 246, 0.25);
+  pointer-events: none;
+}
+.driver-profile-pill-icon {
+  width: 15px;
+  height: 15px;
+  color: #a78bfa;
+}
+.driver-profile-pill-name {
+  font-weight: 600;
+  color: #ffffff;
+}
+.driver-profile-pill-trip {
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(139, 92, 246, 0.2);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  color: #c4b5fd;
+  font-size: 10px;
+  font-weight: 600;
+}
+.driver-profile-pill-tag {
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+/* Bottom-right camera-preview toggle */
 .driver-camera-toggle {
   position: fixed;
   bottom: calc(var(--space-4) + var(--safe-bottom));
   right: calc(var(--space-4) + var(--safe-right));
-  z-index: 6;
-  width: 40px;
-  height: 40px;
+  z-index: 12;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(139, 92, 246, 0.3);
   border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--text-h);
+  background: rgba(18, 20, 42, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #c4b5fd;
   cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.driver-camera-toggle:hover {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: #8b5cf6;
+  color: #ffffff;
+  transform: scale(1.06);
 }
 .driver-camera-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
 }
 
-/* Bottom-left, mirroring the camera-preview toggle's own bottom-right spot
-   - the only place requestFullscreen() is ever called (see
-   DriverFullscreenToggle.jsx/DriverMode.jsx), since real fullscreen is now
-   opt-in only. */
+/* Bottom-left fullscreen toggle */
 .driver-fullscreen-toggle {
   position: fixed;
   bottom: calc(var(--space-4) + var(--safe-bottom));
   left: calc(var(--space-4) + var(--safe-left));
-  z-index: 6;
-  width: 40px;
-  height: 40px;
+  z-index: 12;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(139, 92, 246, 0.3);
   border-radius: var(--radius-full);
-  background: var(--surface);
-  color: var(--text-h);
+  background: rgba(18, 20, 42, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #c4b5fd;
   cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.driver-fullscreen-toggle:hover {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: #8b5cf6;
+  color: #ffffff;
+  transform: scale(1.06);
 }
 .driver-fullscreen-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
 }
 
 /* --- HUD body: centered ring + status strip ------------------------------ */
-/* Absolutely filling .driver-mode-overlay, a centered flex column - the
-   ring and status strip sit as a group centered both axes (never stuck
-   at the bottom), with the alert/welcome banner (when present) simply an
-   extra flex child above them, so the group re-centers itself whichever
-   of those is showing instead of leaving a gap where it isn't. */
 .driver-hud-body {
   position: absolute;
   inset: 0;
@@ -89,7 +167,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-3);
+  gap: var(--space-4, 16px);
   padding: calc(var(--space-5) + var(--safe-top)) calc(var(--space-5) + var(--safe-right))
     calc(var(--space-5) + var(--safe-bottom)) calc(var(--space-5) + var(--safe-left));
   box-sizing: border-box;
@@ -98,95 +176,204 @@
 
 .driver-ring-wrap {
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-/* Bigger state word while a High/microsleep alert is pulsing, per the
-   spec - the ring itself doesn't resize (that would fight the vh/vw
-   sizing that keeps it fitting every layout), just its center text. */
 .driver-ring-emphasize .fatigue-gauge-value {
-  font-size: clamp(34px, 13vh, 76px);
+  font-size: clamp(38px, 14vh, 72px) !important;
 }
 
-/* --- Status strip -------------------------------------------------------- */
+/* --- Status strip: Modern Automotive HUD Widget Cards -------------------- */
 .driver-status-strip {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-2);
+  gap: var(--space-3, 12px);
   width: 100%;
-  /* Wide enough for 4 of the new, wider tiles (see .driver-status-tile
-     below) in one row on desktop - still wraps to 2x2 on anything
-     narrower via flex-wrap, same as before. */
-  max-width: 760px;
+  max-width: 820px;
   flex-shrink: 0;
 }
 .driver-status-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  flex: 1 1 130px;
-  /* Widened from the old 100-160px range - the bigger >=32px value text
-     (see .driver-status-value below) needs more room than the old ~14px
-     text did, and a long word like "Distracted" would otherwise clip. */
-  min-width: 130px;
-  max-width: 200px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 140px;
+  min-width: 140px;
+  max-width: 190px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg, 16px);
+  background: linear-gradient(180deg, rgba(26, 30, 60, 0.65) 0%, rgba(13, 15, 34, 0.88) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.24);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: all 0.25s ease;
 }
+.driver-status-tile:hover {
+  border-color: rgba(139, 92, 246, 0.45);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.6), 0 0 16px -4px rgba(139, 92, 246, 0.3);
+}
+
 .driver-status-icon {
-  width: 18px;
-  height: 18px;
-  color: var(--muted);
+  width: 19px;
+  height: 19px;
+  color: #a78bfa;
+  margin-bottom: 2px;
 }
 .driver-status-label {
-  /* 14px floor, fixed (not a token) - too small to read at a glance while
-     driving otherwise. */
-  font-size: 14px;
-  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(148, 163, 184, 0.85);
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.08em;
 }
 .driver-status-value {
-  font-family: var(--font-display);
-  /* >=32px, scaling with viewport height the same way the ring's own
-     center text does (.fatigue-gauge-xl, live-gauge.css) - the old
-     --text-sm (~14px) was unreadable at a glance while driving. */
-  font-size: clamp(28px, 6vh, 36px);
-  color: var(--text-h);
-  line-height: 1.1;
-  /* No nowrap at this size - the longest value ("Distracted") wraps to a
-     second line rather than clipping or forcing the tile wider than its
-     neighbors. */
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(20px, 4.5vh, 26px);
+  color: #ffffff;
+  line-height: 1.2;
+  white-space: nowrap;
   text-align: center;
 }
 
-/* --- Driver-styled calibration -------------------------------------------- */
+/* Status-specific color accents */
+.driver-status-tile-focused .driver-status-value {
+  color: #34d399;
+}
+.driver-status-tile-focused .driver-status-icon {
+  color: #34d399;
+}
+.driver-status-tile-distracted .driver-status-value,
+.driver-status-tile-away .driver-status-value {
+  color: #fbbf24;
+}
+.driver-status-tile-distracted .driver-status-icon,
+.driver-status-tile-away .driver-status-icon {
+  color: #fbbf24;
+}
+.driver-status-tile-alerting .driver-status-value {
+  color: #f87171;
+}
+.driver-status-tile-alerting .driver-status-icon {
+  color: #f87171;
+}
+
+/* --- Driver-styled calibration: Positioned right below live camera preview --- */
 .driver-calibration {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  padding: calc(var(--space-5) + var(--safe-top)) calc(var(--space-6) + var(--safe-right))
-    calc(var(--space-5) + var(--safe-bottom)) calc(var(--space-6) + var(--safe-left));
+  justify-content: flex-end;
+  padding-bottom: max(6vh, 40px);
   box-sizing: border-box;
   text-align: center;
+  z-index: 6;
+  pointer-events: auto;
 }
+
+.driver-calibration-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  max-width: 480px;
+  width: 92vw;
+  padding: var(--space-4, 16px) var(--space-5, 20px);
+  border-radius: var(--radius-xl, 20px);
+  background: rgba(18, 20, 42, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.7);
+}
+
+.driver-calibration-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: #c4b5fd;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.driver-calibration-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  animation: driver-dot-pulse 1.5s infinite;
+}
+
+@keyframes driver-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
+}
+
 .driver-calibration-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  color: var(--text-h);
+  margin: 4px 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-lg, 1.25rem);
+  font-weight: 700;
+  color: #ffffff;
 }
+
 .driver-calibration-body {
-  margin: 0;
-  max-width: 44ch;
-  font-size: var(--text-sm);
-  color: var(--muted);
+  margin: 0 0 var(--space-2, 8px);
+  font-size: var(--text-xs, 0.85rem);
+  color: rgba(203, 213, 225, 0.8);
+  line-height: 1.4;
+  max-width: 42ch;
+}
+
+.driver-calibration-start-btn {
+  padding: 12px 28px;
+  border-radius: var(--radius-full, 9999px);
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  border: 1px solid #8b5cf6;
+  color: #ffffff;
+  font-size: var(--text-sm, 0.95rem);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 20px -2px rgba(124, 58, 237, 0.6);
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.driver-calibration-start-btn:hover {
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -2px rgba(124, 58, 237, 0.75);
+}
+
+.driver-calibration-countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.driver-calibration-time-note {
+  font-size: 11px;
+  color: #a78bfa;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 /* --- Alert / welcome-back banner ------------------------------------------ */

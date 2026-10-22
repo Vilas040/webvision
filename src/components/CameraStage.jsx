@@ -117,6 +117,8 @@ export default function CameraStage({
   onDownloadReport,
   isGeneratingReport,
   driverFirstName,
+  driverName,
+  tripType,
 
   // --- Panel move (center <-> two-column) ---
   // Called once the camera panel's layout-move animation (see
@@ -623,6 +625,8 @@ export default function CameraStage({
             cameraPreviewHidden={cameraPreviewHidden}
             onToggleCameraPreview={() => setCameraPreviewHidden((prev) => !prev)}
             driverFirstName={driverFirstName}
+            driverName={driverName}
+            tripType={tripType}
           />
         )}
 

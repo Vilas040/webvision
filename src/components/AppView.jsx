@@ -77,6 +77,7 @@ import HistoryTab from "./HistoryTab.jsx";
 import PerformancePanel from "./PerformancePanel.jsx";
 import SettingsDrawer from "./SettingsDrawer.jsx";
 import DriverModeAck from "./live/DriverModeAck.jsx";
+import DriverSetupModal, { DRIVER_NAME_STORAGE_KEY, TRIP_TYPE_STORAGE_KEY } from "./live/driver/DriverSetupModal.jsx";
 import "../styles/dashboard.css";
 import "../styles/live-page.css";
 import "../styles/driver-mode.css";
@@ -258,7 +259,7 @@ async function openCamera(videoElement, { onSuccess, onFailure }) {
 // unchanged from before this restructuring; what changed is WHEN it's
 // allowed to start (only after the user clicks "Turn on camera", not on
 // mount) and how the page around it is laid out.
-export default function AppView({ onExit, driverEntry = false, onDriverModeHashSync, onOpenAuth }) {
+export default function AppView({ onExit, driverEntry = false, driverDetails = null, onDriverModeHashSync, onOpenAuth }) {
   const { currentUser, currentUserId, isGuest, signOut, legacyImportCandidate } = useAuth();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -409,6 +410,37 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // --- Driver mode state ---
   const [isDriverMode, setIsDriverMode] = useState(false);
   const [driverModeAckOpen, setDriverModeAckOpen] = useState(false);
+  const [driverSetupModalOpen, setDriverSetupModalOpen] = useState(false);
+  const [driverName, setDriverName] = useState(() => {
+    if (driverDetails?.driverName) return driverDetails.driverName;
+    try {
+      return localStorage.getItem(DRIVER_NAME_STORAGE_KEY) || currentUser?.fullName || "";
+    } catch {
+      return currentUser?.fullName || "";
+    }
+  });
+  const [tripType, setTripType] = useState(() => {
+    if (driverDetails?.tripType) return driverDetails.tripType;
+    try {
+      return localStorage.getItem(TRIP_TYPE_STORAGE_KEY) || "Commute";
+    } catch {
+      return "Commute";
+    }
+  });
+  const driverNameRef = useRef(driverName);
+  useEffect(() => {
+    driverNameRef.current = driverName;
+  }, [driverName]);
+  const tripTypeRef = useRef(tripType);
+  useEffect(() => {
+    tripTypeRef.current = tripType;
+  }, [tripType]);
+
+  useEffect(() => {
+    if (driverDetails?.driverName) setDriverName(driverDetails.driverName);
+    if (driverDetails?.tripType) setTripType(driverDetails.tripType);
+  }, [driverDetails]);
+
   // Captured ONLY at mount, never re-read after - whether this particular
   // AppView instance was just born straight into Driver mode via the
   // home page's dedicated #drive route (a fresh session, camera-
@@ -768,7 +800,12 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       setTimeout(() => setSessionDiscardedNotice(""), 4_000);
       return;
     }
-    saveSession({ ...snapshot, ownerId: currentSessionOwnerRef.current }).then((result) => {
+    saveSession({
+      ...snapshot,
+      ownerId: currentSessionOwnerRef.current,
+      driverName: driverNameRef.current || undefined,
+      tripType: tripTypeRef.current || undefined,
+    }).then((result) => {
       if (result.ok) {
         setStorageError(null);
         setHistoryRefreshKey((n) => n + 1);
@@ -1395,7 +1432,12 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
       // - the page is hidden or closing, so there's no one around to see a
       // notice, and updating unrelated state during beforeunload is pointless.
       if (isSessionWorthSaving(snapshot, Date.now())) {
-        saveSession({ ...snapshot, ownerId: currentSessionOwnerRef.current });
+        saveSession({
+          ...snapshot,
+          ownerId: currentSessionOwnerRef.current,
+          driverName: driverNameRef.current || undefined,
+          tripType: tripTypeRef.current || undefined,
+        });
       }
     }
     function handleVisibilityChange() {
@@ -2567,12 +2609,18 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   // notice first if it hasn't been acknowledged yet, otherwise enters
   // straight away.
   function handleEnterDriverMode() {
-    const acknowledged = readStoredBooleanSafe(DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY, false);
-    if (!acknowledged) {
-      setDriverModeAckOpen(true);
-      return;
-    }
+    setDriverSetupModalOpen(true);
+  }
+
+  function handleStartDriverFromModal(details) {
+    if (details?.driverName) setDriverName(details.driverName);
+    if (details?.tripType) setTripType(details.tripType);
+    writeStoredBooleanSafe(DRIVER_MODE_ACKNOWLEDGED_STORAGE_KEY, true);
+    setDriverSetupModalOpen(false);
     setIsDriverMode(true);
+    if (cameraAttempt === 0) {
+      handleTurnOnCamera();
+    }
   }
 
   function handleAcknowledgeDriverMode() {
@@ -2709,7 +2757,14 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
   const { downloadReport: downloadLiveReport, isGenerating: isGeneratingLiveReport } = useReportDownload();
   function handleDownloadLiveReport() {
     const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
-    downloadLiveReport(snapshot, activeDurationSeconds);
+    downloadLiveReport(
+      {
+        ...snapshot,
+        driverName: driverNameRef.current || undefined,
+        tripType: tripTypeRef.current || undefined,
+      },
+      activeDurationSeconds
+    );
   }
 
   // CSV export for the current (possibly still-running) session - the
@@ -2923,7 +2978,9 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
                 isDriveRouteEntry={isDriveRouteEntry}
                 onEnterDriverMode={handleEnterDriverMode}
                 onExitDriverMode={handleExitDriverMode}
-                driverFirstName={currentUser?.fullName?.split(" ")[0]}
+                driverFirstName={driverName ? driverName.split(" ")[0] : (currentUser?.fullName?.split(" ")[0] || "Driver")}
+                driverName={driverName || currentUser?.fullName || "Driver"}
+                tripType={tripType}
                 onExitApp={onExit}
                 currentSummary={currentSummary}
                 activeDurationSeconds={activeDurationSeconds}
@@ -3046,8 +3103,12 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
         </div>
 
         <div className={activePage === "history" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
-          <div className="app-page">
-            <HistoryTab refreshKey={historyRefreshKey} ownerId={currentUserId ?? "guest"} />
+          <div className="app-page history-page">
+            <HistoryTab
+              refreshKey={historyRefreshKey}
+              ownerId={currentUserId ?? "guest"}
+              onGoToLive={() => setActivePage("live")}
+            />
           </div>
         </div>
 
@@ -3059,6 +3120,13 @@ export default function AppView({ onExit, driverEntry = false, onDriverModeHashS
           </div>
         )}
       </div>
+      <DriverSetupModal
+        open={driverSetupModalOpen}
+        initialDriverName={driverName || currentUser?.fullName || ""}
+        initialTripType={tripType}
+        onStart={handleStartDriverFromModal}
+        onCancel={() => setDriverSetupModalOpen(false)}
+      />
     </AppShell>
   );
 }

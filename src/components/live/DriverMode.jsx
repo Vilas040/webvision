@@ -10,6 +10,7 @@ import DriverFullscreenToggle from "./driver/DriverFullscreenToggle.jsx";
 import DriverExitConfirm from "./driver/DriverExitConfirm.jsx";
 import DriverSummaryCard from "./driver/DriverSummaryCard.jsx";
 import { requestFullscreen, exitFullscreen } from "../../utils/device.js";
+import { UserIcon } from "../icons/Icons.jsx";
 
 // A swipe-down (fast enough, far enough) or a long-press anywhere on the
 // overlay both open the exit confirmation, for a phone where finding the
@@ -59,6 +60,8 @@ export default function DriverMode({
   cameraPreviewHidden,
   onToggleCameraPreview,
   driverFirstName,
+  driverName,
+  tripType,
 }) {
   const shouldReduceMotion = useReducedMotion();
   const touchStartRef = useRef(null);
@@ -193,6 +196,14 @@ export default function DriverMode({
         Exit
       </button>
 
+      {/* Centered top driver identity & prototype badge */}
+      <div className="driver-profile-pill" role="status" aria-label={`Driver: ${driverName || "Driver"}`}>
+        <UserIcon className="driver-profile-pill-icon" />
+        <span className="driver-profile-pill-name">{driverName || "Driver"}</span>
+        {tripType && <span className="driver-profile-pill-trip">{tripType}</span>}
+        <span className="driver-profile-pill-tag">PROTOTYPE</span>
+      </div>
+
       <DriverFullscreenToggle isFullscreen={isFullscreen} onToggle={handleToggleFullscreen} />
 
       {calibrationDone && (
@@ -247,6 +258,7 @@ export default function DriverMode({
           isGeneratingReport={isGeneratingReport}
           onBackHome={onExitApp}
           onBackToDashboard={onExit}
+          driverName={driverName}
         />
       )}
     </div>

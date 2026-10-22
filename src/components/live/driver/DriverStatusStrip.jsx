@@ -32,11 +32,11 @@ const ATTENTION_LABEL = {
 // computed string - utils/forecast.js itself is never touched.
 function formatDriverForecast(forecastText) {
   if (forecastText === "High fatigue imminent" || forecastText === "Already in High fatigue") {
-    return "High fatigue imminent";
+    return "High imminent";
   }
   const risingMatch = forecastText.match(/^Rising \(([^)]+)\)$/);
   if (risingMatch) return risingMatch[1]; // "High in ~N min"
-  if (forecastText === "Gathering data…") return forecastText;
+  if (forecastText === "Gathering data…" || forecastText?.startsWith("Gathering")) return "Analyzing…";
   return "Stable"; // "Stable" and "Falling" both read as "nothing to worry about" here
 }
 
@@ -47,25 +47,26 @@ function formatDriverForecast(forecastText) {
 // down as a prop - this only decides how to lay it out and label it.
 export default function DriverStatusStrip({ sessionStartTime, sessionActive, attentionStatus, forecastText, totalAlerts }) {
   const elapsedMs = useElapsedMs(sessionStartTime, sessionActive);
+  const formattedForecast = formatDriverForecast(forecastText);
 
   return (
     <div className="driver-status-strip">
-      <div className="driver-status-tile">
+      <div className="driver-status-tile driver-status-tile-time">
         <ClockIcon className="driver-status-icon" />
         <span className="driver-status-label">Drive time</span>
         <span className="driver-status-value tabular-nums">{formatDuration(elapsedMs / 1000)}</span>
       </div>
-      <div className="driver-status-tile">
+      <div className={`driver-status-tile driver-status-tile-${attentionStatus || "focused"}`}>
         <EyeIcon className="driver-status-icon" />
         <span className="driver-status-label">Attention</span>
         <span className="driver-status-value">{ATTENTION_LABEL[attentionStatus] ?? "Focused"}</span>
       </div>
-      <div className="driver-status-tile">
+      <div className="driver-status-tile driver-status-tile-forecast">
         <ChartIcon className="driver-status-icon" />
         <span className="driver-status-label">Forecast</span>
-        <span className="driver-status-value">{formatDriverForecast(forecastText)}</span>
+        <span className="driver-status-value">{formattedForecast}</span>
       </div>
-      <div className="driver-status-tile">
+      <div className={`driver-status-tile driver-status-tile-alerts${totalAlerts > 0 ? " driver-status-tile-alerting" : ""}`}>
         <AlertTriangleIcon className="driver-status-icon" />
         <span className="driver-status-label">Alerts</span>
         <span className="driver-status-value tabular-nums">{totalAlerts}</span>

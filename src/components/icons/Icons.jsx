@@ -348,3 +348,37 @@ export function ShieldIcon({ className }) {
     </svg>
   );
 }
+
+export function SearchIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.3-4.3" />
+    </svg>
+  );
+}
+
+export function ChevronRightIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M9 18l6-6-6-6" />
+    </svg>
+  );
+}
+
+export function CalendarIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <path d="M16 2.5v3M8 2.5v3M3 9.5h18" />
+    </svg>
+  );
+}
+
+export function SparklesIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3z" />
+    </svg>
+  );
+}
