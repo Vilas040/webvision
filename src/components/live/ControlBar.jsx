@@ -58,8 +58,8 @@ export default function ControlBar({
       <div className="control-bar-group">
         <ControlButton
           icon={SteeringWheelIcon}
-          label="Driver mode"
-          description="Full-screen view for glancing at while driving"
+          label="Driver mode (Beta)"
+          description="Experimental full-screen HUD for glanceable monitoring"
           onClick={onEnterDriverMode}
         />
       </div>

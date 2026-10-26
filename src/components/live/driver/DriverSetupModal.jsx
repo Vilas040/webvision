@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { SteeringWheelIcon, UserIcon } from "../../icons/Icons.jsx";
+import { useBodyScrollLock } from "../../../hooks/useBodyScrollLock.js";
 
 const TRIP_TYPES = [
   { id: "Commute", label: "🚗 Commute" },
@@ -20,6 +21,7 @@ export default function DriverSetupModal({
   onStart,
   onCancel,
 }) {
+  useBodyScrollLock(open);
   const [driverName, setDriverName] = useState(() => {
     if (initialDriverName) return initialDriverName;
     try {

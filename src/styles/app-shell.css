@@ -332,6 +332,22 @@
     max-width: 160px;
     transition: max-width var(--duration-base) var(--ease-standard),
       opacity var(--duration-fast) var(--ease-standard) var(--duration-base);
+    display: flex;
+    align-items: center;
+  }
+  .app-nav-item-badge {
+    margin-left: var(--space-2);
+    padding: 1px 6px;
+    font-size: 9px;
+    font-family: var(--font-mono, monospace);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--color-mild-fill) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-mild) 35%, transparent);
+    color: var(--color-mild);
+    text-transform: uppercase;
   }
   /* Icon + label on one row (not stacked) - a compact ~44px item instead
      of the icon-above-label column every other breakpoint uses, where

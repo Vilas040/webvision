@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { BellIcon, SpeakerIcon, TargetIcon, TrashIcon } from "./icons/Icons.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
+import { useBodyScrollLock } from "../hooks/useBodyScrollLock.js";
 import "../styles/settings-drawer.css";
 
 // Every "preference" control in the app, grouped into labeled sections,
@@ -44,6 +45,8 @@ export default function SettingsDrawer({
   canRecalibrate,
   onClearHistory,
 }) {
+  useBodyScrollLock(open);
+
   // Closes on Escape, a standard expectation for any dialog-like UI.
   useEffect(() => {
     if (!open) return undefined;

@@ -246,42 +246,57 @@ button.marquee-word:focus-visible {
   }
 }
 
-/* --- Bento-grid features ---------------------------------------------------
-   Column-span only - no row-spans and no fixed row heights anywhere here
-   (every .feature-card/.spotlight-card* sizes to its own content now), so
-   a text-light card never ends up fighting a tall fixed grid cell for
-   space the way the old 2-row "large" cell used to. Three breakpoints,
-   from the plain unprefixed (phone, 1 column) default up:
-     - phone (<600px, matching isSmallScreen()'s own definition in
-       utils/device.js, reused here for consistency): 1 column.
-     - tablet (600-1099px): 2 columns - .bento-cell-wide is NOT given a
-       column-span here, so it's just a plain card like the rest; forcing
-       it to span both tablet columns would isolate it as a lone full-
-       width row before the others, which isn't what was asked for.
-     - desktop (>=1100px, the explicit breakpoint given): 3 columns, and
-       ONLY HERE .bento-cell-wide spans 2 - with the 5 cards in their
-       existing source order (wide, then four plain ones), that alone
-       produces "row 1: wide(2) + Calibrated(1); row 2: three equal
-       cards" through plain flow, no explicit row placement needed. */
+/* --- Feature grid (symmetrical 3x2 grid) --------------------------------
+   Three breakpoints:
+     - phone (<600px): 1 column
+     - tablet (600-1099px): 2 columns (3 rows of 2 equal cards)
+     - desktop (>=1100px): 3 columns (2 rows of 3 equal cards)
+   Every card stretches to 100% height for complete symmetry across each row. */
 .bento-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-4);
+  gap: var(--space-5);
   margin-top: var(--space-6);
   text-align: left;
 }
 @media (min-width: 600px) {
   .bento-grid {
     grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-6);
   }
 }
 @media (min-width: 1100px) {
   .bento-grid {
     grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-6);
   }
-  .bento-cell-wide {
-    grid-column: span 2;
-  }
+}
+
+.bento-cell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.landing .feature-card,
+.landing .spotlight-card.card {
+  padding: 0;
+}
+
+.feature-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.feature-card .spotlight-card-content {
+  height: 100%;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .feature-card-icon {
@@ -289,17 +304,15 @@ button.marquee-word:focus-visible {
   height: 28px;
   color: var(--color-primary);
   margin-bottom: var(--space-2);
+  flex-shrink: 0;
 }
 
 .feature-card-title {
   margin: 0;
   font-family: var(--font-sans);
   font-size: var(--text-md);
+  font-weight: 600;
   color: var(--text-h);
-}
-
-.bento-cell-wide .feature-card-title {
-  font-size: var(--text-lg);
 }
 
 .feature-card-body {
@@ -307,6 +320,8 @@ button.marquee-word:focus-visible {
   font-size: var(--text-sm);
   color: var(--muted);
   max-width: none;
+  line-height: 1.5;
+  flex: 1;
 }
 
 /* --- Spotlight hover effect (see SpotlightCard.jsx) ------------------------ */

@@ -66,7 +66,7 @@ import {
   lockLandscapeOrientation,
   unlockOrientation,
 } from "../utils/device.js";
-import { ChartIcon, DownloadIcon } from "./icons/Icons.jsx";
+import { ChartIcon, DownloadIcon, ClockIcon, UserIcon } from "./icons/Icons.jsx";
 import { useReportDownload } from "../utils/report/useReportDownload.js";
 import AppShell from "./shell/AppShell.jsx";
 import CameraStage from "./CameraStage.jsx";

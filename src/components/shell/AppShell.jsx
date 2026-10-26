@@ -39,7 +39,7 @@ const NAV_ITEMS = [
   { id: "live", label: "Live", icon: CameraIcon, type: "page" },
   { id: "analytics", label: "Session analytics", icon: ChartIcon, type: "page" },
   { id: "history", label: "History", icon: ClockIcon, type: "page" },
-  { id: "driver-mode", label: "Driver mode", icon: SteeringWheelIcon, type: "action" },
+  { id: "driver-mode", label: "Driver mode", icon: SteeringWheelIcon, type: "action", badge: "BETA" },
   { id: "settings", label: "Settings", icon: GearIcon, type: "action" },
 ];
 
@@ -67,9 +67,12 @@ function NavButton({ item, active, onClick }) {
       data-nav-id={item.id}
     >
       <Icon className="app-nav-icon" />
-      <span className="app-nav-label">{item.label}</span>
+      <span className="app-nav-label">
+        <span>{item.label}</span>
+        {item.badge && <span className="app-nav-item-badge">{item.badge}</span>}
+      </span>
       <span className="app-nav-tooltip" aria-hidden="true">
-        {item.label}
+        {item.label} {item.badge ? `(${item.badge})` : ""}
       </span>
     </button>
   );
@@ -155,6 +158,9 @@ export default function AppShell({
                 currentUser={currentUser}
                 isGuest={isGuest}
                 onOpenProfile={onOpenProfile}
+                onOpenSession={() => onNavigate("analytics")}
+                onOpenHistory={() => onNavigate("history")}
+                onOpenSettings={onOpenSettings}
                 onSignOut={onSignOut}
                 onCreateAccount={onCreateAccount}
               />
@@ -184,6 +190,9 @@ export default function AppShell({
                     currentUser={currentUser}
                     isGuest={isGuest}
                     onOpenProfile={onOpenProfile}
+                    onOpenSession={() => onNavigate("analytics")}
+                    onOpenHistory={() => onNavigate("history")}
+                    onOpenSettings={onOpenSettings}
                     onSignOut={onSignOut}
                     onCreateAccount={onCreateAccount}
                     popoverDirection="up"
@@ -224,6 +233,18 @@ export default function AppShell({
           currentUser={currentUser}
           isGuest={isGuest}
           onOpenProfile={onOpenProfile}
+          onOpenSession={() => {
+            onNavigate("analytics");
+            setMobileNavOpen(false);
+          }}
+          onOpenHistory={() => {
+            onNavigate("history");
+            setMobileNavOpen(false);
+          }}
+          onOpenSettings={() => {
+            onOpenSettings();
+            setMobileNavOpen(false);
+          }}
           onSignOut={onSignOut}
           onCreateAccount={onCreateAccount}
         />

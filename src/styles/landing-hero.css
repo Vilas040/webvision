@@ -105,38 +105,137 @@
   flex-shrink: 0;
 }
 
-/* Driver mode's own secondary entry point (LandingPage.jsx), under the
-   main slide-to-enter control - a lighter-weight pill cribbing
-   .hero-privacy-chip's own treatment above (same radius/background/
-   border/font recipe) rather than inventing a new visual language, but
-   always visible (unlike that chip, which is a mobile-only stand-in for
-   another element) and clickable rather than decorative. */
+/* --- Driver Mode Experimental Beta Capsule ------------------------------
+   Dual-segment capsule with an eye-catching pulsing BETA badge and explicit
+   experimental tagging so visitors immediately recognize it is an
+   in-development preview rather than a finished automotive product. */
 .hero-driver-mode-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
-  padding: 6px var(--space-3);
+  padding: 6px 14px 6px 8px;
   border-radius: var(--radius-full);
-  background: var(--color-primary-soft);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, var(--color-mild-fill) 25%);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-xs);
-  font-weight: 600;
   cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  transition: transform var(--duration-fast, 0.2s) var(--ease-standard, ease),
+              border-color var(--duration-fast, 0.2s) var(--ease-standard, ease),
+              box-shadow var(--duration-fast, 0.2s) var(--ease-standard, ease),
+              background var(--duration-fast, 0.2s) var(--ease-standard, ease);
+  max-width: 100%;
 }
-.hero-driver-mode-pill svg {
-  width: 16px;
-  height: 16px;
+
+.hero-driver-mode-pill:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-color: color-mix(in srgb, var(--color-mild) 60%, var(--border));
+  box-shadow: 0 4px 18px -2px color-mix(in srgb, var(--color-mild-fill) 25%, transparent),
+              0 0 0 1px color-mix(in srgb, var(--color-mild-fill) 20%, transparent);
+}
+
+.hero-driver-mode-pill:focus-visible {
+  outline: 2px solid var(--color-mild);
+  outline-offset: 2px;
+}
+
+.hero-driver-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-mild-fill) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-mild) 35%, transparent);
+  color: var(--color-mild);
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
   flex-shrink: 0;
 }
+
+/* Pulsing amber indicator dot */
+.hero-driver-beta-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-mild);
+  box-shadow: 0 0 6px var(--color-mild);
+  animation: hero-beta-pulse 2s infinite ease-in-out;
+}
+
+@keyframes hero-beta-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+.hero-driver-mode-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-h, #ffffff);
+  flex-shrink: 0;
+}
+
+.hero-driver-mode-main svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-h, #ffffff);
+  flex-shrink: 0;
+}
+
 .hero-driver-mode-label {
   font-family: var(--font-display);
+  font-weight: 600;
 }
+
+.hero-driver-divider {
+  width: 1px;
+  height: 14px;
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+  flex-shrink: 0;
+}
+
 .hero-driver-mode-caption {
   color: var(--muted);
   font-weight: 400;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.hero-driver-exp-tag {
+  color: var(--color-mild);
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .hero-driver-mode-pill {
+    gap: var(--space-2);
+    padding: 6px 12px 6px 8px;
+    flex-wrap: wrap;
+  }
+  .hero-driver-divider {
+    display: none;
+  }
+  .hero-driver-mode-caption {
+    font-size: 11px;
+    white-space: normal;
+  }
 }
 
 /* .hero-copy uses align-items: flex-start (so the headline/tagline hug

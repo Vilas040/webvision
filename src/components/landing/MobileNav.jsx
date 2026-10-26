@@ -14,6 +14,7 @@ const SHEET_EXIT_MS = 200;
 
 const MOBILE_NAV_LINKS = [
   { href: "#how-it-works", label: "How it works" },
+  { href: "#driver-mode", label: "Driver mode" },
   { href: "#privacy", label: "Privacy" },
 ];
 

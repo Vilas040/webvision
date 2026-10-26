@@ -24,6 +24,9 @@ export default function MobileNavDrawer({
   currentUser,
   isGuest,
   onOpenProfile,
+  onOpenSession,
+  onOpenHistory,
+  onOpenSettings,
   onSignOut,
   onCreateAccount,
 }) {
@@ -133,6 +136,9 @@ export default function MobileNavDrawer({
             currentUser={currentUser}
             isGuest={isGuest}
             onOpenProfile={onOpenProfile}
+            onOpenSession={onOpenSession}
+            onOpenHistory={onOpenHistory}
+            onOpenSettings={onOpenSettings}
             onSignOut={onSignOut}
             onCreateAccount={onCreateAccount}
           />

@@ -315,7 +315,7 @@
   top: calc(100% + var(--space-2));
   right: 0;
   z-index: 60;
-  min-width: 180px;
+  min-width: 220px;
   display: flex;
   flex-direction: column;
   padding: var(--space-2);
@@ -332,6 +332,47 @@
   bottom: calc(100% + var(--space-2));
 }
 
+.account-menu-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2);
+}
+.account-menu-header-avatar {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+.account-menu-header-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.account-menu-header .account-menu-user-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+.account-menu-header .account-menu-user-handle {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+.account-menu-divider {
+  height: 1px;
+  background: var(--border);
+  margin: var(--space-1) 0;
+}
+
 .account-menu-item {
   display: flex;
   align-items: center;
@@ -345,15 +386,37 @@
   font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+              color var(--duration-fast) var(--ease-standard);
+}
+.account-menu-item svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 .account-menu-item:hover {
   background: var(--color-primary-soft);
+}
+.account-menu-item:hover svg {
+  color: var(--text-h);
 }
 .account-menu-item:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+.account-menu-item-primary {
+  color: var(--color-primary);
+  font-weight: 500;
+}
+.account-menu-item-primary svg {
+  color: var(--color-primary);
+}
 .account-menu-item-danger {
+  color: var(--color-high);
+}
+.account-menu-item-danger svg {
   color: var(--color-high);
 }
 

@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import SlideToStart from "../components/SlideToStart.jsx";
-import { LockIcon, SteeringWheelIcon } from "../components/icons/Icons.jsx";
+import { LockIcon } from "../components/icons/Icons.jsx";
 import Header from "../components/Header.jsx";
 import AccountMenu from "../components/auth/AccountMenu.jsx";
+import SettingsDrawer from "../components/SettingsDrawer.jsx";
+import SessionAnalyticsModal from "../components/modals/SessionAnalyticsModal.jsx";
+import HistoryModal from "../components/modals/HistoryModal.jsx";
+import ProfileModal from "../components/modals/ProfileModal.jsx";
 import { useAuth } from "../hooks/useAuth.js";
+import { useSettings } from "../hooks/useSettings.js";
 import AuroraBackground from "../components/landing/AuroraBackground.jsx";
 import EyeHero from "../components/landing/EyeHero.jsx";
 import Marquee from "../components/landing/Marquee.jsx";
@@ -13,6 +18,7 @@ import SpotlightCard from "../components/landing/SpotlightCard.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
 import MobileNav from "../components/landing/MobileNav.jsx";
+import DriverModeSection from "../components/landing/DriverModeSection.jsx";
 import DriverSetupModal from "../components/live/driver/DriverSetupModal.jsx";
 import { SCROLL_REVEAL_VIEWPORT } from "../utils/motionViewport.js";
 import "../styles/landing.css";
@@ -107,6 +113,10 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
   // works" cards' entrance to be calmer on mobile (see the steps map below).
   const [isMobile] = useState(() => window.matchMedia("(max-width: 900px)").matches);
   const [driverSetupOpen, setDriverSetupOpen] = useState(false);
+  const [sessionAnalyticsOpen, setSessionAnalyticsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const { settingsOpen, setSettingsOpen, settingsProps } = useSettings();
 
   useEffect(() => {
     function handleScroll() {
@@ -129,6 +139,7 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
                 in the JSX tree. */}
             <nav className="landing-nav" aria-label="Page sections">
               <a href="#how-it-works">How it works</a>
+              <a href="#driver-mode">Driver mode</a>
               <a href="#privacy">Privacy</a>
             </nav>
             <MobileNav />
@@ -137,6 +148,10 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
                 variant="compact"
                 currentUser={currentUser}
                 isGuest={isGuest}
+                onOpenSession={() => setSessionAnalyticsOpen(true)}
+                onOpenHistory={() => setHistoryOpen(true)}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenProfile={currentUser ? () => setProfileOpen(true) : undefined}
                 onSignOut={signOut}
                 onCreateAccount={() => onOpenAuth("signup")}
               />
@@ -198,25 +213,6 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
             >
               <SlideToStart onComplete={onLaunch} />
             </motion.div>
-            {/* Driver mode's own dedicated entry point - a secondary,
-                lighter-weight pill (cribbing .hero-privacy-chip's own
-                treatment, not a new visual language) below the main
-                slide control, same entrance-stagger convention as every
-                other hero child above (just the next delay step). Opens
-                the #drive route (App.jsx's goToDrive) with its own fresh-
-                session flow - see AppView.jsx's isDriveRouteEntry. */}
-            <motion.button
-              type="button"
-              className="hero-driver-mode-pill"
-              onClick={() => setDriverSetupOpen(true)}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.8 }}
-            >
-              <SteeringWheelIcon />
-              <span className="hero-driver-mode-label">Driver mode</span>
-              <span className="hero-driver-mode-caption">Glanceable alerts for the road</span>
-            </motion.button>
           </div>
           <EyeHero className="hero-visual" paused={appOpen} />
         </div>
@@ -277,6 +273,9 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
         </div>
       </section>
 
+      {/* --- Driver Mode: Beta Prototype & Roadmap ----------------------- */}
+      <DriverModeSection onOpenDriverSetup={() => setDriverSetupOpen(true)} />
+
       {/* --- Privacy ----------------------------------------------------- */}
       <section className="landing-section landing-section-tint-c" id="privacy">
         <div className="landing-container">
@@ -300,6 +299,26 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
           onLaunchDriverMode?.(details);
         }}
         onCancel={() => setDriverSetupOpen(false)}
+      />
+      <SettingsDrawer
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        {...settingsProps}
+      />
+      <SessionAnalyticsModal
+        open={sessionAnalyticsOpen}
+        onClose={() => setSessionAnalyticsOpen(false)}
+        ownerId={currentUser?.id ?? "guest"}
+      />
+      <HistoryModal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        ownerId={currentUser?.id ?? "guest"}
+      />
+      <ProfileModal
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        onAccountDeleted={signOut}
       />
     </div>
   );

@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { UserIcon, SignOutIcon } from "../icons/Icons.jsx";
+import { UserIcon, SignOutIcon, ChartIcon, ClockIcon, GearIcon } from "../icons/Icons.jsx";
 import { initialsFor } from "./avatarInitials.js";
 import "../../styles/auth.css";
 
-// The sidebar's account slot (and, with variant="compact", the same
-// component reused in the landing header and the in-app mobile header -
-// see AppShell.jsx's "render twice, hide one via CSS" idiom). A signed-in
-// user gets an avatar + name/username that opens a Profile/Sign out menu;
-// a guest gets a plain "Guest" label and a "Create account" link, with no
-// menu to open - there's nothing to show in one.
+// The profile / account menu (available in the landing header, app sidebar,
+// and app mobile drawer). A signed-in user or guest gets an avatar trigger
+// that opens a unified popover with:
+// 1. User identity header (name, username or "Guest User")
+// 2. Session analytics, History, and Settings buttons
+// 3. Profile button (when signed in)
+// 4. Create account link (when guest) or Sign out button (when signed in).
 export default function AccountMenu({
   currentUser,
   isGuest,
   variant = "sidebar",
   onOpenProfile,
+  onOpenSession,
+  onOpenHistory,
+  onOpenSettings,
   onSignOut,
   onCreateAccount,
   popoverDirection = "down",
@@ -39,24 +43,8 @@ export default function AccountMenu({
 
   if (!currentUser && !isGuest) return null; // callers show their own "Sign in" button in this state
 
-  if (!currentUser) {
-    // Guest - nothing to open a menu for, just the label and the upgrade link.
-    return (
-      <div className="account-menu">
-        <span className="account-menu-trigger account-menu-trigger-static">
-          <span className="auth-avatar" aria-hidden="true">
-            <UserIcon />
-          </span>
-          {variant === "sidebar" && <span className="account-menu-guest-label">Guest</span>}
-        </span>
-        {onCreateAccount && (
-          <button type="button" className="account-menu-item" onClick={onCreateAccount}>
-            Create account
-          </button>
-        )}
-      </div>
-    );
-  }
+  const displayName = currentUser ? currentUser.fullName : "Guest User";
+  const displayHandle = currentUser ? `@${currentUser.username}` : "Local session";
 
   return (
     <div className="account-menu" ref={rootRef}>
@@ -66,15 +54,15 @@ export default function AccountMenu({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={currentUser.fullName}
+        title={displayName}
       >
         <span className="auth-avatar" aria-hidden="true">
-          {initialsFor(currentUser.fullName)}
+          {currentUser ? initialsFor(currentUser.fullName) : <UserIcon />}
         </span>
         {variant === "sidebar" && (
           <span className="account-menu-identity">
-            <span className="account-menu-name">{currentUser.fullName}</span>
-            <span className="account-menu-username">@{currentUser.username}</span>
+            <span className="account-menu-name">{displayName}</span>
+            <span className="account-menu-username">{displayHandle}</span>
           </span>
         )}
       </button>
@@ -86,7 +74,66 @@ export default function AccountMenu({
           }
           role="menu"
         >
-          {onOpenProfile && (
+          {/* Identity Header */}
+          <div className="account-menu-header">
+            <span className="auth-avatar account-menu-header-avatar" aria-hidden="true">
+              {currentUser ? initialsFor(currentUser.fullName) : <UserIcon />}
+            </span>
+            <div className="account-menu-header-info">
+              <span className="account-menu-user-name">{displayName}</span>
+              <span className="account-menu-user-handle">{displayHandle}</span>
+            </div>
+          </div>
+
+          <div className="account-menu-divider" role="separator" />
+
+          {/* Navigation Items */}
+          {onOpenSession && (
+            <button
+              type="button"
+              className="account-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onOpenSession();
+              }}
+            >
+              <ChartIcon />
+              <span>Session analytics</span>
+            </button>
+          )}
+
+          {onOpenHistory && (
+            <button
+              type="button"
+              className="account-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onOpenHistory();
+              }}
+            >
+              <ClockIcon />
+              <span>History</span>
+            </button>
+          )}
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              className="account-menu-item"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onOpenSettings();
+              }}
+            >
+              <GearIcon />
+              <span>Settings</span>
+            </button>
+          )}
+
+          {currentUser && onOpenProfile && (
             <button
               type="button"
               className="account-menu-item"
@@ -97,21 +144,44 @@ export default function AccountMenu({
               }}
             >
               <UserIcon />
-              Profile
+              <span>Profile</span>
             </button>
           )}
-          <button
-            type="button"
-            className="account-menu-item account-menu-item-danger"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onSignOut();
-            }}
-          >
-            <SignOutIcon />
-            Sign out
-          </button>
+
+          {/* Actions Footer */}
+          {((currentUser && onSignOut) || (!currentUser && onCreateAccount)) && (
+            <div className="account-menu-divider" role="separator" />
+          )}
+
+          {!currentUser && onCreateAccount && (
+            <button
+              type="button"
+              className="account-menu-item account-menu-item-primary"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onCreateAccount();
+              }}
+            >
+              <UserIcon />
+              <span>Create account</span>
+            </button>
+          )}
+
+          {currentUser && onSignOut && (
+            <button
+              type="button"
+              className="account-menu-item account-menu-item-danger"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onSignOut();
+              }}
+            >
+              <SignOutIcon />
+              <span>Sign out</span>
+            </button>
+          )}
         </div>
       )}
     </div>

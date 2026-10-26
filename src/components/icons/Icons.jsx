@@ -382,3 +382,25 @@ export function SparklesIcon({ className }) {
     </svg>
   );
 }
+
+export function DashcamIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M9 3h6l1 3H8l1-3z" />
+      <rect x="4" y="6" width="16" height="12" rx="2" />
+      <circle cx="12" cy="12" r="3.5" />
+      <circle cx="12" cy="12" r="1.5" />
+    </svg>
+  );
+}
+
+export function RouteTelemetryIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <rect x="5" y="2" width="14" height="20" rx="3" />
+      <path d="M12 18h.01" />
+      <path d="m8 10 2.5-2.5 3 3 2.5-2.5" />
+    </svg>
+  );
+}
+

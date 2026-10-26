@@ -1,42 +1,42 @@
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import SpotlightCard from "./SpotlightCard.jsx";
-import EyeSparkline from "./EyeSparkline.jsx";
-import { CameraIcon, TargetIcon, BellIcon, DownloadIcon, LockIcon } from "../icons/Icons.jsx";
+import { CameraIcon, HeadIcon, TargetIcon, BellIcon, DownloadIcon, LockIcon } from "../icons/Icons.jsx";
 import { SCROLL_REVEAL_VIEWPORT } from "../../utils/motionViewport.js";
 
-// The 5 features shown in the bento grid - real capabilities this app
-// already has (nothing invented for marketing purposes). `wide` marks the
-// one card that spans 2 columns on desktop (see .bento-cell-wide in
-// landing-features.css) and gets the little sparkline visual - every
-// other card is just the plain default (a single column), there's no
-// "small" variant to name any more now that nothing spans rows.
+// The 6 features shown in a symmetrical 3x2 grid - real capabilities this app
+// already has. All cards share an identical structure, equal height, and balanced
+// description length for complete visual and informational symmetry.
 const FEATURES = [
   {
     icon: CameraIcon,
     title: "Real-time detection",
-    body: "Eye aspect ratio, mouth aspect ratio, and PERCLOS are all measured live, every frame, the moment your camera turns on.",
-    wide: true,
+    body: "Eye aspect ratio, mouth aspect ratio, and PERCLOS are measured live every frame your camera is on.",
+  },
+  {
+    icon: HeadIcon,
+    title: "Head pose & gaze",
+    body: "Pitch and yaw tracking detect nodding off, drooping posture, and looking away from your workspace.",
   },
   {
     icon: TargetIcon,
     title: "Calibrated to you",
-    body: "A ~10 second calibration learns your own normal blink and head position, instead of a generic one-size-fits-all threshold.",
+    body: "A ~10 second calibration learns your personal resting blink and posture baseline without guesswork.",
   },
   {
     icon: BellIcon,
-    title: "Smart alerts",
-    body: "Sound, vibration, and browser notifications - with cooldowns so a real warning never gets buried in repeats.",
+    title: "Smart multi-stage alerts",
+    body: "Audio chimes, voice warnings, and vibration escalate with cooldowns so real warnings stay clear.",
   },
   {
     icon: DownloadIcon,
     title: "Session history",
-    body: "Every session is saved locally, with trend charts and a one-click CSV export.",
+    body: "Every session is saved locally with fatigue trend charts, duration analytics, and one-click CSV export.",
   },
   {
     icon: LockIcon,
     title: "100% on-device",
-    body: "The face-tracking model runs entirely in your browser. No video frame is ever sent anywhere.",
+    body: "Face-tracking neural models run entirely in your browser with zero camera video leaving your device.",
   },
 ];
 
@@ -79,31 +79,12 @@ export default function FeatureGrid() {
             key={feature.title}
             variants={prefersReducedMotion ? undefined : isMobile ? cardVariantsMobile : cardVariants}
             transition={{ duration: isMobile ? 0.35 : 0.5, ease: "easeOut" }}
-            className={feature.wide ? "bento-cell bento-cell-wide" : "bento-cell"}
+            className="bento-cell"
           >
-            <SpotlightCard className={feature.wide ? "card feature-card feature-card-wide" : "card feature-card"}>
-              {/* The wide card's icon/title/body are grouped into their
-                  own wrapper so CSS can lay them out as a column next to
-                  EyeSparkline (a row, desktop-only - see
-                  .feature-card-wide .spotlight-card-content in
-                  landing-features.css) without affecting the plain
-                  cards, which keep icon/title/body as direct children. */}
-              {feature.wide ? (
-                <>
-                  <div className="feature-card-text">
-                    <Icon className="feature-card-icon" />
-                    <h3 className="feature-card-title">{feature.title}</h3>
-                    <p className="feature-card-body">{feature.body}</p>
-                  </div>
-                  <EyeSparkline />
-                </>
-              ) : (
-                <>
-                  <Icon className="feature-card-icon" />
-                  <h3 className="feature-card-title">{feature.title}</h3>
-                  <p className="feature-card-body">{feature.body}</p>
-                </>
-              )}
+            <SpotlightCard className="card feature-card">
+              <Icon className="feature-card-icon" />
+              <h3 className="feature-card-title">{feature.title}</h3>
+              <p className="feature-card-body">{feature.body}</p>
             </SpotlightCard>
           </motion.div>
         );
