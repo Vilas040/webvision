@@ -21,9 +21,13 @@
   bottom: 0;
   z-index: 281;
   width: min(300px, 85vw);
+  max-width: 100%;
   box-sizing: border-box;
   overflow-y: auto;
   padding: var(--space-4);
+  padding-top: max(var(--space-4), var(--safe-top));
+  padding-bottom: max(var(--space-4), var(--safe-bottom));
+  padding-left: max(var(--space-4), var(--safe-left));
   background: var(--surface);
   border-right: 1px solid var(--border);
   box-shadow: var(--shadow-md);
@@ -128,4 +132,15 @@
   margin-top: auto;
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
+}
+
+/* --- Reduced motion overrides --------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-drawer {
+    animation: none !important;
+    transform: none !important;
+  }
+  .mobile-nav-drawer-backdrop {
+    transition: none !important;
+  }
 }

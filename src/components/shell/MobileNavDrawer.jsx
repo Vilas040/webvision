@@ -42,6 +42,27 @@ export default function MobileNavDrawer({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
+  // Close on route change or history navigation
+  useEffect(() => {
+    if (!open) return undefined;
+    function handleRouteChange() {
+      onClose();
+    }
+    window.addEventListener("popstate", handleRouteChange);
+    window.addEventListener("hashchange", handleRouteChange);
+    return () => {
+      window.removeEventListener("popstate", handleRouteChange);
+      window.removeEventListener("hashchange", handleRouteChange);
+    };
+  }, [open, onClose]);
+
+  // Close when activePage changes while drawer is open
+  useEffect(() => {
+    if (open) {
+      onClose();
+    }
+  }, [activePage]);
+
   // Body-scroll lock - the page behind this drawer can be much taller than
   // the viewport (e.g. History/Analytics), so without this the backdrop
   // wouldn't actually stop the page scrolling underneath a touch drag.

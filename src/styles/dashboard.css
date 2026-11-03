@@ -781,8 +781,15 @@
   width: 100%;
   max-width: 1600px;
   margin: 0 auto;
-  padding: 0 var(--space-4);
+  padding: var(--space-4);
+  box-sizing: border-box;
   text-align: left;
+}
+
+@media (max-width: 480px) {
+  .app-page {
+    padding: var(--space-3) var(--space-2);
+  }
 }
 
 .app-page-header {

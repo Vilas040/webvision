@@ -17,6 +17,10 @@
   position: sticky;
   top: 0;
   z-index: 10;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: clip;
   padding-top: var(--safe-top);
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
@@ -59,6 +63,10 @@
      any breakpoint, instead of hardcoding a pixel offset that would
      drift out of sync. */
   position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 /* The app view's own header-inner (see AppShell.jsx's alignLogoToSidebar) -
@@ -76,7 +84,12 @@
   padding-inline: var(--space-2);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 /* Wraps the app view's <Logo> in a real <button> - clicking it returns
@@ -92,6 +105,8 @@
   padding: var(--space-1) var(--space-2);
   cursor: pointer;
   border-radius: var(--radius-md);
+  flex-shrink: 1;
+  min-width: 0;
   transition: opacity var(--duration-fast) var(--ease-standard),
     background var(--duration-fast) var(--ease-standard);
 }
@@ -143,6 +158,12 @@
 }
 
 /* --- Phone-width layout --------------------------------------------------- */
+@media (max-width: 767px) {
+  .site-header-nav-toggle {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 480px) {
   .site-header-inner {
     /* The 72-80px bar height was a desktop-specific ask - on phones, let
@@ -151,5 +172,54 @@
     min-height: 0;
     padding-block: var(--space-3);
     gap: var(--space-2);
+  }
+}
+
+/* On ultra-narrow screens (<=360px down to 320px), ensure the header never wraps or overflows */
+@media (max-width: 360px) {
+  .site-header {
+    padding-left: max(4px, var(--safe-left));
+    padding-right: max(4px, var(--safe-right));
+  }
+  .site-header-inner,
+  .site-header-inner-app {
+    gap: var(--space-1);
+    padding-inline: 4px;
+  }
+  .site-header-nav-toggle {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    margin-left: 0;
+  }
+  .site-header-logo-btn {
+    padding: 2px 4px;
+  }
+}
+
+@media (max-width: 330px) {
+  .site-header .logo-wordmark {
+    display: none;
+  }
+}
+
+/* --- Short heights / landscape on phones ----------------------------------- */
+@media (max-height: 500px) and (orientation: landscape) {
+  .site-header-inner,
+  .site-header-inner-app {
+    min-height: 48px;
+    padding-block: 4px;
+  }
+  .site-header-logo-btn {
+    padding-block: 2px;
+  }
+}
+
+/* --- Reduced motion overrides --------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .site-header,
+  .site-header-nav-toggle,
+  .site-header-logo-btn {
+    transition: none !important;
   }
 }

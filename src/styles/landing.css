@@ -113,6 +113,29 @@
   }
 }
 
+@media (max-width: 480px) {
+  .auth-header-signin-btn {
+    padding: 0 var(--space-2);
+    font-size: var(--text-xs);
+    min-height: 38px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .auth-header-signin-btn {
+    padding: 0 6px;
+    font-size: 11px;
+    min-height: 34px;
+  }
+  .mobile-nav-trigger {
+    min-height: 36px;
+    min-width: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
+
 .mobile-nav-trigger {
   min-height: 44px;
   min-width: 44px;

@@ -577,11 +577,11 @@ input[type="checkbox"],
 }
 
 /* --- Small-phone layout ------------------------------------------------ */
-/* Tighter spacing on the smallest phones (360-430px wide) so the button
+/* Tighter spacing on the smallest phones (<=480px wide) so the button
    rows and stat readouts don't feel cramped/overflow-prone. Everything
    here is spacing only - no layout structure changes, since flex-wrap
    already lets these rows wrap onto multiple lines on any screen size. */
-@media (max-width: 430px) {
+@media (max-width: 480px) {
   .app {
     padding: var(--space-3);
   }
@@ -602,7 +602,7 @@ input[type="checkbox"],
    past what's comfortable. Shrinking the video leaves room for everything
    else, while max-width: 100% (above) still keeps it from ever overflowing
    the screen's actual width. */
-@media (orientation: landscape) and (max-height: 430px) {
+@media (orientation: landscape) and (max-height: 500px) {
   .app {
     padding: var(--space-2);
   }
@@ -631,5 +631,8 @@ input[type="checkbox"],
 @media (max-width: 768px) {
   .app {
     padding-bottom: calc(76px + var(--safe-bottom));
+  }
+  .app.app-driver-mode {
+    padding-bottom: 0 !important;
   }
 }

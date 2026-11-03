@@ -32,6 +32,8 @@ export default function Header({
   alignLogoToSidebar = false,
   // App-view only: whether the sidebar is currently collapsed
   sidebarCollapsed = false,
+  // App-view only: whether mobile drawer is open
+  isMobileNavOpen = false,
   // App-view nav toggle (hamburger button): operates navigation on both desktop and mobile
   onToggleNav,
   onOpenMobileNav,
@@ -43,6 +45,23 @@ export default function Header({
     : "site-header";
 
   const handleNavToggle = onToggleNav || onOpenMobileNav;
+
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+  const navAriaLabel = isMobile
+    ? isMobileNavOpen
+      ? "Close navigation menu"
+      : "Open navigation menu"
+    : sidebarCollapsed
+    ? "Expand sidebar navigation"
+    : "Collapse sidebar navigation";
+  const navTitle = isMobile
+    ? isMobileNavOpen
+      ? "Close menu"
+      : "Open menu"
+    : sidebarCollapsed
+    ? "Expand sidebar"
+    : "Collapse sidebar";
+  const navAriaExpanded = isMobile ? isMobileNavOpen : !sidebarCollapsed;
 
   return (
     <header className={headerClassName}>
@@ -56,9 +75,9 @@ export default function Header({
             type="button"
             className="site-header-nav-toggle"
             onClick={handleNavToggle}
-            aria-label={sidebarCollapsed ? "Expand sidebar navigation" : "Collapse sidebar navigation"}
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!sidebarCollapsed}
+            aria-label={navAriaLabel}
+            title={navTitle}
+            aria-expanded={navAriaExpanded}
           >
             <MenuIcon />
           </button>

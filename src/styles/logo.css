@@ -113,14 +113,30 @@
 }
 
 /* The header logo shrinks on phones along with the rest of the top bar,
-   but never past a 36px mark - smaller than that and the eye detail
-   (outline + iris + pupil + 8 scan dots) starts looking muddy. */
-@media (max-width: 430px) {
+   down to a compact 32px mark on mobile to prevent overflow on 320px screens. */
+@media (max-width: 480px) {
   .logo-nav .logo-mark {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
   }
   .logo-nav .logo-wordmark {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 330px) {
+  .logo-nav .logo-wordmark {
+    display: none;
+  }
+}
+
+/* Landscape on phones (short heights) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .logo-nav .logo-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .logo-nav .logo-wordmark {
+    font-size: 15px;
   }
 }

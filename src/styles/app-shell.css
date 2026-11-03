@@ -30,7 +30,10 @@
     padding: var(--space-3) var(--space-2);
     background: var(--surface);
     border-right: 1px solid var(--border);
-    overflow: visible;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
   .app-shell-body {
     margin-left: 72px;
@@ -78,6 +81,24 @@
   background: var(--surface);
   min-height: calc(100vh - 76px);
   min-height: calc(100dvh - 76px);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* On mobile (<768px), reserve space for the fixed bottom tab bar so page content
+   never sits behind it. */
+@media (max-width: 767px) {
+  .app-shell-body {
+    margin-left: 0;
+    padding-bottom: calc(64px + var(--safe-bottom));
+    min-height: calc(100vh - 76px - 64px);
+    min-height: calc(100dvh - 76px - 64px);
+  }
+  .app-shell-body.app-shell-body-driver-mode {
+    padding-bottom: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
 }
 
 .app-sidebar-nav {
@@ -444,15 +465,110 @@
     right: 0;
     bottom: 0;
     z-index: 25;
-    padding: var(--space-2) calc(var(--space-2) + var(--safe-right)) calc(var(--space-2) + var(--safe-bottom))
-      calc(var(--space-2) + var(--safe-left));
+    padding-top: 6px;
+    padding-bottom: max(6px, var(--safe-bottom));
+    padding-left: max(6px, var(--safe-left));
+    padding-right: max(6px, var(--safe-right));
     background: color-mix(in srgb, var(--bg) 85%, transparent);
     backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-top: 1px solid var(--border);
+    box-sizing: border-box;
   }
   .app-bottom-tabs .app-nav-item {
     width: auto;
     flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 2px;
+    gap: 2px;
+    border-radius: var(--radius-md);
+  }
+  .app-bottom-tabs .app-nav-item-active {
+    color: var(--color-primary);
+    background: var(--color-primary-soft);
+    box-shadow: none;
+  }
+  .app-bottom-tabs .app-nav-label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    opacity: 1;
+    display: block;
+  }
+  .app-bottom-tabs .app-nav-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* --- Short heights / landscape on phones & tablets ------------------------ */
+@media (max-height: 500px) and (orientation: landscape) {
+  .app-shell-body {
+    min-height: calc(100vh - 48px);
+    min-height: calc(100dvh - 48px);
+  }
+}
+@media (max-height: 500px) and (max-width: 767px) and (orientation: landscape) {
+  .app-shell-body {
+    padding-bottom: calc(46px + var(--safe-bottom));
+    min-height: calc(100vh - 48px - 46px);
+    min-height: calc(100dvh - 48px - 46px);
+  }
+  .app-bottom-tabs {
+    padding-top: 3px;
+    padding-bottom: max(3px, var(--safe-bottom));
+  }
+  .app-bottom-tabs .app-nav-item {
+    min-height: 38px;
+    padding: 2px 2px;
+    gap: 1px;
+  }
+  .app-bottom-tabs .app-nav-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .app-bottom-tabs .app-nav-label {
+    font-size: 10px;
+  }
+}
+
+/* On tablets/laptops with short viewport heights, compact the sidebar */
+@media (min-width: 768px) and (max-height: 600px) {
+  .app-sidebar {
+    top: 48px;
+    padding-block: var(--space-2);
+  }
+  .app-sidebar-nav {
+    gap: 2px;
+  }
+  .app-sidebar .app-nav-item {
+    min-height: 38px;
+  }
+  .app-sidebar-footer {
+    padding-top: var(--space-1);
+  }
+}
+
+/* --- Reduced motion overrides --------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar,
+  .app-shell-body,
+  .app-nav-label,
+  .app-bottom-tabs,
+  .app-nav-item {
+    transition: none !important;
   }
 }
 

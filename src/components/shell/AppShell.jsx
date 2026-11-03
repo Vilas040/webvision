@@ -36,11 +36,11 @@ function readStoredCollapsed() {
 // navigate via `onNavigate`; `type: "action"` items (Driver mode,
 // Settings) call their own handler instead and never change `activePage`.
 const NAV_ITEMS = [
-  { id: "live", label: "Live", icon: CameraIcon, type: "page" },
-  { id: "analytics", label: "Session analytics", icon: ChartIcon, type: "page" },
-  { id: "history", label: "History", icon: ClockIcon, type: "page" },
-  { id: "driver-mode", label: "Driver mode", icon: SteeringWheelIcon, type: "action", badge: "BETA" },
-  { id: "settings", label: "Settings", icon: GearIcon, type: "action" },
+  { id: "live", label: "Live", shortLabel: "Live", icon: CameraIcon, type: "page" },
+  { id: "analytics", label: "Session analytics", shortLabel: "Analytics", icon: ChartIcon, type: "page" },
+  { id: "history", label: "History", shortLabel: "History", icon: ClockIcon, type: "page" },
+  { id: "driver-mode", label: "Driver mode", shortLabel: "Driver", icon: SteeringWheelIcon, type: "action", badge: "BETA" },
+  { id: "settings", label: "Settings", shortLabel: "Settings", icon: GearIcon, type: "action" },
 ];
 
 // The bottom tab bar (<768px) only ever holds the 4 items named in the
@@ -68,7 +68,7 @@ function NavButton({ item, active, onClick }) {
     >
       <Icon className="app-nav-icon" />
       <span className="app-nav-label">
-        <span>{item.label}</span>
+        <span>{item.shortLabel || item.label}</span>
         {item.badge && <span className="app-nav-item-badge">{item.badge}</span>}
       </span>
       <span className="app-nav-tooltip" aria-hidden="true">
@@ -121,6 +121,11 @@ export default function AppShell({
     }
   }, [collapsed]);
 
+  // Close mobile nav drawer when active page / route changes
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [activePage]);
+
   function handleNavClick(item) {
     if (item.type === "page") onNavigate(item.id);
     else if (item.id === "driver-mode") onOpenDriverMode();
@@ -136,6 +141,7 @@ export default function AppShell({
           showThemeToggle={false}
           alignLogoToSidebar
           sidebarCollapsed={collapsed}
+          isMobileNavOpen={mobileNavOpen}
           onToggleNav={() => {
             if (typeof window !== "undefined" && window.innerWidth < 768) {
               setMobileNavOpen((prev) => !prev);
@@ -250,7 +256,15 @@ export default function AppShell({
         />
       )}
 
-      <div className={collapsed ? "app-shell-body app-shell-body-sidebar-collapsed" : "app-shell-body"}>
+      <div
+        className={
+          isDriverMode
+            ? "app-shell-body app-shell-body-driver-mode"
+            : collapsed
+            ? "app-shell-body app-shell-body-sidebar-collapsed"
+            : "app-shell-body"
+        }
+      >
         {children}
       </div>
     </>
