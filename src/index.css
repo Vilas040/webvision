@@ -128,14 +128,21 @@
   --overlay-color-mild: #fbbf24;
   --overlay-color-high: #f87171;
 
-  /* --- Spacing scale (4px steps) ------------------------------------------ */
+  /* --- Breakpoint reference tokens ---------------------------------------
+     --bp-sm: 480px (mobile phones)
+     --bp-md: 768px (tablets / stacked layout)
+     --bp-lg: 1024px (laptops / compact desktop)
+     --bp-xl: 1200px (wide desktop 3-column grid)
+  -------------------------------------------------------------------------- */
+
+  /* --- Spacing scale (fluid clamp) ---------------------------------------- */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
+  --space-4: clamp(14px, 1.2vw + 10px, 16px);
+  --space-5: clamp(16px, 1.5vw + 12px, 20px);
+  --space-6: clamp(18px, 2vw + 14px, 24px);
+  --space-8: clamp(24px, 2.8vw + 16px, 32px);
 
   /* --- Safe-area insets -----------------------------------------------------
      Zero on most devices/browsers, nonzero on a phone with a notch/home
@@ -199,18 +206,16 @@
      block further down (which used to just shrink the rem root) now
      overrides every one of these to its own smaller whole-px step instead.
      14px is the floor for any real, readable text anywhere on the site. */
-  --text-xs: 14px; /* smallest labels - the 14px floor */
-  --text-sm: 16px; /* secondary readouts, buttons, tabs */
-  --text-base: 18px; /* body text */
-  --text-md: 20px;
-  --text-lg: 24px;
-  --text-xl: 32px; /* h2 */
-  --text-2xl: 40px;
-  --text-3xl: 56px;
-  --text-4xl: 80px; /* the landing hero headline - one step above the plain
-                        14/16/18/20/24/32/40/56/72 scale, kept wide on purpose
-                        so the hero headline doesn't shrink from its current
-                        size */
+  /* Fluid whole-pixel / clamp scale for smooth responsive sizing */
+  --text-xs: clamp(12px, 0.8vw + 10px, 14px);
+  --text-sm: clamp(13px, 0.9vw + 11px, 16px);
+  --text-base: clamp(15px, 1vw + 12px, 18px);
+  --text-md: clamp(17px, 1.2vw + 13px, 20px);
+  --text-lg: clamp(19px, 1.5vw + 14px, 24px);
+  --text-xl: clamp(22px, 2.2vw + 15px, 32px);
+  --text-2xl: clamp(26px, 3vw + 17px, 40px);
+  --text-3xl: clamp(32px, 4vw + 20px, 56px);
+  --text-4xl: clamp(38px, 6vw + 20px, 80px);
 
   /* --- Motion -----------------------------------------------------------------
      Three durations cover everything animated in this app - buttons/hovers
@@ -545,56 +550,108 @@
   }
 }
 
-/* Makes the landing page's "How it works"/"Privacy" links glide to their
-   section instead of jumping instantly. prefers-reduced-motion (above)
-   already forces this back to "auto" (instant) for anyone who's asked
-   their OS to reduce motion. */
+/* --- Global responsive foundation & reset ---------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html {
+  height: 100%;
+  min-height: 100%;
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
+  height: 100%;
+  min-height: 100%;
   margin: 0;
-  /* Belt-and-suspenders: no single element should ever be wide enough to
-     cause page-level horizontal scroll (see live-page.css's own
-     minmax(0,1fr)/min-width:0 fixes for the actual root causes this
-     guards against) - this is the backstop in case a future element
-     reintroduces the problem. */
   overflow-x: hidden;
-  /* The fallback for a browser without startViewTransition support (only
-     ever reached then - ThemeToggle.jsx skips straight to applyTheme()
-     with no transition at all under prefers-reduced-motion, same as it
-     skips the view-transition branch above): a quick, simple cross-fade on
-     the two properties that actually change color on most elements.
-     Already covered by the reduced-motion override below (transition-
-     duration collapses to ~0 there), so this doesn't need its own media
-     query. */
+  overflow-wrap: break-word;
+  word-break: break-word;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 250ms ease, color 250ms ease;
 }
 
-/* Form controls don't inherit the page font by default (the browser gives
-   them their own native control font instead) - this is the one place
-   Geist silently never reaches without an explicit reset. font: inherit
-   pulls in family/size/weight/line-height together, covering every
-   current and future button/input/select/textarea in one place instead
-   of relying on each one (like .btn) to set font-family itself. */
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-/* Deliberately NOT boxed/width-capped here - #root is shared by both the
-   landing page (now full-bleed, edge-to-edge) and the app view. The app
-   view's own "boxed column" look (the width cap + side borders this used
-   to have) now lives on .app in App.css instead, so it's scoped to just
-   that page instead of constraining everything. */
 #root {
-  min-height: 100svh;
+  height: 100%;
+  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+/* Guard: prevent flex/grid children from causing unintended overflow */
+:where(.flex-col, .flex-row, [class*="grid"], [class*="layout"], [class*="column"], [class*="row"]) > * {
+  min-width: 0;
+}
+
+p, h1, h2, h3, h4, h5, h6, span, a, label, li {
+  overflow-wrap: break-word;
+}
+
+/* Form controls, touch targets, and touch-action manipulation */
+button,
+input,
+select,
+textarea,
+[role="button"],
+[role="tab"] {
+  font: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Accessible minimum touch target height */
+.btn,
+button.btn,
+[role="button"],
+.app-nav-item,
+.auth-tab,
+.mobile-nav-trigger {
+  min-height: 44px;
+}
+
+/* Ensure compact icon buttons meet the minimum 44x44px touch area */
+.site-header-nav-toggle,
+.header-action-btn,
+.alert-toast-silence,
+.alert-toast-btn,
+.alert-toast-dismiss,
+.settings-drawer-close,
+.feature-modal-close-btn,
+.video-theme-toggle,
+.btn-cancel-starting,
+.password-toggle-btn {
+  position: relative;
+}
+
+.site-header-nav-toggle::after,
+.header-action-btn::after,
+.alert-toast-silence::after,
+.alert-toast-btn::after,
+.alert-toast-dismiss::after,
+.settings-drawer-close::after,
+.feature-modal-close-btn::after,
+.video-theme-toggle::after,
+.btn-cancel-starting::after,
+.password-toggle-btn::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 44px;
+  min-height: 44px;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
 }
 
 /* Headings used to get a tight NEGATIVE tracking tuned for "Geist Sans at
@@ -621,30 +678,24 @@ h3 {
    prominent piece of text on the whole site. */
 h1 {
   font-weight: 800;
-  font-size: var(--text-4xl);
-  /* :root sets line-height as a PERCENTAGE (145%), which computes to a
-     fixed pixel value at :root's own 18px font-size and is inherited as
-     that fixed px, not recalculated at h1's much bigger font-size - a
-     classic CSS gotcha. Without overriding it here, a 52px heading only
-     gets ~26px of line-height, and wrapped lines overlap each other. A
-     plain unitless number instead correctly recalculates per element. */
+  font-size: clamp(32px, 6vw + 16px, var(--text-4xl));
   line-height: 1.05;
   margin: var(--space-6) 0;
-  @media (max-width: 1024px) {
-    font-size: var(--text-3xl);
+}
+@media (max-width: 1024px) {
+  h1 {
     margin: var(--space-4) 0;
-  }
-  @media (max-width: 430px) {
-    font-size: var(--text-2xl);
   }
 }
 h2 {
-  font-size: var(--text-xl);
+  font-size: clamp(20px, 2.8vw + 12px, var(--text-xl));
   line-height: 118%;
   margin: 0 0 var(--space-2);
-  @media (max-width: 1024px) {
-    font-size: var(--text-lg);
-  }
+}
+h3 {
+  font-size: clamp(16px, 1.8vw + 10px, var(--text-lg));
+  line-height: 125%;
+  margin: 0 0 var(--space-1);
 }
 p {
   margin: 0;

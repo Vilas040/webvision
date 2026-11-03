@@ -591,5 +591,6 @@
   }
   .driver-status-tile {
     flex: 1 1 42%;
+    min-width: 0;
   }
 }

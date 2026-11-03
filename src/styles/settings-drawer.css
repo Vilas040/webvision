@@ -23,10 +23,14 @@
   right: 0;
   bottom: 0;
   z-index: 301;
-  width: min(380px, 100vw);
+  width: min(380px, 100%);
+  max-width: 100%;
   box-sizing: border-box;
   overflow-y: auto;
   padding: var(--space-5);
+  padding-top: max(var(--space-5), var(--safe-top));
+  padding-right: max(var(--space-5), var(--safe-right));
+  padding-bottom: max(var(--space-5), var(--safe-bottom));
   background: var(--surface);
   border-left: 1px solid var(--border);
   box-shadow: var(--shadow-md);
@@ -175,6 +179,7 @@
    pinned to the right edge. */
 @media (max-width: 480px) {
   .settings-drawer {
-    width: 100vw;
+    width: 100%;
+    max-width: 100%;
   }
 }

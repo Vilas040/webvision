@@ -192,7 +192,10 @@ body.driver-mode-no-scroll {
   transform: translate(-50%, -50%);
   z-index: 22;
   max-width: 420px;
-  width: 92vw;
+  width: min(92vw, 420px);
+  max-height: min(90vh, 90dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
   padding: var(--space-4);
   border-radius: var(--radius-md);
@@ -231,6 +234,9 @@ body.driver-mode-no-scroll {
   z-index: 9999;
   max-width: 480px;
   width: min(92vw, 480px);
+  max-height: min(90vh, 90dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
   padding: var(--space-5, 24px);
   border-radius: var(--radius-xl, 20px);

@@ -194,6 +194,7 @@
 .auth-screen-page {
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   background: var(--bg);
 }
@@ -202,6 +203,7 @@
   position: relative;
   z-index: 1;
   min-height: calc(100vh - 72px);
+  min-height: calc(100dvh - 72px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1074,6 +1076,9 @@
   transform: translate(-50%, -50%);
   z-index: 311;
   width: min(420px, calc(100vw - var(--space-6)));
+  max-height: min(90vh, 90dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
   padding: var(--space-5);
   background: var(--card-bg, var(--surface));

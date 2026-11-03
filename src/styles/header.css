@@ -17,6 +17,9 @@
   position: sticky;
   top: 0;
   z-index: 10;
+  padding-top: var(--safe-top);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
   border-bottom: 1px solid transparent;
   background: transparent;
   backdrop-filter: none;
@@ -140,7 +143,7 @@
 }
 
 /* --- Phone-width layout --------------------------------------------------- */
-@media (max-width: 430px) {
+@media (max-width: 480px) {
   .site-header-inner {
     /* The 72-80px bar height was a desktop-specific ask - on phones, let
        it shrink back down to fit the smaller logo instead of forcing
