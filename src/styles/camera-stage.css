@@ -595,6 +595,78 @@
   }
 }
 
+/* In phone landscape, keep the empty state side-by-side with smaller metrics */
+@media (orientation: landscape) and (max-height: 500px) {
+  .idle-two-col-layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(220px, 1fr) !important;
+    gap: var(--space-3, 12px) !important;
+    max-width: 840px !important;
+    padding: 0 var(--space-2);
+  }
+  .idle-placeholder-frame {
+    order: 1 !important;
+    padding: 12px 14px 10px !important;
+    gap: 6px !important;
+  }
+  .idle-placeholder-center {
+    gap: 6px !important;
+  }
+  .idle-welcome-title {
+    font-size: 1.05rem !important;
+    margin-bottom: 2px !important;
+  }
+  .idle-welcome-desc {
+    font-size: 0.8rem !important;
+    line-height: 1.3 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .idle-metrics-panel {
+    order: 2 !important;
+    padding: 12px 14px 10px !important;
+    gap: 6px !important;
+  }
+  .idle-metrics-header {
+    margin-bottom: 4px !important;
+  }
+  .idle-metrics-title {
+    font-size: 0.85rem !important;
+  }
+  .idle-metrics-desc {
+    display: none !important;
+  }
+  .idle-score-gauge-box {
+    padding: 2px 0 !important;
+  }
+  .idle-gauge-ring {
+    width: 64px !important;
+    height: 64px !important;
+  }
+  .idle-score-value {
+    font-size: 20px !important;
+  }
+  .idle-score-caption {
+    display: none !important;
+  }
+  .idle-metric-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 4px !important;
+  }
+  .idle-metric-tile {
+    padding: 4px 6px !important;
+  }
+  .idle-metric-value {
+    font-size: 14px !important;
+  }
+  .idle-metrics-footer-note {
+    font-size: 10px !important;
+    margin-top: 4px !important;
+    padding-top: 4px !important;
+  }
+}
+
 /* --- Calibration scanning line -------------------------------------------
    A thin bright line that sweeps top-to-bottom over the video while
    calibration is running (see CameraStage.jsx's

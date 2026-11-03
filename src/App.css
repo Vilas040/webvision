@@ -21,14 +21,26 @@
 /* --- Video area ---------------------------------------------------------- */
 /* Lets the canvas sit exactly on top of the video, and clips both of them
    to the same rounded corners. */
+.video-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0 auto;
+}
+
 .video-wrapper {
   position: relative;
   display: block;
-  /* Needs an explicit width (not inline-block's old shrink-to-fit) so
-     .video-el's own width:100% (below) has something definite to resolve
-     against, now that this fills its grid column's width instead of
-     capping at a fixed 640px. */
+  /* Fixed aspect-ratio on the container (updated to actual videoWidth / videoHeight
+     once loadedmetadata fires, falling back to 4 / 3) */
   width: 100%;
+  aspect-ratio: var(--video-aspect, 4 / 3);
+  /* Never let the video exceed viewport height */
+  max-height: calc(100vh - var(--header-height, 76px) - 100px);
+  max-height: calc(100dvh - var(--header-height, 76px) - 100px);
+  margin: 0 auto;
   border-radius: var(--radius-lg);
   overflow: hidden;
   /* The "status ring" - see .video-ring-neutral and .fatigue-state-* below,
@@ -62,31 +74,21 @@
   box-shadow: 0 0 0 3px var(--color-high), 0 0 28px -4px var(--color-high);
 }
 
-.video-el {
-  /* Fills the available width (the camera's own grid column - see
-     live-page.css). */
+/* Video and canvas fill the container identically (absolute inset-0, width/height 100%,
+   object-fit: cover, consistently for both) so the overlay always lines up with the face.
+   Mirrored together via scaleX(-1) for the front camera. */
+.video-el,
+.canvas-overlay {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  /* --video-aspect is set from JS (AppView.jsx's syncVideoAspect) the
-     moment the real stream's video.videoWidth/videoHeight are known, so
-     the frame always matches the actual camera feed exactly instead of
-     stretching/cropping it to an arbitrary fixed ratio. 4/3 (not 16/9) is
-     the fallback BEFORE that - it's what getCameraConstraints() (device.js)
-     actually asks for, so the idle/requesting/loading-model placeholder
-     (see CameraStage.jsx) is already the right shape the instant the real
-     video takes over, with no visible jump. */
-  aspect-ratio: var(--video-aspect, 4 / 3);
-  height: auto;
+  height: 100%;
+  object-fit: cover;
   display: block;
   transform: scaleX(-1);
 }
 
 .canvas-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  transform: scaleX(-1);
   pointer-events: none;
 }
 
@@ -124,18 +126,11 @@
    @media(orientation:landscape) rule further down already caps to 55vw
    wide specifically so it fits a short window. */
 @media (max-width: 900px) and (orientation: portrait) {
-  .video-el {
-    aspect-ratio: 3 / 4;
-    object-fit: cover;
-  }
-  /* .canvas-overlay already sizes its BOX to 100%/100% of .video-wrapper
-     (which takes its shape from .video-el above), so it needs no
-     aspect-ratio of its own - only object-fit, which controls how its
-     drawing-buffer CONTENT (sized to the video's raw pixel resolution,
-     not to this box) gets cropped to fill that box, identically to the
-     video. */
-  .canvas-overlay {
-    object-fit: cover;
+  /* In portrait on narrow screens, before metadata is loaded, fall back to a tall box
+     so it fills mobile portrait space cleanly. Once loadedmetadata fires, --video-aspect
+     is set to actual video dimensions. */
+  .video-wrapper {
+    aspect-ratio: var(--video-aspect, 3 / 4);
   }
 }
 
@@ -608,7 +603,10 @@ input[type="checkbox"],
   }
 
   .video-wrapper {
-    max-width: 55vw;
+    max-width: 100%;
+    /* Keep video within viewport height: calc(100dvh - header (48px) - controls (48px)) */
+    max-height: calc(100vh - 48px - 48px);
+    max-height: calc(100dvh - 48px - 48px);
     margin-left: auto;
     margin-right: auto;
   }

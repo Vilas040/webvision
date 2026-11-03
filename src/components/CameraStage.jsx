@@ -48,6 +48,8 @@ export default function CameraStage({
   videoRef,
   canvasRef,
   videoFrameRef,
+  videoWrapperRef,
+  onLoadedMetadata,
   monitoringPaused,
 
   // --- Live readouts (only meaningful while cameraState === "live") ---
@@ -247,8 +249,15 @@ export default function CameraStage({
             box is sized for the camera feed, not a comfortably-padded
             two-column empty state, which is why the pre-live state renders as
             its own sibling below instead - see .idle-two-col-layout. */}
-        <div className={`video-wrapper ${ringClass}${!isLive ? " video-wrapper-idle-hidden" : ""}`}>
-          <video ref={videoRef} autoPlay playsInline muted className="video-el" />
+        <div ref={videoWrapperRef} className={`video-wrapper ${ringClass}${!isLive ? " video-wrapper-idle-hidden" : ""}`}>
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className="video-el"
+            onLoadedMetadata={onLoadedMetadata}
+          />
           {/* The canvas is drawn on top of the video, mirrored the same
               way, so the green dots line up with the face in the video.
               Landmarks are off by default in Driver mode (see the effect

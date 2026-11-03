@@ -302,6 +302,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   const { currentUser, currentUserId, isGuest, signOut, legacyImportCandidate } = useAuth();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const videoWrapperRef = useRef(null);
   // The .video-frame div - see syncVideoAspect below for why this needs its
   // own ref (CSS custom properties set here are inherited by .video-wrapper/
   // .video-el inside it, AND read by .video-frame's own aspect-ratio rule).
@@ -1117,56 +1118,75 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   // resolution (video.videoWidth/videoHeight - the real pixels coming from
   // the camera, not its on-screen CSS size). The landmark coordinates from
   // MediaPipe are 0-1 fractions of this, so the canvas must match it
-  // exactly or the green dots drift away from the face. Called every
-  // detection frame (in case the camera's resolution ever changes) and
-  // again on resize/orientationchange, so a phone rotation is picked up
-  // immediately instead of waiting for the next frame.
+  // Canvas resolution & display scaling: sizes the canvas drawing buffer
+  // scaled by devicePixelRatio using ResizeObserver and the container's
+  // rendered size, while drawing landmarks in the video's intrinsic
+  // coordinate space (videoWidth x videoHeight).
   function syncCanvasSize() {
     const video = videoRef.current;
     const canvas = canvasRef.current;
+    const wrapper = videoWrapperRef.current || videoFrameRef.current;
     if (!video || !canvas || !video.videoWidth) return;
-    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+    const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    const rect = wrapper ? wrapper.getBoundingClientRect() : null;
+    const targetWidth = rect && rect.width > 0 ? Math.round(rect.width * dpr) : video.videoWidth;
+    const targetHeight = rect && rect.height > 0 ? Math.round(rect.height * dpr) : video.videoHeight;
+    if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
     }
   }
 
-  // Sets --video-aspect (App.css's .video-el, driver-mode.css's .video-frame
-  // override) from the REAL stream's own resolution the moment it's known,
-  // instead of the hardcoded 16:9/4:3 guesses the camera used to be forced
-  // into - the webcam is actually 4:3, so without this there were black
-  // bars either side of a 16:9 box. Same call pattern as syncCanvasSize
-  // right above (every detectFrame as a fallback, plus resize/
-  // orientationchange) - cheap (one style property write, skipped
-  // entirely if the ratio hasn't changed) and idempotent.
+  // Sets --video-aspect on the container from the REAL stream's own resolution
+  // the moment loadedmetadata fires, falling back to 4/3.
   function syncVideoAspect() {
     const video = videoRef.current;
     const frame = videoFrameRef.current;
-    if (!video || !frame || !video.videoWidth || !video.videoHeight) return;
-    const ratio = `${video.videoWidth} / ${video.videoHeight}`;
-    if (frame.style.getPropertyValue("--video-aspect") !== ratio) {
-      frame.style.setProperty("--video-aspect", ratio);
+    const wrapper = videoWrapperRef.current;
+    if (!video || !frame) return;
+    const aspect =
+      video.videoWidth && video.videoHeight
+        ? `${video.videoWidth} / ${video.videoHeight}`
+        : "4 / 3";
+    if (frame.style.getPropertyValue("--video-aspect") !== aspect) {
+      frame.style.setProperty("--video-aspect", aspect);
+    }
+    if (wrapper && wrapper.style.getPropertyValue("--video-aspect") !== aspect) {
+      wrapper.style.setProperty("--video-aspect", aspect);
     }
   }
 
-  // Keeps the canvas aligned with the video, and the mobile-FPS-cap flag
-  // up to date, whenever the window resizes or the phone is rotated.
-  // (detectFrame also calls syncCanvasSize every frame as a fallback, but
-  // that only happens ~18 times a second on phones - this listener makes a
-  // rotation line up immediately instead of up to ~55ms late.) Harmless to
-  // keep running even while the camera is off - syncCanvasSize just
-  // no-ops if the video/canvas aren't ready.
+  // Keeps the canvas aligned with the video, and handles orientation change
+  // and window resize without restarting the camera or detection loop;
+  // debounces expensive DOM queries with requestAnimationFrame.
   useEffect(() => {
-    function handleViewportChange() {
-      isMobileRef.current = isSmallScreen();
-      syncCanvasSize();
-      syncVideoAspect();
+    let animId = null;
+    function debouncedSync() {
+      if (animId) cancelAnimationFrame(animId);
+      animId = requestAnimationFrame(() => {
+        isMobileRef.current = isSmallScreen();
+        syncVideoAspect();
+        syncCanvasSize();
+      });
     }
-    window.addEventListener("resize", handleViewportChange);
-    window.addEventListener("orientationchange", handleViewportChange);
+
+    window.addEventListener("resize", debouncedSync);
+    window.addEventListener("orientationchange", debouncedSync);
+
+    const wrapper = videoWrapperRef.current || videoFrameRef.current;
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== "undefined" && wrapper) {
+      resizeObserver = new ResizeObserver(() => {
+        debouncedSync();
+      });
+      resizeObserver.observe(wrapper);
+    }
+
     return () => {
-      window.removeEventListener("resize", handleViewportChange);
-      window.removeEventListener("orientationchange", handleViewportChange);
+      if (animId) cancelAnimationFrame(animId);
+      if (resizeObserver) resizeObserver.disconnect();
+      window.removeEventListener("resize", debouncedSync);
+      window.removeEventListener("orientationchange", debouncedSync);
     };
   }, []);
 
@@ -1622,21 +1642,30 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
 
       console.log("[Model] FaceLandmarker ready. Commencing frame detection loop.");
       animationFrameId = requestAnimationFrame(detectFrame);
+
+      // Pause detection when the tab is hidden and resume when visible
+      document.addEventListener("visibilitychange", handleTabVisibilityChange);
+    }
+
+    function handleTabVisibilityChange() {
+      if (document.hidden) {
+        if (animationFrameId) {
+          cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
+        }
+      } else {
+        if (!animationFrameId && faceLandmarker && videoRef.current && videoRef.current.readyState >= 2) {
+          animationFrameId = requestAnimationFrame(detectFrame);
+        }
+      }
     }
 
     function detectFrame(rafTimestamp) {
-      // Always reschedule first, so a `return` further down (hidden tab,
-      // FPS throttle, video not ready) never accidentally stops the loop
-      // for good.
-      animationFrameId = requestAnimationFrame(detectFrame);
-
-      // Skip all detection work while the tab is hidden or the phone is
-      // locked - there's no point running an AI model against a video
-      // element nobody can see, and it would otherwise drain battery in
-      // the background. Nothing gets recorded this frame, so no "zero"
-      // scores sneak into the session (see recordFrame's faceDetected
-      // guard in session.js, which this relies on by simply never calling it).
+      // Pause detection when the tab is hidden
       if (document.hidden) return;
+
+      // Always reschedule next frame
+      animationFrameId = requestAnimationFrame(detectFrame);
 
       // On phones, deliberately run the (expensive) face model slower than
       // the screen's refresh rate - see MOBILE_TARGET_FPS above.
@@ -1662,19 +1691,11 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       syncCanvasSize();
       syncVideoAspect();
 
-      // Run the model on the current video frame. `performance.now()` gives
-      // it a timestamp so it knows this frame comes after the last one.
-      // The timestamp is captured in a variable first (instead of calling
-      // performance.now() directly inside detectForVideo like before) so
-      // it can also be reused just below to time how long detection took -
-      // same value, no behavior change for the model itself.
+      // Run the model on the current video frame.
       const detectStartMs = performance.now();
       const result = faceLandmarker.detectForVideo(video, detectStartMs);
 
       // --- Performance measurement (Performance debug panel) ---
-      // Only does any work when the panel is actually turned on, so the
-      // detection loop pays nothing extra (beyond this one boolean check)
-      // in the default, hidden case.
       if (showPerformancePanelRef.current) {
         const latencyMs = performance.now() - detectStartMs;
         perfFrameCountRef.current += 1;
@@ -1683,40 +1704,43 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
         if (latencyMs > perfMaxLatencyRef.current) perfMaxLatencyRef.current = latencyMs;
       }
 
-      // Draw the landmarks on top of the video.
+      // Draw the landmarks on top of the video in the video's intrinsic coordinate space.
       const ctx = canvas.getContext("2d");
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       if (result.faceLandmarks.length > 0) {
         if (noFaceSinceRef.current !== null) {
           noFaceSinceRef.current = null;
-          // Detection never stopped while the "no-face" overlay was up -
-          // it just covered the video - so finding a face again clears it
-          // automatically, no Retry click needed.
           setCameraState("live");
         }
-        const landmarks = result.faceLandmarks[0]; // landmarks of the first (only) face
+        const landmarks = result.faceLandmarks[0]; // landmarks of the first face
+
+        // Scale context from video's intrinsic resolution to high-DPI canvas buffer
+        const scaleX = canvas.width / (video.videoWidth || 1);
+        const scaleY = canvas.height / (video.videoHeight || 1);
+        ctx.scale(scaleX, scaleY);
+
         ctx.fillStyle = "#00ff00";
         for (const point of landmarks) {
-          // point.x and point.y are fractions (0 to 1) of the video size,
-          // so multiply by canvas size to get actual pixel positions.
-          const x = point.x * canvas.width;
-          const y = point.y * canvas.height;
+          // Point coordinates drawn directly in video's intrinsic space
+          const x = point.x * video.videoWidth;
+          const y = point.y * video.videoHeight;
           ctx.beginPath();
-          ctx.arc(x, y, 1.5, 0, 2 * Math.PI);
+          ctx.arc(x, y, 2, 0, 2 * Math.PI);
           ctx.fill();
         }
+        ctx.restore();
 
         const now = performance.now();
 
-        // A face WAS found this frame - true regardless of calibration
-        // status, unlike everything scored/alerted below.
+        // A face WAS found this frame
         setFaceDetected(true);
 
-        // Raw EAR/MAR for this frame (always computed/displayed, regardless
-        // of calibration or pause state below).
-        const avgEAR = calculateAverageEAR(landmarks, canvas.width, canvas.height);
-        const avgMAR = calculateMouthAspectRatio(landmarks, canvas.width, canvas.height);
+        // Raw EAR/MAR calculated in the video's intrinsic coordinate space
+        const avgEAR = calculateAverageEAR(landmarks, video.videoWidth, video.videoHeight);
+        const avgMAR = calculateMouthAspectRatio(landmarks, video.videoWidth, video.videoHeight);
         setEar(avgEAR);
         setMar(avgMAR);
 
@@ -2218,6 +2242,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     // (which includes leaving the app view - see App.jsx).
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", handleTabVisibilityChange);
       // Forces the alarm off on every unmount, Retry, AND React StrictMode's
       // synthetic double-invoke of this effect in dev - stop() is a safe
       // no-op if nothing is ringing, so this never fails even when the
@@ -2229,17 +2254,19 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       alarmControllerRef.current?.stop();
       wakeUpLoopRef.current?.stop();
       window.speechSynthesis?.cancel();
-      if (animationFrameId) cancelAnimationFrame(animationFrameId);
-      if (faceLandmarker) faceLandmarker.close();
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+      if (faceLandmarker) {
+        faceLandmarker.close();
+        faceLandmarker = null;
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
-      // Releases the <video> element's reference to the now-stopped
-      // stream. Turning the camera off is now something the user can do
-      // (and undo) repeatedly, unlike before this restructuring - without
-      // this, the element would keep pointing at a dead stream between
-      // "off" and the next "on".
+      // Releases the <video> element's reference to the now-stopped stream
       if (videoElement) videoElement.srcObject = null;
     };
   }, [cameraAttempt]);
@@ -2990,6 +3017,11 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
                 videoRef={videoRef}
                 canvasRef={canvasRef}
                 videoFrameRef={videoFrameRef}
+                videoWrapperRef={videoWrapperRef}
+                onLoadedMetadata={() => {
+                  syncVideoAspect();
+                  syncCanvasSize();
+                }}
                 monitoringPaused={monitoringPaused}
                 faceDetected={faceDetected}
                 fatigueState={effectiveFatigueState}
