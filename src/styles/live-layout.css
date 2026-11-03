@@ -59,7 +59,7 @@
   align-items: center;
 }
 .live-layout-solo .live-video-column {
-  max-width: 720px;
+  max-width: 1040px;
 }
 
 /* A short rise on mount, mirroring .calibration-prompt-in's own entrance

@@ -22,12 +22,17 @@
 }
 
 /* Hides .video-wrapper (and everything inside it - the <video>/<canvas>
-   stay mounted, just visually hidden) while idle, so the welcome card
-   (a sibling inside .video-frame, see CameraStage.jsx) isn't constrained
-   by .video-wrapper's own overflow:hidden/aspect-ratio box. Safe: no
-   stream is attached to <video> yet at this point. */
+   stay mounted, just visually hidden) while not live, so the empty state
+   two-column layout (a sibling inside .video-frame, see CameraStage.jsx)
+   isn't constrained by .video-wrapper's own overflow:hidden/aspect-ratio box. */
 .video-wrapper-idle-hidden {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
 }
 
 /* A small pill shown over the video when live but no face is currently
@@ -82,25 +87,36 @@
   color: var(--text-h);
 }
 
-/* --- Idle welcome card (reused eye illustration from the landing hero) ----
-   .video-wrapper is hidden while idle (see .video-wrapper-idle-hidden and
-   CameraStage.jsx) - this card is a sibling of it inside .video-frame, not
-   constrained by .video-wrapper's overflow:hidden/aspect-ratio box, which
-   was too cramped for a properly padded card with a stepper at the bottom
-   and clipped the eye illustration's top edge. Centered within
-   .live-page-grid-idle's own flex centering (live-page.css) - nothing
-   there needs to change, it already centers whatever single child
-   CameraStage renders. */
-.idle-welcome-card {
-  position: relative;
-  max-width: 440px;
+/* --- Live page empty state (two-column layout: camera placeholder + metrics preview) ---
+   Before camera stream and detection model are ready, .idle-two-col-layout renders
+   the video placeholder frame on the left and greyed-out metrics preview on the right.
+   Stacked on mobile screens under 768px. */
+.idle-empty-state {
   width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.idle-two-col-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--space-6, 24px);
+  width: 100%;
+  max-width: 980px;
   margin: 0 auto;
-  padding: 40px 32px 32px;
+  align-items: stretch;
+}
+
+/* Left Column: Video Placeholder Frame */
+.idle-placeholder-frame {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-5, 20px);
+  justify-content: space-between;
+  gap: var(--space-4, 16px);
+  padding: 32px 28px 24px;
   text-align: center;
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   backdrop-filter: blur(20px);
@@ -112,12 +128,46 @@
               inset 0 1px 0 rgba(255, 255, 255, 0.08);
   overflow: hidden;
 }
-:root[data-theme="light"] .idle-welcome-card {
+:root[data-theme="light"] .idle-placeholder-frame {
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   border: 1px solid rgba(139, 92, 246, 0.18);
   box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.1),
               0 0 30px -10px rgba(139, 92, 246, 0.12),
               inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.idle-placeholder-top {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.idle-camera-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(139, 92, 246, 0.15);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+:root[data-theme="light"] .idle-camera-badge {
+  background: rgba(139, 92, 246, 0.1);
+  color: var(--color-primary);
+  border-color: rgba(139, 92, 246, 0.25);
+}
+
+.idle-camera-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a78bfa;
 }
 
 .idle-welcome-header {
@@ -176,7 +226,7 @@
 .eye-hero-camera {
   position: relative;
   width: 42%;
-  max-width: 160px;
+  max-width: 150px;
   min-width: 100px;
   margin: 0 auto;
 }
@@ -207,20 +257,12 @@
   filter: drop-shadow(0 0 4px rgba(139, 92, 246, 0.5));
 }
 
-@media (max-width: 520px) {
-  .idle-welcome-card {
-    padding: var(--space-4);
-    gap: var(--space-3);
-  }
-  .idle-feature-pills {
-    flex-direction: column;
-    width: 100%;
-    max-width: 300px;
-  }
-  .eye-hero-camera {
-    max-width: 100px;
-    min-width: 75px;
-  }
+.idle-action-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
 }
 
 /* Vibrant glowing primary CTA button */
@@ -228,7 +270,7 @@
   font-size: var(--text-md);
   font-weight: 600;
   padding: 0 var(--space-6);
-  min-height: 52px;
+  min-height: 50px;
   background: linear-gradient(135deg, var(--color-primary) 0%, #6366f1 100%);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--color-primary-contrast);
@@ -236,8 +278,12 @@
   transition: transform var(--duration-fast) var(--ease-standard),
               box-shadow var(--duration-fast) var(--ease-standard),
               filter var(--duration-fast) var(--ease-standard);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
-.camera-turn-on-btn:hover {
+.camera-turn-on-btn:hover:not(:disabled) {
   transform: translateY(-2px) scale(1.01);
   box-shadow: 0 8px 30px -4px rgba(139, 92, 246, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   filter: brightness(1.06);
@@ -247,8 +293,98 @@
   height: 20px;
   transition: transform var(--duration-fast) var(--ease-standard);
 }
-.camera-turn-on-btn:hover svg {
+.camera-turn-on-btn:hover:not(:disabled) svg {
   transform: scale(1.08);
+}
+
+.camera-turn-on-btn.is-loading {
+  cursor: wait;
+  opacity: 0.88;
+  pointer-events: none;
+}
+.camera-turn-on-btn .btn-spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spinner-rotate 0.8s linear infinite;
+}
+@keyframes spinner-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.btn-cancel-starting {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px 10px;
+  text-decoration: underline;
+  transition: color var(--duration-fast);
+}
+.btn-cancel-starting:hover {
+  color: var(--text-h);
+}
+
+/* Inline error card */
+.idle-error-card {
+  width: 100%;
+  max-width: 420px;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: left;
+  box-sizing: border-box;
+}
+.idle-error-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f87171;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+.idle-error-header svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.idle-error-message {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-p);
+  line-height: 1.45;
+}
+.idle-error-steps {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.idle-error-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 4px;
+}
+.idle-error-actions .btn-retry {
+  padding: 6px 14px;
+  font-size: 13px;
+  min-height: 36px;
+}
+.idle-error-actions .btn-cancel {
+  padding: 6px 14px;
+  font-size: 13px;
+  min-height: 36px;
 }
 
 /* Privacy assurance tag */
@@ -269,6 +405,194 @@
   height: 14px;
   flex-shrink: 0;
   color: var(--color-primary);
+}
+
+/* Right Column: Greyed-out Metrics Panel */
+.idle-metrics-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4, 16px);
+  padding: 28px 24px 22px;
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(139, 92, 246, 0.16);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 48px -16px rgba(0, 0, 0, 0.5);
+  opacity: 0.88;
+  overflow: hidden;
+}
+:root[data-theme="light"] .idle-metrics-panel {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid rgba(139, 92, 246, 0.14);
+  box-shadow: 0 16px 40px -15px rgba(0, 0, 0, 0.08);
+}
+.idle-metrics-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.idle-metrics-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.idle-metrics-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-h);
+}
+.idle-metrics-title svg {
+  width: 16px;
+  height: 16px;
+  color: var(--color-primary);
+}
+.idle-metrics-status-badge {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+:root[data-theme="light"] .idle-metrics-status-badge {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+.idle-metrics-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.idle-score-gauge-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3) 0;
+}
+.idle-gauge-ring {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 2px dashed rgba(139, 92, 246, 0.3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.08) 0%, transparent 70%);
+}
+.idle-score-value {
+  font-size: 34px;
+  font-weight: 800;
+  color: var(--muted);
+  line-height: 1;
+  font-family: var(--font-display, var(--font-sans));
+  letter-spacing: -0.02em;
+}
+.idle-score-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.idle-score-caption {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.idle-metric-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+.idle-metric-tile {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+:root[data-theme="light"] .idle-metric-tile {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+.idle-metric-name {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.idle-metric-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-h);
+  opacity: 0.65;
+  font-family: var(--font-mono, monospace);
+  line-height: 1.2;
+}
+.idle-metric-unit {
+  font-size: 10px;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.idle-metrics-footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  padding-top: var(--space-2);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+:root[data-theme="light"] .idle-metrics-footer-note {
+  border-top-color: rgba(0, 0, 0, 0.06);
+}
+.idle-dot-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a78bfa;
+  animation: pulse-dot 2.5s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.4; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* Stacks the columns on screens under 768px */
+@media (max-width: 767px) {
+  .idle-two-col-layout {
+    grid-template-columns: 1fr;
+    gap: var(--space-4, 16px);
+    max-width: 480px;
+  }
+  .idle-placeholder-frame {
+    order: 1;
+    padding: 24px 20px 20px;
+  }
+  .idle-metrics-panel {
+    order: 2;
+    padding: 20px 16px 18px;
+  }
 }
 
 /* --- Calibration scanning line -------------------------------------------

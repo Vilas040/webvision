@@ -21,7 +21,7 @@ import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import DriverMode from "./live/DriverMode.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, CameraOffIcon, RefreshIcon, EyeIcon, ShieldIcon } from "./icons/Icons.jsx";
+import { CameraIcon, CameraOffIcon, RefreshIcon, EyeIcon, ShieldIcon, AlertTriangleIcon, ChartIcon } from "./icons/Icons.jsx";
 import CalibrationPrompt from "./live/CalibrationPrompt.jsx";
 
 // How long the calibration prompt keeps rendering (with a "leaving" class)
@@ -190,6 +190,8 @@ export default function CameraStage({
   // separate from the cameraState checks below that decide what overlay to
   // show on top of the video.
   const isLive = cameraState === "live" || cameraState === "no-face";
+  const isStarting = cameraState === "requesting" || cameraState === "loading-model";
+  const hasError = (cameraState === "denied" || cameraState === "error") && Boolean(cameraErrorMessage);
   // The pulsing glow ring only runs while a High/Microsleep alert is
   // actually being shown - not merely whenever fatigueState is High - so
   // it's tied to the alert itself, matching "a pulsing glow ring around
@@ -241,11 +243,11 @@ export default function CameraStage({
       >
         {/* Hidden (not unmounted - see the comment on this component's
             return below for why <video>/<canvas> must never unmount) while
-            idle: .video-wrapper's overflow:hidden + aspect-ratio-driven
+            not live: .video-wrapper's overflow:hidden + aspect-ratio-driven
             box is sized for the camera feed, not a comfortably-padded
-            welcome card, which is why the idle state renders as its own
-            sibling below instead - see .idle-welcome-card. */}
-        <div className={`video-wrapper ${ringClass}${cameraState === "idle" ? " video-wrapper-idle-hidden" : ""}`}>
+            two-column empty state, which is why the pre-live state renders as
+            its own sibling below instead - see .idle-two-col-layout. */}
+        <div className={`video-wrapper ${ringClass}${!isLive ? " video-wrapper-idle-hidden" : ""}`}>
           <video ref={videoRef} autoPlay playsInline muted className="video-el" />
           {/* The canvas is drawn on top of the video, mirrored the same
               way, so the green dots line up with the face in the video.
@@ -409,63 +411,163 @@ export default function CameraStage({
             reusing the hero's own corner-bracket/glow styling (eye-hero-
             camera, camera-stage.css). */}
         <AnimatePresence>
-          {cameraState === "idle" && (
+          {!isLive && (
             <motion.div
-              key="idle"
-              className="card idle-welcome-card"
+              key="idle-state"
+              className="idle-empty-state"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={fadeTransition}
             >
-              <div className="camera-idle-face">
-                <div className="eye-hero-camera">
-                  <span className="eye-scanner-ring" aria-hidden="true" />
-                  <PixelEye variant="idle" />
-                  <span className="eye-bracket eye-bracket-tl" />
-                  <span className="eye-bracket eye-bracket-tr" />
-                  <span className="eye-bracket eye-bracket-bl" />
-                  <span className="eye-bracket eye-bracket-br" />
+              <div className="idle-two-col-layout">
+                {/* Left Column: Video Placeholder Frame */}
+                <div className="card idle-placeholder-frame">
+                  <div className="idle-placeholder-top">
+                    <span className="idle-camera-badge">
+                      <span className="idle-camera-badge-dot" />
+                      Camera Standby
+                    </span>
+                  </div>
+
+                  <div className="camera-idle-face">
+                    <div className="eye-hero-camera">
+                      <span className="eye-scanner-ring" aria-hidden="true" />
+                      <PixelEye variant="idle" />
+                      <span className="eye-bracket eye-bracket-tl" />
+                      <span className="eye-bracket eye-bracket-tr" />
+                      <span className="eye-bracket eye-bracket-bl" />
+                      <span className="eye-bracket eye-bracket-br" />
+                    </div>
+                  </div>
+
+                  <div className="idle-welcome-header">
+                    <h2 className="idle-welcome-title">Start monitoring session</h2>
+                    <p className="idle-welcome-desc">
+                      Enable your camera to begin real-time fatigue and focus tracking.
+                    </p>
+                  </div>
+
+                  {hasError ? (
+                    <div className="idle-error-card" role="alert">
+                      <div className="idle-error-header">
+                        <AlertTriangleIcon className="idle-error-icon" />
+                        <span className="idle-error-title">Camera access issue</span>
+                      </div>
+                      <p className="idle-error-message">
+                        {cameraErrorMessage || "An error occurred while connecting to the camera."}
+                      </p>
+                      {isPermissionDenied && (
+                        <ol className="idle-error-steps">
+                          <li>Click the camera or lock icon in your browser's address bar</li>
+                          <li>Set Camera to &ldquo;Allow&rdquo; for this site</li>
+                          <li>Click Retry below</li>
+                        </ol>
+                      )}
+                      <div className="idle-error-actions">
+                        <button type="button" className="btn btn-primary btn-retry" onClick={onRetryCamera}>
+                          <RefreshIcon />
+                          Retry
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-cancel" onClick={onTurnOffCamera}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="idle-action-wrapper">
+                      <button
+                        type="button"
+                        className={`btn btn-primary camera-turn-on-btn${isStarting ? " is-loading" : ""}`}
+                        onClick={onTurnOnCamera}
+                        disabled={isStarting}
+                      >
+                        {isStarting ? (
+                          <>
+                            <span className="btn-spinner" aria-hidden="true" />
+                            <span>Starting camera…</span>
+                          </>
+                        ) : (
+                          <>
+                            <CameraIcon />
+                            <span>Turn on camera</span>
+                          </>
+                        )}
+                      </button>
+                      {isStarting && (
+                        <button
+                          type="button"
+                          className="btn-cancel-starting"
+                          onClick={onTurnOffCamera}
+                          aria-label="Cancel starting camera"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <p className="camera-privacy-note">
+                    <ShieldIcon />
+                    <span>Processed 100% locally on-device · Zero video stored or uploaded</span>
+                  </p>
+                </div>
+
+                {/* Right Column: Greyed-out Metrics Panel */}
+                <div className="card idle-metrics-panel" aria-label="Live metrics preview (inactive)">
+                  <div className="idle-metrics-header">
+                    <div className="idle-metrics-title-row">
+                      <span className="idle-metrics-title">
+                        <ChartIcon /> Live metrics preview
+                      </span>
+                      <span className="idle-metrics-status-badge">Standby</span>
+                    </div>
+                    <p className="idle-metrics-desc">Real-time telemetry activates when camera is active</p>
+                  </div>
+
+                  {/* Fatigue Score Preview Gauge */}
+                  <div className="idle-score-gauge-box">
+                    <div className="idle-gauge-ring">
+                      <span className="idle-score-value">--</span>
+                      <span className="idle-score-label">Fatigue score</span>
+                    </div>
+                    <p className="idle-score-caption">0–100 scale · Safe &lt; 30, Warning 30–69, High 70+</p>
+                  </div>
+
+                  {/* 4 Metric Tiles: Blink rate, Eye closure, Yawns, Focus */}
+                  <div className="idle-metric-grid">
+                    <div className="idle-metric-tile">
+                      <span className="idle-metric-name">Blink rate</span>
+                      <span className="idle-metric-value">--</span>
+                      <span className="idle-metric-unit">blinks / min</span>
+                    </div>
+                    <div className="idle-metric-tile">
+                      <span className="idle-metric-name">Eye closure</span>
+                      <span className="idle-metric-value">--</span>
+                      <span className="idle-metric-unit">% PERCLOS</span>
+                    </div>
+                    <div className="idle-metric-tile">
+                      <span className="idle-metric-name">Yawns</span>
+                      <span className="idle-metric-value">--</span>
+                      <span className="idle-metric-unit">detected count</span>
+                    </div>
+                    <div className="idle-metric-tile">
+                      <span className="idle-metric-name">Focus</span>
+                      <span className="idle-metric-value">--</span>
+                      <span className="idle-metric-unit">% attention</span>
+                    </div>
+                  </div>
+
+                  <div className="idle-metrics-footer-note">
+                    <span className="idle-dot-pulse" aria-hidden="true" />
+                    <span>Metrics activate automatically once monitoring begins</span>
+                  </div>
                 </div>
               </div>
-
-              <div className="idle-welcome-header">
-                <h2 className="idle-welcome-title">Start monitoring session</h2>
-                <p className="idle-welcome-desc">
-                  Enable your camera to begin real-time fatigue and focus tracking.
-                </p>
-              </div>
-
-              <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
-                <CameraIcon />
-                Turn on camera
-              </button>
-
-              <p className="camera-privacy-note">
-                <ShieldIcon />
-                <span>Processed 100% locally on-device · Zero video stored or uploaded</span>
-              </p>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
-
-      {/* Available any time there's no other way to turn the camera off:
-          before it's live (requesting/denied/error - so a stuck "Requesting
-          permission..." or a denied/error screen can always be backed out
-          of). Once live (including "no-face" - the calibration prompt
-          below still applies there), the live-footer calibration prompt's
-          own small ghost "Turn off camera" button covers it instead -
-          !isLive here avoids showing both at once. Once calibration is
-          done, the control bar's own "Turn off camera" takes over. */}
-      {cameraState !== "idle" && !calibrationDone && !isLive && (
-        <div className="camera-stage-toolbar">
-          <button type="button" className="btn btn-secondary" onClick={onTurnOffCamera}>
-            <CameraOffIcon />
-            Turn off camera
-          </button>
-        </div>
-      )}
 
       {/* Shown whenever the tab is hidden or the phone screen locks -
           detection is fully paused then, so this explains why the numbers

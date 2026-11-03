@@ -58,6 +58,11 @@
 .live-page-grid-idle .live-score-column {
   display: none;
 }
+.live-page-grid-idle > .live-page-center {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
 @media (max-width: 767px) {
   /* The bottom tab bar reserves its own fixed space below (App.css) at
      this range - subtracted here too so the welcome panel centers in

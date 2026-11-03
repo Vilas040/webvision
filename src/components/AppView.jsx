@@ -2967,7 +2967,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
             even while Analytics/History are showing, so the camera and
             detection loop are never interrupted by switching pages. */}
         <div className={activePage === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
-          <div className={cameraState === "idle" ? "live-page-grid live-page-grid-idle" : "live-page-grid"}>
+          <div className={!(cameraState === "live" || cameraState === "no-face") ? "live-page-grid live-page-grid-idle" : "live-page-grid"}>
             <LiveLeftColumn
               sessionStartTime={sessionStartTime}
               sessionActive={sessionActive}
