@@ -63,14 +63,23 @@ export default function SignInForm({ onSuccess }) {
         <label className="auth-label" htmlFor="signin-identifier">
           Username or email
         </label>
-        <input
-          id="signin-identifier"
-          type="text"
-          className="auth-input"
-          value={identifier}
-          onChange={(event) => setIdentifier(event.target.value)}
-          autoComplete="username"
-        />
+        <div className="auth-input-wrapper">
+          <span className="auth-input-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </span>
+          <input
+            id="signin-identifier"
+            type="text"
+            className="auth-input auth-input-with-icon"
+            placeholder="e.g. driver_alex or alex@example.com"
+            value={identifier}
+            onChange={(event) => setIdentifier(event.target.value)}
+            autoComplete="username"
+          />
+        </div>
       </div>
 
       <PasswordField

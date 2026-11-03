@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EyeIcon, EyeOffIcon } from "../icons/Icons.jsx";
+import { EyeIcon, EyeOffIcon, LockIcon } from "../icons/Icons.jsx";
 import { scorePasswordStrength } from "../../utils/auth.js";
 
 const STRENGTH_LABEL = { weak: "Weak", ok: "Ok", strong: "Strong" };
@@ -26,10 +26,13 @@ export default function PasswordField({
         {label}
       </label>
       <div className="auth-password-row">
+        <span className="auth-input-icon" aria-hidden="true">
+          <LockIcon />
+        </span>
         <input
           id={id}
           type={visible ? "text" : "password"}
-          className="auth-input"
+          className="auth-input auth-input-with-icon"
           value={value}
           onChange={onChange}
           autoComplete={autoComplete}

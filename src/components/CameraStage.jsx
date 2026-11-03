@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from "motion/react";
-import { CALIBRATION_DURATION_MS } from "../utils/fatigueScore.js";
 import { useDelayedUnmount } from "../utils/useDelayedUnmount.js";
 import "../styles/camera-stage.css";
 import "../styles/live-layout.css";
@@ -22,8 +21,7 @@ import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import DriverMode from "./live/DriverMode.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, CameraOffIcon, TargetIcon, RefreshIcon, EyeIcon, LockIcon, ShieldIcon } from "./icons/Icons.jsx";
-import IdleStepper from "./live/IdleStepper.jsx";
+import { CameraIcon, ShieldIcon } from "./icons/Icons.jsx";
 import CalibrationPrompt from "./live/CalibrationPrompt.jsx";
 
 // How long the calibration prompt keeps rendering (with a "leaving" class)
@@ -419,11 +417,6 @@ export default function CameraStage({
               exit={{ opacity: 0, y: -8 }}
               transition={fadeTransition}
             >
-              <div className="idle-status-badge">
-                <span className="idle-status-dot" aria-hidden="true" />
-                <span>AI Vision Ready</span>
-              </div>
-
               <div className="camera-idle-face">
                 <div className="eye-hero-camera">
                   <span className="eye-scanner-ring" aria-hidden="true" />
@@ -436,34 +429,10 @@ export default function CameraStage({
               </div>
 
               <div className="idle-welcome-header">
-                <h2 className="idle-welcome-title">Start a monitoring session</h2>
+                <h2 className="idle-welcome-title">Start monitoring session</h2>
                 <p className="idle-welcome-desc">
-                  Real-time computer vision actively tracks signs of fatigue, drowsiness, and distraction while you work.
+                  Enable your camera to begin real-time fatigue and focus tracking.
                 </p>
-              </div>
-
-              <div className="idle-feature-pills" aria-label="Key capabilities">
-                <div className="idle-pill">
-                  <EyeIcon className="idle-pill-icon" />
-                  <div className="idle-pill-text">
-                    <span className="idle-pill-title">Blink & Gaze</span>
-                    <span className="idle-pill-desc">EAR & PERCLOS</span>
-                  </div>
-                </div>
-                <div className="idle-pill">
-                  <TargetIcon className="idle-pill-icon" />
-                  <div className="idle-pill-text">
-                    <span className="idle-pill-title">Fatigue AI</span>
-                    <span className="idle-pill-desc">Real-time score</span>
-                  </div>
-                </div>
-                <div className="idle-pill">
-                  <LockIcon className="idle-pill-icon" />
-                  <div className="idle-pill-text">
-                    <span className="idle-pill-title">100% Private</span>
-                    <span className="idle-pill-desc">On-device only</span>
-                  </div>
-                </div>
               </div>
 
               <button type="button" className="btn btn-primary camera-turn-on-btn" onClick={onTurnOnCamera}>
@@ -473,10 +442,8 @@ export default function CameraStage({
 
               <p className="camera-privacy-note">
                 <ShieldIcon />
-                <span>Private by design — video is processed purely in your browser memory and never uploaded.</span>
+                <span>Processed 100% locally on-device · Zero video stored or uploaded</span>
               </p>
-
-              <IdleStepper />
             </motion.div>
           )}
         </AnimatePresence>

@@ -6,11 +6,8 @@ import {
   validateEmail,
   validatePassword,
   passwordsMatch,
-  VALID_ROLES,
 } from "../../utils/auth.js";
 import PasswordField from "./PasswordField.jsx";
-
-const ROLE_LABELS = { student: "Student", professional: "Professional", driver: "Driver", other: "Other" };
 
 const EMPTY_FORM = {
   fullName: "",
@@ -18,8 +15,6 @@ const EMPTY_FORM = {
   email: "",
   password: "",
   confirmPassword: "",
-  role: "",
-  organisation: "",
 };
 
 export default function SignUpForm({ onSuccess }) {
@@ -72,8 +67,8 @@ export default function SignUpForm({ onSuccess }) {
       email: form.email,
       password: form.password,
       confirmPassword: form.confirmPassword,
-      role: form.role || null,
-      organisation: form.organisation || null,
+      role: null,
+      organisation: null,
     });
     setSubmitting(false);
 
@@ -97,15 +92,24 @@ export default function SignUpForm({ onSuccess }) {
         <label className="auth-label" htmlFor="signup-fullname">
           Full name
         </label>
-        <input
-          id="signup-fullname"
-          type="text"
-          className="auth-input"
-          value={form.fullName}
-          onChange={(event) => update("fullName", event.target.value)}
-          autoComplete="name"
-          aria-invalid={fieldErrors.fullName ? "true" : "false"}
-        />
+        <div className="auth-input-wrapper">
+          <span className="auth-input-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </span>
+          <input
+            id="signup-fullname"
+            type="text"
+            className="auth-input auth-input-with-icon"
+            placeholder="Ada Lovelace"
+            value={form.fullName}
+            onChange={(event) => update("fullName", event.target.value)}
+            autoComplete="name"
+            aria-invalid={fieldErrors.fullName ? "true" : "false"}
+          />
+        </div>
         {fieldErrors.fullName && <span className="auth-field-error">{fieldErrors.fullName}</span>}
       </div>
 
@@ -113,15 +117,24 @@ export default function SignUpForm({ onSuccess }) {
         <label className="auth-label" htmlFor="signup-username">
           Username
         </label>
-        <input
-          id="signup-username"
-          type="text"
-          className="auth-input"
-          value={form.username}
-          onChange={(event) => update("username", event.target.value)}
-          autoComplete="username"
-          aria-invalid={fieldErrors.username ? "true" : "false"}
-        />
+        <div className="auth-input-wrapper">
+          <span className="auth-input-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+            </svg>
+          </span>
+          <input
+            id="signup-username"
+            type="text"
+            className="auth-input auth-input-with-icon"
+            placeholder="ada_vision"
+            value={form.username}
+            onChange={(event) => update("username", event.target.value)}
+            autoComplete="username"
+            aria-invalid={fieldErrors.username ? "true" : "false"}
+          />
+        </div>
         {fieldErrors.username && <span className="auth-field-error">{fieldErrors.username}</span>}
       </div>
 
@@ -129,15 +142,24 @@ export default function SignUpForm({ onSuccess }) {
         <label className="auth-label" htmlFor="signup-email">
           Email
         </label>
-        <input
-          id="signup-email"
-          type="email"
-          className="auth-input"
-          value={form.email}
-          onChange={(event) => update("email", event.target.value)}
-          autoComplete="email"
-          aria-invalid={fieldErrors.email ? "true" : "false"}
-        />
+        <div className="auth-input-wrapper">
+          <span className="auth-input-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <rect width="20" height="16" x="2" y="4" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
+          </span>
+          <input
+            id="signup-email"
+            type="email"
+            className="auth-input auth-input-with-icon"
+            placeholder="ada@example.com"
+            value={form.email}
+            onChange={(event) => update("email", event.target.value)}
+            autoComplete="email"
+            aria-invalid={fieldErrors.email ? "true" : "false"}
+          />
+        </div>
         {fieldErrors.email && <span className="auth-field-error">{fieldErrors.email}</span>}
       </div>
 
@@ -159,40 +181,6 @@ export default function SignUpForm({ onSuccess }) {
         autoComplete="new-password"
         error={fieldErrors.confirmPassword}
       />
-
-      <div className="auth-form-row">
-        <div className="auth-field">
-          <label className="auth-label" htmlFor="signup-role">
-            Role (optional)
-          </label>
-          <select
-            id="signup-role"
-            className="auth-select"
-            value={form.role}
-            onChange={(event) => update("role", event.target.value)}
-          >
-            <option value="">Prefer not to say</option>
-            {VALID_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {ROLE_LABELS[role]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="auth-field">
-          <label className="auth-label" htmlFor="signup-organisation">
-            Organisation (optional)
-          </label>
-          <input
-            id="signup-organisation"
-            type="text"
-            className="auth-input"
-            placeholder="College, company..."
-            value={form.organisation}
-            onChange={(event) => update("organisation", event.target.value)}
-          />
-        </div>
-      </div>
 
       <p className="auth-device-note">
         Your account lives only on this device. We can't recover a forgotten password.
