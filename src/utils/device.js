@@ -20,20 +20,18 @@ export function isTouchDevice() {
 }
 
 // The video constraints to pass to getUserMedia(). We ask for the FRONT
-// camera ("user" facing, i.e. selfie camera) and a resolution that's
-// "ideal" rather than exact - the browser will pick the closest thing the
-// camera actually supports instead of failing outright if it can't do the
-// exact number. Phones get a smaller ideal size (less data to process per
-// frame keeps detection fast on weaker hardware).
+// camera ("user" facing, i.e. selfie camera) with simple constraints.
 export function getCameraConstraints() {
-  const small = isSmallScreen();
   return {
-    video: {
-      facingMode: "user",
-      width: { ideal: small ? 480 : 640 },
-      height: { ideal: small ? 360 : 480 },
-    },
+    video: { facingMode: "user" },
     audio: false,
+  };
+}
+
+// Fallback constraints if the device or browser cannot satisfy facingMode: "user"
+export function getFallbackCameraConstraints() {
+  return {
+    video: true,
   };
 }
 
@@ -46,15 +44,16 @@ export function isPermissionDeniedError(err) {
 }
 
 // Turns a getUserMedia() failure into a friendly, specific message instead
-// of a raw browser error string. Checked in this order:
-//   1. Page not served over HTTPS (browsers block the camera entirely here,
-//      except on localhost) - this must be checked BEFORE calling
-//      getUserMedia, since the caller passes a fake "insecure" error name.
-//   2. The well-known DOMException names getUserMedia can throw.
-//   3. Anything else, as a last resort.
+// of a raw browser error string:
+//   1. Insecure context (HTTP instead of HTTPS/localhost or missing getUserMedia API)
+//   2. NotAllowedError (permission denied)
+//   3. NotFoundError (no camera hardware)
+//   4. NotReadableError (hardware in use by another app or tab)
+//   5. OverconstrainedError (constraints cannot be satisfied)
+//   6. Fallback with message/name
 export function getCameraErrorMessage(err) {
-  if (err && err.name === "insecure") {
-    return "This page needs to be opened over HTTPS (or localhost) for the camera to work.";
+  if (err && (err.name === "insecure" || err.name === "SecurityError")) {
+    return "Camera access requires a secure HTTPS connection (or localhost). Please ensure the site is loaded over HTTPS.";
   }
   if (isPermissionDeniedError(err)) {
     return "Camera access was denied. Please allow camera permission for this site in your browser settings, then click Retry below.";
@@ -62,12 +61,15 @@ export function getCameraErrorMessage(err) {
   switch (err && err.name) {
     case "NotFoundError":
     case "DevicesNotFoundError":
-      return "No camera was found on this device.";
+      return "No camera was found on this device. Please connect a camera and try again.";
     case "NotReadableError":
     case "TrackStartError":
       return "The camera is already in use by another app or browser tab. Close it and try again.";
+    case "OverconstrainedError":
+    case "ConstraintNotSatisfiedError":
+      return "The requested camera constraints cannot be satisfied by your device's camera.";
     default:
-      return "Could not access camera: " + (err && err.message ? err.message : "unknown error");
+      return "Could not access camera: " + (err && err.message ? err.message : (err && err.name ? err.name : "unknown error"));
   }
 }
 

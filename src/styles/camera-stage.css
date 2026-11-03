@@ -316,6 +316,23 @@
   border-width: 3px;
 }
 
+.camera-loading-title {
+  font-family: var(--font-display, var(--font-sans));
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-h);
+  margin: 0;
+  text-align: center;
+}
+
+.camera-loading-sub {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin: 0;
+  text-align: center;
+  max-width: 32ch;
+}
+
 .camera-error-message {
   max-width: 40ch;
   font-weight: 600;

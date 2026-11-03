@@ -308,7 +308,8 @@ export default function CameraStage({
                 <div className="video-skeleton" aria-hidden="true" />
                 <div className="camera-overlay">
                   <FatigueGauge indeterminate size="md" />
-                  <p>Loading face model…</p>
+                  <p className="camera-loading-title">Loading face detection model…</p>
+                  <p className="camera-loading-sub">Downloading AI vision model for tracking</p>
                 </div>
               </motion.div>
             )}

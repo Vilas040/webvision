@@ -59,6 +59,7 @@ import {
   isSmallScreen,
   isTouchDevice,
   getCameraConstraints,
+  getFallbackCameraConstraints,
   getCameraErrorMessage,
   isPermissionDeniedError,
   requestWakeLock,
@@ -236,21 +237,59 @@ const NO_FACE_TIMEOUT_MS = 6_000;
 // function (not something declared inside the component) so it's obviously
 // just a DOM/browser API wrapper.
 async function openCamera(videoElement, { onSuccess, onFailure }) {
-  // getUserMedia() throws its own confusing error if the page isn't served
-  // securely, so that's checked here first with a clearer message.
-  // isSecureContext is true for both https:// pages and http://localhost
-  // (handy for local development).
-  if (!window.isSecureContext) {
-    onFailure({ name: "insecure" });
+  console.log("[Camera] Verifying security context and getUserMedia API availability...");
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    console.error("[Camera] Insecure context: page is not served over HTTPS or localhost.");
+    onFailure({ name: "insecure", message: "Insecure context" });
     return;
   }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia(getCameraConstraints());
-    if (videoElement) videoElement.srcObject = stream;
-    onSuccess(stream);
-  } catch (err) {
-    onFailure(err);
+  if (!navigator?.mediaDevices?.getUserMedia) {
+    console.error("[Camera] navigator.mediaDevices.getUserMedia is not available.");
+    onFailure({ name: "insecure", message: "getUserMedia is not supported or permitted in this context" });
+    return;
   }
+
+  let stream = null;
+  const primaryConstraints = getCameraConstraints();
+  const fallbackConstraints = getFallbackCameraConstraints();
+
+  try {
+    console.log("[Camera] Requesting getUserMedia with primary constraints:", primaryConstraints);
+    stream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
+    console.log("[Camera] Primary getUserMedia succeeded:", stream.id);
+  } catch (primaryErr) {
+    console.warn(
+      `[Camera] Primary constraints failed (${primaryErr.name}: ${primaryErr.message}). Retrying with fallback constraints:`,
+      fallbackConstraints
+    );
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+      console.log("[Camera] Fallback getUserMedia succeeded with { video: true }:", stream.id);
+    } catch (fallbackErr) {
+      console.error("[Camera] Fallback getUserMedia also failed:", fallbackErr);
+      onFailure(fallbackErr);
+      return;
+    }
+  }
+
+  if (videoElement && stream) {
+    try {
+      videoElement.srcObject = stream;
+      videoElement.setAttribute("autoplay", "");
+      videoElement.setAttribute("muted", "");
+      videoElement.setAttribute("playsinline", "");
+      videoElement.autoplay = true;
+      videoElement.muted = true;
+      videoElement.playsInline = true;
+      console.log("[Camera] Awaiting videoElement.play()...");
+      await videoElement.play();
+      console.log("[Camera] videoElement.play() resolved successfully.");
+    } catch (playErr) {
+      console.warn("[Camera] videoElement.play() warning:", playErr);
+    }
+  }
+
+  onSuccess(stream);
 }
 
 // The actual monitoring screen - camera consent, live detection, the
@@ -1499,30 +1538,29 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
 
     function handleCameraFailure(err) {
       if (cancelled) return;
+      console.error("[Camera] getUserMedia failed with error:", err);
       setCameraErrorMessage(getCameraErrorMessage(err));
       setIsPermissionDenied(isPermissionDeniedError(err));
       setCameraState(isPermissionDeniedError(err) ? "denied" : "error");
     }
 
-    // The model failed to load (e.g. no internet, CDN blocked) - distinct
-    // from handleCameraFailure since getUserMedia already succeeded by this
-    // point, so the camera stream needs to be torn down explicitly (nothing
-    // else will do it before the user retries).
-    function handleModelFailure() {
+    function handleModelFailure(err) {
       if (cancelled) return;
+      console.error("[Model] Model initialization failed. Error details:", err);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
       if (videoElement) videoElement.srcObject = null;
       setCameraErrorMessage(
-        "Could not load the face detection model. Check your internet connection, then click Retry."
+        "Could not load the face detection model. Check your internet connection or CDN access, then click Retry."
       );
       setIsPermissionDenied(false);
       setCameraState("error");
     }
 
     function start() {
+      console.log(`[Camera] Starting camera request sequence (attempt ${cameraAttempt})...`);
       noFaceSinceRef.current = null;
       setCameraState("requesting");
       setCameraErrorMessage(null);
@@ -1530,10 +1568,16 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       openCamera(videoRef.current, {
         onSuccess: (stream) => {
           if (cancelled) {
+            console.log("[Camera] Stream acquired but component was cancelled, stopping tracks.");
             stream.getTracks().forEach((t) => t.stop());
             return;
           }
           streamRef.current = stream;
+          if (videoRef.current && !videoRef.current.srcObject) {
+            videoRef.current.srcObject = stream;
+            videoRef.current.play().catch((e) => console.warn("[Camera] video.play() deferred warning:", e));
+          }
+          console.log("[Camera] Stream ready. Transitioning to loading-model state...");
           setCameraState("loading-model");
           setupFaceLandmarker();
         },
@@ -1542,15 +1586,17 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     }
 
     async function setupFaceLandmarker() {
+      console.log("[Model] Starting FaceLandmarker setup...");
       try {
-        // FilesetResolver downloads the WASM files that MediaPipe needs
-        // to actually run the AI model inside the browser.
+        console.log("[Model] Step 1/2: Fetching WASM fileset from jsdelivr CDN...");
+        const wasmStart = performance.now();
         const filesetResolver = await FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
         );
+        console.log(`[Model] Step 1/2 complete: WASM fileset resolved in ${(performance.now() - wasmStart).toFixed(0)}ms.`);
 
-        // Create the face landmark detector itself. "VIDEO" mode tells it
-        // to expect a continuous stream of frames (as opposed to single images).
+        console.log("[Model] Step 2/2: Downloading FaceLandmarker task model from:", MODEL_URL);
+        const modelStart = performance.now();
         faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
           baseOptions: {
             modelAssetPath: MODEL_URL,
@@ -1559,23 +1605,22 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
           numFaces: 1,
           outputFacialTransformationMatrixes: true,
         });
-      } catch {
-        handleModelFailure();
+        console.log(
+          `[Model] Step 2/2 complete: FaceLandmarker created successfully in ${(performance.now() - modelStart).toFixed(0)}ms.`
+        );
+      } catch (err) {
+        console.error("[Model] Error during FaceLandmarker creation:", err);
+        handleModelFailure(err);
         return;
       }
 
       if (cancelled) {
+        console.log("[Model] Effect was cancelled while loading model; closing FaceLandmarker.");
         faceLandmarker.close();
         return;
       }
 
-      // Deliberately NOT setCameraState("live") here - that now happens
-      // inside detectFrame, the first time it actually sees a ready video
-      // frame (see madeFirstFrame below), so "Camera" only shows as done
-      // once something is genuinely on screen. Start the detect-and-draw
-      // loop via requestAnimationFrame (rather than calling detectFrame()
-      // directly) so it receives a real rAF timestamp on its very first
-      // call too - detectFrame's mobile FPS throttle compares against that.
+      console.log("[Model] FaceLandmarker ready. Commencing frame detection loop.");
       animationFrameId = requestAnimationFrame(detectFrame);
     }
 
