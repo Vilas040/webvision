@@ -21,7 +21,7 @@ import PixelEye from "./landing/PixelEye.jsx";
 import ControlBar from "./live/ControlBar.jsx";
 import DriverMode from "./live/DriverMode.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { CameraIcon, ShieldIcon } from "./icons/Icons.jsx";
+import { CameraIcon, CameraOffIcon, RefreshIcon, EyeIcon, ShieldIcon } from "./icons/Icons.jsx";
 import CalibrationPrompt from "./live/CalibrationPrompt.jsx";
 
 // How long the calibration prompt keeps rendering (with a "leaving" class)
