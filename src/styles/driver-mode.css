@@ -84,6 +84,18 @@ body.driver-mode-no-scroll {
   --driver-preview-size: min(200px, 32vw, 38vh);
 }
 
+@media (max-width: 767px) {
+  .driver-mode-active {
+    --driver-preview-size: min(112px, 28vw, 22vh);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .driver-mode-active {
+    --driver-preview-size: min(100px, 20vw, 25vh);
+  }
+}
+
 /* Shrinks the real camera feed into a small corner preview via CSS alone -
    the <video>/<canvas> DOM nodes themselves never move or unmount; only
    their ancestor's size/position changes. Gated on BOTH classes (not

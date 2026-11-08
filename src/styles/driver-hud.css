@@ -588,9 +588,106 @@
 @media (max-width: 480px) {
   .driver-status-strip {
     max-width: 360px;
+    gap: 8px;
   }
   .driver-status-tile {
     flex: 1 1 42%;
     min-width: 0;
+    padding: 8px 10px;
+    gap: 2px;
+    border-radius: var(--radius-md, 12px);
+  }
+  .driver-status-icon {
+    width: 15px;
+    height: 15px;
+    margin-bottom: 0;
+  }
+  .driver-status-label {
+    font-size: 10px;
+  }
+  .driver-status-value {
+    font-size: clamp(16px, 3.2vh, 20px);
+  }
+}
+
+/* Mobile phones (<768px): clean top bar layout preventing Exit button,
+   Driver Profile Pill, and Corner Camera Preview from colliding, and
+   ensuring the central HUD body fits cleanly above bottom controls. */
+@media (max-width: 767px) {
+  .driver-hud-body {
+    padding-top: calc(var(--safe-top) + 48px);
+    padding-bottom: calc(var(--safe-bottom) + 68px);
+    gap: clamp(8px, 1.8vh, 16px);
+  }
+
+  .driver-alert-banner {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .driver-alert-banner-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .driver-alert-banner-text {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .driver-exit-btn {
+    min-width: 0;
+    padding: 6px 14px;
+    font-size: 12px;
+  }
+
+  .driver-profile-pill {
+    left: calc(var(--space-4) + var(--safe-left) + 64px);
+    transform: none;
+    padding: 5px 12px;
+    gap: 6px;
+    font-size: 11px;
+    max-width: calc(100% - var(--safe-left) - var(--safe-right) - 64px - var(--driver-preview-size, 112px) - 20px);
+  }
+
+  .driver-profile-pill-icon {
+    width: 13px;
+    height: 13px;
+  }
+
+  .driver-profile-pill-name {
+    max-width: 80px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Redundant tags that crowd the mobile header */
+  .driver-profile-pill-trip,
+  .driver-profile-pill-tag {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .driver-exit-btn {
+    min-width: 0;
+    padding: 5px 12px;
+    font-size: 11px;
+  }
+
+  .driver-profile-pill {
+    left: calc(var(--space-3) + var(--safe-left) + 64px);
+    transform: none;
+    padding: 4px 10px;
+    font-size: 10.5px;
+  }
+
+  .driver-profile-pill-trip,
+  .driver-profile-pill-tag {
+    display: none;
+  }
+
+  /* Keep status strip centered between corner controls */
+  .driver-status-strip {
+    max-width: min(600px, calc(100% - 140px));
   }
 }
