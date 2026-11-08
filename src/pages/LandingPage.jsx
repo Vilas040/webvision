@@ -116,7 +116,8 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
   const [sessionAnalyticsOpen, setSessionAnalyticsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const { settingsOpen, setSettingsOpen, settingsProps } = useSettings();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { settingsProps } = useSettings();
 
   useEffect(() => {
     function handleScroll() {

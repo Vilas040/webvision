@@ -163,6 +163,7 @@ export default function MobileNavDrawer({
             onOpenSettings={onOpenSettings}
             onSignOut={onSignOut}
             onCreateAccount={onCreateAccount}
+            popoverDirection="up"
           />
         </div>
       </nav>

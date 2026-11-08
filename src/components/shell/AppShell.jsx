@@ -240,7 +240,10 @@ export default function AppShell({
           }}
           currentUser={currentUser}
           isGuest={isGuest}
-          onOpenProfile={onOpenProfile}
+          onOpenProfile={() => {
+            onOpenProfile?.();
+            setMobileNavOpen(false);
+          }}
           onOpenSession={() => {
             onNavigate("analytics");
             setMobileNavOpen(false);
@@ -253,8 +256,14 @@ export default function AppShell({
             onOpenSettings();
             setMobileNavOpen(false);
           }}
-          onSignOut={onSignOut}
-          onCreateAccount={onCreateAccount}
+          onSignOut={() => {
+            onSignOut?.();
+            setMobileNavOpen(false);
+          }}
+          onCreateAccount={() => {
+            onCreateAccount?.();
+            setMobileNavOpen(false);
+          }}
         />
       )}
 
