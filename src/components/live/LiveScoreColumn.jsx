@@ -1,7 +1,8 @@
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import FatigueGauge from "./FatigueGauge.jsx";
 import MetricTile from "./MetricTile.jsx";
-import { ChartIcon, EyeIcon } from "../icons/Icons.jsx";
+import { ChartIcon, EyeIcon, ChevronDownIcon } from "../icons/Icons.jsx";
 import { isMonitoringActive } from "../../utils/monitoring.js";
 import "../../styles/live-right-column.css";
 
@@ -37,6 +38,20 @@ export default function LiveScoreColumn({
   faceDetected,
 }) {
   const monitoringActive = isMonitoringActive(calibrationStatus);
+  const [metricsOpen, setMetricsOpen] = useState(false);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("debug") !== "1") return undefined;
+    window.__driverModeDebug = {
+      ...window.__driverModeDebug,
+      forceMetricsOpen: (open) => setMetricsOpen(open),
+    };
+    return () => {
+      if (!window.__driverModeDebug) return;
+      delete window.__driverModeDebug.forceMetricsOpen;
+    };
+  }, []);
+
   const shouldReduceMotion = useReducedMotion();
   // Same stagger/slide-in used by every other entrance in this view
   // (previously CameraStage.jsx's own sidebarVariants/sidebarItemVariants,
@@ -111,34 +126,68 @@ export default function LiveScoreColumn({
             )}
           </motion.div>
 
-          <motion.div className="card live-metrics-card" variants={itemVariants}>
-            <div className="panel-header">
-              <EyeIcon className="panel-header-icon" />
-              <h3 className="panel-header-title">Live metrics</h3>
-            </div>
-            {monitoringActive ? (
-              <div className="metric-tile-grid">
-                <MetricTile label="Attention" value={attentionLabel} fullWidth status={attentionStatus || "focused"} />
-                <MetricTile label="EAR" value={faceDetected ? ear.toFixed(3) : "—"} />
-                <MetricTile label="PERCLOS" value={`${perclos.toFixed(1)}%`} />
-                <MetricTile label="Blinks/min" value={blinksPerMinute} />
-                <MetricTile label="Avg blink" value={hasEnoughBlinkData ? `${avgBlinkDurationMs}ms` : "—"} />
-                <MetricTile label="MAR" value={faceDetected ? mar.toFixed(3) : "—"} />
-                <MetricTile label="Yawns" value={yawnsInWindow} />
-                <MetricTile label="Pitch" value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
-                <MetricTile label="Yaw" value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
+          <motion.div
+            className={`card live-metrics-card live-metrics-collapsible-card${metricsOpen ? " is-expanded" : ""}`}
+            variants={itemVariants}
+          >
+            <button
+              type="button"
+              className="live-metrics-trigger-btn"
+              onClick={() => setMetricsOpen((prev) => !prev)}
+              aria-expanded={metricsOpen}
+              aria-controls="live-metrics-body"
+              aria-label={metricsOpen ? "Hide live metrics" : "View live metrics"}
+            >
+              <div className="live-metrics-trigger-left">
+                <EyeIcon className="panel-header-icon" />
+                <span className="panel-header-title">Live metrics</span>
+                {monitoringActive ? (
+                  <span className={`live-metrics-pill-status live-metrics-pill-${attentionStatus || "focused"}`}>
+                    {attentionLabel}
+                  </span>
+                ) : (
+                  <span className="live-metrics-pill-idle">Telemetry</span>
+                )}
               </div>
-            ) : (
-              // Only the raw signals (still computed/displayed every frame
-              // regardless of calibration - see AppView.jsx's detectFrame)
-              // plus PERCLOS as "-", which genuinely has no meaning yet.
-              // PERCLOS is fullWidth at top so 5 tiles form 1 banner + 2 clean pairs.
-              <div className="metric-tile-grid">
-                <MetricTile label="PERCLOS" value="—" fullWidth />
-                <MetricTile label="EAR" raw value={faceDetected ? ear.toFixed(3) : "—"} />
-                <MetricTile label="MAR" raw value={faceDetected ? mar.toFixed(3) : "—"} />
-                <MetricTile label="Pitch" raw value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
-                <MetricTile label="Yaw" raw value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
+              <div className="live-metrics-trigger-right">
+                <span className="live-metrics-trigger-action">
+                  {metricsOpen ? "Hide" : "View"}
+                </span>
+                <ChevronDownIcon className={`live-metrics-chevron${metricsOpen ? " is-expanded" : ""}`} />
+              </div>
+            </button>
+
+            {metricsOpen && (
+              <div id="live-metrics-body" className="live-metrics-collapsible-body">
+                {monitoringActive ? (
+                  <div className="metric-tile-grid">
+                    <MetricTile label="Attention" value={attentionLabel} fullWidth status={attentionStatus || "focused"} />
+                    <MetricTile label="EAR" value={faceDetected ? ear.toFixed(3) : "—"} />
+                    <MetricTile label="PERCLOS" value={`${perclos.toFixed(1)}%`} />
+                    <MetricTile label="Blinks/min" value={blinksPerMinute} />
+                    <MetricTile label="Avg blink" value={hasEnoughBlinkData ? `${avgBlinkDurationMs}ms` : "—"} />
+                    <MetricTile label="MAR" value={faceDetected ? mar.toFixed(3) : "—"} />
+                    <MetricTile label="Yawns" value={yawnsInWindow} />
+                    <MetricTile label="Pitch" value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
+                    <MetricTile label="Yaw" value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
+                  </div>
+                ) : (
+                  // Only the raw signals plus PERCLOS as "-"
+                  <div className="metric-tile-grid">
+                    <MetricTile label="PERCLOS" value="—" fullWidth />
+                    <MetricTile label="EAR" raw value={faceDetected ? ear.toFixed(3) : "—"} />
+                    <MetricTile label="MAR" raw value={faceDetected ? mar.toFixed(3) : "—"} />
+                    <MetricTile label="Pitch" raw value={faceDetected ? `${pitch.toFixed(1)}°` : "—"} />
+                    <MetricTile label="Yaw" raw value={faceDetected ? `${yaw.toFixed(1)}°` : "—"} />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="live-metrics-collapse-footer-btn"
+                  onClick={() => setMetricsOpen(false)}
+                >
+                  Hide metrics
+                </button>
               </div>
             )}
           </motion.div>

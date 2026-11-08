@@ -273,6 +273,9 @@ try {
 
       // --- 4. Camera on, no face (natural ~6s timeout - no debug hook) ----
       await page.waitForTimeout(6_500);
+      // Expand live metrics if collapsed so tile fallbacks can be asserted
+      await page.evaluate(() => window.__driverModeDebug?.forceMetricsOpen?.(true));
+      await page.waitForTimeout(200);
       await page.screenshot({ path: path.join(OUT_DIR, `${prefix}-4-no-face.png`) });
       await assertNoOverflow(page, `${prefix}-no-face`);
       const noFaceDashes = await page.evaluate(() =>
@@ -283,7 +286,10 @@ try {
 
       // --- 5. Monitoring (forced calibration done, same convention as
       //        verify-sidebar-live-fixes.mjs) ------------------------------
-      await page.evaluate(() => window.__driverModeDebug?.forceCalibrationStatus("done", 0));
+      await page.evaluate(() => {
+        window.__driverModeDebug?.forceCalibrationStatus("done", 0);
+        window.__driverModeDebug?.forceMetricsOpen?.(true);
+      });
       await page.waitForTimeout(500);
       await page.screenshot({ path: path.join(OUT_DIR, `${prefix}-5-monitoring-expanded.png`) });
       await assertNoOverflow(page, `${prefix}-monitoring-expanded`);
@@ -356,7 +362,10 @@ try {
     await page.screenshot({ path: path.join(OUT_DIR, `${prefix}-4-no-face.png`) });
     await assertNoOverflow(page, `${prefix}-no-face`);
 
-    await page.evaluate(() => window.__driverModeDebug?.forceCalibrationStatus("done", 0));
+    await page.evaluate(() => {
+      window.__driverModeDebug?.forceCalibrationStatus("done", 0);
+      window.__driverModeDebug?.forceMetricsOpen?.(true);
+    });
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(OUT_DIR, `${prefix}-5-monitoring.png`) });
     await assertNoOverflow(page, `${prefix}-monitoring`);
