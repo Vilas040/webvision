@@ -84,12 +84,15 @@
   padding-inline: var(--space-2);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  justify-content: flex-start;
+  gap: var(--space-3);
   width: 100%;
   box-sizing: border-box;
   flex-wrap: nowrap;
   min-width: 0;
+}
+.site-header-inner-app .app-header-account-slot {
+  margin-left: auto;
 }
 
 /* Wraps the app view's <Logo> in a real <button> - clicking it returns
@@ -159,8 +162,28 @@
 
 /* --- Phone-width layout --------------------------------------------------- */
 @media (max-width: 767px) {
-  .site-header-nav-toggle {
+  .site-header-inner-app {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .site-header-inner-app .site-header-nav-toggle {
     margin-left: 0;
+    justify-self: start;
+  }
+  .site-header-inner-app .site-header-logo-btn {
+    justify-self: center;
+    margin: 0 auto;
+  }
+  .site-header-inner-app .app-header-account-slot {
+    justify-self: end;
+  }
+}
+
+@media (max-width: 340px) {
+  .site-header-inner-app {
+    grid-template-columns: 36px 1fr 36px;
   }
 }
 
