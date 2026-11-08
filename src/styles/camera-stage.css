@@ -58,21 +58,39 @@
 
 /* When an alert toast is open, shift the badge down so both are readable without collision */
 .video-wrapper:has(.alert-toast) .face-not-detected-badge,
+.video-wrapper.has-alert-toast .face-not-detected-badge,
 .face-not-detected-badge.face-not-detected-badge-shifted {
-  top: 56px;
+  top: 92px;
+}
+
+@media (max-width: 767px) {
+  .video-wrapper:has(.alert-toast) .face-not-detected-badge,
+  .video-wrapper.has-alert-toast .face-not-detected-badge,
+  .face-not-detected-badge.face-not-detected-badge-shifted {
+    top: 60px;
+  }
 }
 
 /* The theme bulb - a stable sibling in CameraStage.jsx's video-wrapper, so
    it shows in every cameraState rather than being repeated per branch.
-   On PC/desktop (>=768px), it stays in the top-right corner.
-   On mobile (<768px), it shifts to the bottom-right corner inside the video,
-   completely clearing the top area for notifications and alerts. */
+   On PC/desktop (>=768px), it rests in the top-right corner.
+   When an alert toast is active (or on mobile <768px), it moves to the bottom-right corner inside the video,
+   completely clearing the top area for notifications and preventing any collision with snooze/dismiss buttons. */
 .video-theme-toggle {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
   z-index: 6;
   transition: top var(--duration-fast) var(--ease-standard), bottom var(--duration-fast) var(--ease-standard);
+}
+
+.video-wrapper:has(.alert-toast) .video-theme-toggle,
+.video-wrapper.has-alert-toast .video-theme-toggle,
+.video-wrapper:has([role="alert"]) .video-theme-toggle,
+.video-wrapper:has([role="status"]) .video-theme-toggle {
+  top: auto;
+  bottom: var(--space-3);
+  right: var(--space-3);
 }
 
 @media (max-width: 767px) {

@@ -104,7 +104,14 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
             <span>Silence</span>
           </button>
         )}
-        <button type="button" className="icon-btn alert-toast-btn" onClick={onSnooze} disabled={snoozeSecondsLeft > 0}>
+        <button
+          type="button"
+          className="alert-toast-btn"
+          onClick={onSnooze}
+          disabled={snoozeSecondsLeft > 0}
+          title={snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}
+          aria-label={snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}
+        >
           <MoonIcon />
           <span className="sr-only">{snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}</span>
         </button>

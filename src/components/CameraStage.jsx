@@ -249,7 +249,14 @@ export default function CameraStage({
             box is sized for the camera feed, not a comfortably-padded
             two-column empty state, which is why the pre-live state renders as
             its own sibling below instead - see .idle-two-col-layout. */}
-        <div ref={videoWrapperRef} className={`video-wrapper ${ringClass}${!isLive ? " video-wrapper-idle-hidden" : ""}`}>
+        <div
+          ref={videoWrapperRef}
+          className={`video-wrapper ${ringClass}${!isLive ? " video-wrapper-idle-hidden" : ""}${
+            alertBannerOpen || eyeBreakPromptActive || Boolean(attentionAlertType) || Boolean(forecastWarning)
+              ? " has-alert-toast"
+              : ""
+          }`}
+        >
           <video
             ref={videoRef}
             autoPlay
@@ -381,10 +388,10 @@ export default function CameraStage({
             <div className="calibration-scan-line" aria-hidden="true" />
           )}
 
-          {cameraState === "live" && !faceDetected && !isDriverMode && (
+          {cameraState === "live" && !faceDetected && !isDriverMode && !eyeBreakPromptActive && (
             <div
               className={`face-not-detected-badge${
-                alertBannerOpen || eyeBreakPromptActive || Boolean(attentionAlertType) || Boolean(forecastWarning)
+                alertBannerOpen || Boolean(attentionAlertType) || Boolean(forecastWarning)
                   ? " face-not-detected-badge-shifted"
                   : ""
               }`}

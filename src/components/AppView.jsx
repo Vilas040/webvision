@@ -1312,6 +1312,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       forceFatigueState: (state, { microsleep = false } = {}) =>
         setDebugOverride((prev) => ({ ...prev, fatigueState: state, microsleep })),
       forceAttentionAlertType: (type) => setDebugOverride((prev) => ({ ...prev, attentionAlertType: type })),
+      forceForecastWarning: (warning) => setDebugOverride((prev) => ({ ...prev, forecastWarning: warning })),
       forceForecastText: (text) => setDebugOverride((prev) => ({ ...prev, forecastText: text })),
       // Substitutes only the Driver-styled calibration screen's DISPLAYED
       // values - never calibrationStatusRef/the real calibration session,
@@ -2931,6 +2932,8 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       : 10
     : scorePercent;
   const effectiveForecastText = debugOverride?.forecastText ?? forecastText;
+  const effectiveForecastWarning =
+    debugOverride && "forecastWarning" in debugOverride ? debugOverride.forecastWarning : forecastWarning;
   const effectiveAttentionAlertType =
     debugOverride && "attentionAlertType" in debugOverride ? debugOverride.attentionAlertType : attentionAlertType;
   const effectiveAlertBannerOpen = debugOverride?.fatigueState ? debugOverride.fatigueState !== "Alert" : alertBannerOpen;
@@ -3041,7 +3044,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
                 attentionAlertType={effectiveAttentionAlertType}
                 onDismissAttentionAlert={handleDismissAttentionAlert}
                 forecastText={effectiveForecastText}
-                forecastWarning={forecastWarning}
+                forecastWarning={effectiveForecastWarning}
                 onDismissForecastWarning={handleDismissForecastWarning}
                 eyeBreakPromptState={effectiveEyeBreakPromptState}
                 eyeBreakVerifiedSeconds={effectiveEyeBreakVerifiedSeconds}
