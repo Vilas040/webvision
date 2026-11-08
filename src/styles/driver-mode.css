@@ -294,7 +294,7 @@ body.driver-mode-no-scroll {
 .driver-setup-tag-prototype {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 3px 10px;
   border-radius: var(--radius-full, 9999px);
   background: rgba(245, 158, 11, 0.16);
@@ -304,6 +304,16 @@ body.driver-mode-no-scroll {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.driver-setup-tag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.6);
+  display: inline-block;
+  flex-shrink: 0;
 }
 
 .driver-setup-title-row {

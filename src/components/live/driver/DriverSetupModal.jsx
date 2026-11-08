@@ -4,11 +4,11 @@ import { SteeringWheelIcon, UserIcon } from "../../icons/Icons.jsx";
 import { useBodyScrollLock } from "../../../hooks/useBodyScrollLock.js";
 
 const TRIP_TYPES = [
-  { id: "Commute", label: "🚗 Commute" },
-  { id: "Highway", label: "🛣️ Highway" },
-  { id: "Ride", label: "🏍️ Ride" },
-  { id: "Commercial", label: "🚚 Commercial" },
-  { id: "Other", label: "✨ Other" },
+  { id: "Commute", label: "Commute" },
+  { id: "Highway", label: "Highway" },
+  { id: "Ride", label: "Ride" },
+  { id: "Commercial", label: "Commercial" },
+  { id: "Other", label: "Other" },
 ];
 
 export const DRIVER_NAME_STORAGE_KEY = "webvision_driver_name";
@@ -98,7 +98,8 @@ export default function DriverSetupModal({
         <div className="driver-setup-header">
           <div className="driver-setup-badge-row">
             <span className="driver-setup-tag driver-setup-tag-prototype">
-              🧪 Experimental Prototype
+              <span className="driver-setup-tag-dot" aria-hidden="true" />
+              Experimental Prototype
             </span>
           </div>
           <div className="driver-setup-title-row">
