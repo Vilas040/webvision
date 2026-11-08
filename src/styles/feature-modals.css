@@ -476,7 +476,7 @@ body.modal-open .aurora-noise {
 
   .feature-modal-history .history-sidebar {
     height: auto;
-    max-height: 380px;
+    max-height: none;
     flex-shrink: 0;
   }
 

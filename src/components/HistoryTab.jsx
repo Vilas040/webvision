@@ -23,6 +23,7 @@ import {
   ChartIcon,
   CloseIcon,
   CameraIcon,
+  ArrowLeftIcon,
 } from "./icons/Icons.jsx";
 
 function getSessionDurationSeconds(session) {
@@ -115,6 +116,12 @@ export default function HistoryTab({ refreshKey, ownerId, onGoToLive }) {
   const [actionError, setActionError] = useState(null);
   const [filterSeverity, setFilterSeverity] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [mobileView, setMobileView] = useState("sessions"); // "sessions" | "details"
+
+  function handleSelectSession(id) {
+    setSelectedId(id);
+    setMobileView("details");
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -155,7 +162,11 @@ export default function HistoryTab({ refreshKey, ownerId, onGoToLive }) {
     setSessions((prev) => {
       const updated = (prev ?? []).filter((s) => s.id !== id);
       if (selectedId === id) {
-        setSelectedId(updated[0]?.id ?? null);
+        const nextId = updated[0]?.id ?? null;
+        setSelectedId(nextId);
+        if (!nextId) {
+          setMobileView("sessions");
+        }
       }
       return updated;
     });
@@ -170,6 +181,7 @@ export default function HistoryTab({ refreshKey, ownerId, onGoToLive }) {
     }
     setSessions([]);
     setSelectedId(null);
+    setMobileView("sessions");
   }
 
   function handleExportCsv(session) {
@@ -226,38 +238,72 @@ export default function HistoryTab({ refreshKey, ownerId, onGoToLive }) {
   const selectedSession = sessions.find((s) => s.id === selectedId) ?? null;
 
   return (
-    <div className="history-grid">
-      {actionError && <p className="storage-error">{actionError}</p>}
+    <div className="history-tab-container">
+      {sessions && sessions.length > 0 && (
+        <div className="history-mobile-tabs" role="tablist" aria-label="History view mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileView === "sessions"}
+            className={`history-mobile-tab ${mobileView === "sessions" ? "active" : ""}`}
+            onClick={() => setMobileView("sessions")}
+          >
+            <ClockIcon className="history-mobile-tab-icon" />
+            <span>Sessions ({sessions.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileView === "details"}
+            className={`history-mobile-tab ${mobileView === "details" ? "active" : ""}`}
+            onClick={() => setMobileView("details")}
+            disabled={!selectedSession}
+          >
+            <ChartIcon className="history-mobile-tab-icon" />
+            <span>Details & Analytics</span>
+          </button>
+        </div>
+      )}
 
-      <SessionSidebar
-        sessions={sessions}
-        filteredSessions={filteredSessions}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        onDeleteAll={handleDeleteAll}
-        filterSeverity={filterSeverity}
-        onFilterChange={setFilterSeverity}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        filterCounts={filterCounts}
-        totalDuration={overallStats?.totalDuration ?? 0}
-      />
+      <div className="history-grid" data-mobile-view={mobileView}>
+        {actionError && <p className="storage-error">{actionError}</p>}
 
-      <div className="history-main-content">
-        {selectedSession ? (
-          <SessionDetail
-            session={selectedSession}
-            onDelete={() => handleDelete(selectedSession.id)}
-            onExport={() => handleExportCsv(selectedSession)}
-          />
-        ) : (
-          <HistoryOverview
-            sessions={sessions}
-            overallStats={overallStats}
-            onSelectLatest={(id) => setSelectedId(id)}
-            onGoToLive={onGoToLive}
-          />
-        )}
+        <SessionSidebar
+          sessions={sessions}
+          filteredSessions={filteredSessions}
+          selectedId={selectedId}
+          onSelect={handleSelectSession}
+          onDeleteAll={handleDeleteAll}
+          filterSeverity={filterSeverity}
+          onFilterChange={setFilterSeverity}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          filterCounts={filterCounts}
+          totalDuration={overallStats?.totalDuration ?? 0}
+        />
+
+        <div className="history-main-content">
+          {selectedSession ? (
+            <SessionDetail
+              session={selectedSession}
+              sessions={sessions}
+              onSelect={handleSelectSession}
+              onBackToList={() => setMobileView("sessions")}
+              onDelete={() => handleDelete(selectedSession.id)}
+              onExport={() => handleExportCsv(selectedSession)}
+            />
+          ) : (
+            <HistoryOverview
+              sessions={sessions}
+              overallStats={overallStats}
+              onSelectLatest={(id) => {
+                setSelectedId(id);
+                setMobileView("details");
+              }}
+              onGoToLive={onGoToLive}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -450,7 +496,14 @@ function SessionSidebar({
   );
 }
 
-function SessionDetail({ session, onDelete, onExport }) {
+function SessionDetail({
+  session,
+  sessions,
+  onSelect,
+  onBackToList,
+  onDelete,
+  onExport,
+}) {
   const durationSeconds = getSessionDurationSeconds(session);
   const { avg: avgScore, peak: peakScore } = computeScoreStats(session.samples);
   const severityClass = severityClassFor(peakScore);
@@ -478,6 +531,46 @@ function SessionDetail({ session, onDelete, onExport }) {
 
   return (
     <div className="session-detail-wrapper">
+      <div className="history-mobile-detail-nav">
+        {onBackToList && (
+          <button
+            type="button"
+            className="history-mobile-back-btn"
+            onClick={onBackToList}
+            aria-label="Back to all sessions"
+          >
+            <ArrowLeftIcon className="session-icon-xs" />
+            <span>All sessions ({sessions?.length || 0})</span>
+          </button>
+        )}
+
+        {sessions && sessions.length > 1 && (
+          <div className="history-mobile-session-picker">
+            <label htmlFor="history-session-picker" className="history-mobile-picker-label">
+              Switch:
+            </label>
+            <select
+              id="history-session-picker"
+              className="history-mobile-picker-select"
+              value={session.id}
+              onChange={(e) => onSelect && onSelect(e.target.value)}
+            >
+              {sessions.map((s, idx) => {
+                const { peak } = computeScoreStats(s.samples);
+                const label = severityLabelFor(peak);
+                const dateStr = formatSessionDate(s.startTime);
+                const timeStr = formatSessionTime(s.startTime);
+                return (
+                  <option key={s.id} value={s.id}>
+                    {idx === 0 ? "Latest: " : ""}{dateStr} {timeStr} • {label}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+        )}
+      </div>
+
       <div className="session-detail-header-card">
         <div className="session-detail-info">
           <div className="session-detail-meta-pills">
