@@ -164,6 +164,22 @@
   color: #ffffff;
   text-shadow: 0 2px 20px rgba(0, 0, 0, 0.6);
 }
+
+@media (max-width: 767px) {
+  .fatigue-gauge-xl .fatigue-gauge-value {
+    font-size: clamp(20px, 6.6vmin, 30px);
+    letter-spacing: 0.04em;
+    max-width: 80%;
+  }
+  .fatigue-gauge-xl .fatigue-gauge-label {
+    font-size: 11px;
+    padding: 3px 10px;
+    margin-top: 4px;
+    max-width: 85%;
+    white-space: nowrap;
+  }
+}
+
 .fatigue-gauge-xl .fatigue-gauge-label {
   font-family: var(--font-sans);
   font-weight: 700;

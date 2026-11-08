@@ -620,9 +620,25 @@
     gap: clamp(8px, 1.8vh, 16px);
   }
 
+  /* Fixed, stable alert banner slot: taking it out of normal flex flow
+     completely eliminates the layout dancing/jumping when alerts appear/dismiss. */
+  .driver-alert-banner,
+  .driver-welcome-back {
+    position: absolute;
+    top: calc(var(--safe-top) + 100px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 32px);
+    max-width: 360px;
+    margin: 0;
+    align-self: auto;
+    z-index: 10;
+  }
+
   .driver-alert-banner {
     padding: 8px 12px;
     gap: 8px;
+    animation: driver-alert-appear-mobile 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .driver-alert-banner-icon {
     width: 20px;
@@ -631,6 +647,11 @@
   .driver-alert-banner-text {
     font-size: 12px;
     line-height: 1.25;
+  }
+
+  /* Prevent emphasized state from inflating font beyond the circular gauge track */
+  .driver-ring-emphasize .fatigue-gauge-value {
+    font-size: clamp(24px, 7.2vmin, 34px) !important;
   }
 
   .driver-exit-btn {
