@@ -243,6 +243,7 @@
 }
 :root[data-theme="light"] .camera-idle-face::before {
   background: var(--eye-glow);
+  opacity: 0.55;
 }
 
 .eye-hero-camera {

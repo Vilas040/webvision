@@ -936,7 +936,7 @@
    you'd guess from "pastel" since these need to actually read against a
    light background rather than near-black. */
 :root[data-theme="light"] .aurora-blob {
-  opacity: 0.5;
+  opacity: 0.25;
 }
 :root[data-theme="light"] .aurora-blob-1 {
   background: radial-gradient(circle at 35% 35%, var(--blob-lilac) 0%, transparent 70%);
@@ -949,7 +949,7 @@
 }
 :root[data-theme="light"] .aurora-blob-4 {
   background: radial-gradient(circle at 50% 50%, var(--blob-pink) 0%, var(--blob-lilac) 55%, transparent 75%);
-  opacity: 0.4;
+  opacity: 0.2;
 }
 
 /* A faint static grid - no animation at all, just texture. Faded out

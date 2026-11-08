@@ -280,16 +280,16 @@
    see getInitialTheme() in src/utils/theme.js and the bootstrap script in
    index.html, which both resolve to this before anything ever paints. */
 :root[data-theme="light"] {
-  /* A clean white app view, not a flat near-white everywhere - the
-     landing page overrides --text-h/--text/--muted (and its own
+  /* A clean soft-slate app view, comfortable on the eyes without glaring white -
+     the landing page overrides --text-h/--text/--muted (and its own
      background) further below to a distinct indigo/lavender palette; the
      values here are what the APP VIEW actually uses. */
-  --bg: #f3f2fa;
-  --surface: #f7f8fc;
-  --border: #e4e7f0;
-  --text: #3f3f52;
-  --muted: #6b6b80;
-  --text-h: #12142b;
+  --bg: #e8e8f2;
+  --surface: #f3f3f8;
+  --border: #d4d6e4;
+  --text: #383a50;
+  --muted: #63667e;
+  --text-h: #111226;
 
   /* A violet, not the old purple - also the "accent gradient" the whole
      light redesign is built around (landing blobs, card borders, etc. all
@@ -347,45 +347,33 @@
   --shadow-md: 0 4px 10px rgba(20, 15, 25, 0.1), 0 2px 4px rgba(20, 15, 25, 0.08);
 
   /* --- Card surface (light mode only) --------------------------------
-     A touch whiter than --surface and bordered in a faint indigo instead
-     of neutral gray, so cards visibly separate from the new tinted --bg
-     instead of nearly blending into it. Only .card/.chart-card read
-     these (via a var(--card-bg, var(--surface)) fallback) - every other
-     --surface/--border consumer (inputs, dividers, the session-list rows)
-     is intentionally untouched. Not defined under dark mode, so that
-     fallback keeps dark mode byte-for-byte the same. */
-  --card-bg: #fbfbfe;
-  --card-border: rgba(109, 74, 255, 0.12);
+     Crisp card surface resting comfortably on the softer --surface/--bg */
+  --card-bg: #fdfdfd;
+  --card-border: rgba(109, 74, 255, 0.14);
 
   /* --- Landing-page-only palette --------------------------------------
-     Consumed only by `.landing`-scoped rules (landing.css, landing-
-     features.css, landing-privacy-cta.css, landing-hero.css) - the app
-     view never reads these, so it stays on the clean white/gray-blue
-     palette above. --landing-bg is a full gradient (not a flat color) -
-     applied directly via `.landing { background: var(--landing-bg); }`,
-     deliberately NOT stored in --bg itself, since --bg is read through
-     color-mix() in several places (e.g. the shared header's scrolled
-     background) that require a single solid color, not a gradient. */
-  --landing-bg: radial-gradient(ellipse 80% 40% at 50% 100%, rgba(255, 201, 224, 0.35), transparent 70%),
-    linear-gradient(180deg, #f4f1ff 0%, #eaf3ff 100%);
-  --landing-text-h: #1b1740;
-  --landing-text: #5b5b80;
-  --landing-card-bg: rgba(255, 255, 255, 0.65);
-  --landing-card-border: rgba(109, 74, 255, 0.18);
-  --landing-card-shadow: 0 8px 24px -8px rgba(109, 74, 255, 0.25), 0 2px 10px -2px rgba(59, 130, 246, 0.15);
+     Softened lavender/slate background with gentle tinting rather than
+     high-luminance bleached white */
+  --landing-bg: radial-gradient(ellipse 80% 40% at 50% 100%, rgba(220, 180, 205, 0.22), transparent 70%),
+    linear-gradient(180deg, #e4e2f3 0%, #d8e2f0 100%);
+  --landing-text-h: #171836;
+  --landing-text: #4a4c6a;
+  --landing-card-bg: rgba(255, 255, 255, 0.82);
+  --landing-card-border: rgba(109, 74, 255, 0.15);
+  --landing-card-shadow: 0 6px 20px -6px rgba(50, 40, 90, 0.12), 0 2px 8px -2px rgba(50, 40, 90, 0.08);
   /* Alternating section-band tints (lavender / sky / white-to-lilac) - see
      .landing-section-tint-a/b/c in landing.css. */
-  --landing-tint-a: rgba(244, 241, 255, 0.9);
-  --landing-tint-b: rgba(234, 243, 255, 0.9);
-  --landing-tint-c: rgba(247, 240, 255, 0.6);
-  --landing-grid-line: rgba(109, 74, 255, 0.16);
+  --landing-tint-a: rgba(228, 226, 245, 0.8);
+  --landing-tint-b: rgba(218, 228, 245, 0.8);
+  --landing-tint-c: rgba(232, 225, 245, 0.5);
+  --landing-grid-line: rgba(109, 74, 255, 0.12);
   /* The pixel-eye's own aurora glow backdrop - see .eye-hero-glow in
      landing-hero.css and .camera-idle-face::before in camera-stage.css. */
-  --eye-glow: radial-gradient(circle, #c7b6ff 0%, #9fd3ff 55%, transparent 75%);
-  --blob-lilac: #c7b6ff;
-  --blob-sky: #9fd3ff;
-  --blob-mint: #a8eedd;
-  --blob-pink: #ffc9e0;
+  --eye-glow: radial-gradient(circle, rgba(180, 160, 250, 0.4) 0%, rgba(140, 190, 250, 0.25) 50%, transparent 75%);
+  --blob-lilac: #b8a6f0;
+  --blob-sky: #92bfe6;
+  --blob-mint: #9ad8c8;
+  --blob-pink: #e8b6cc;
 
   /* --- Site-wide background pattern (light mode only) ---------------------
      An 8-bit-style pixel grid: fine 1px hairlines every 24px with a small
@@ -394,8 +382,8 @@
      `body` (so it actually paints - .app/.landing have no opaque
      background of their own to hide it behind) and merged into .landing's
      own background (landing.css) so the same grid shows through there too. */
-  --app-bg-dot: rgba(109, 74, 255, 0.08);
-  --app-bg-line: rgba(109, 74, 255, 0.07);
+  --app-bg-dot: rgba(109, 74, 255, 0.07);
+  --app-bg-line: rgba(109, 74, 255, 0.06);
 
   /* Tells the BROWSER (not just this page's own CSS) that the active look
      is light - native form controls and scrollbars then render in their
