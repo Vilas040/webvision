@@ -335,8 +335,11 @@
     transition: width var(--duration-base) var(--ease-standard);
   }
   .app-shell-body {
+    width: auto;
     margin-left: 220px;
-    transition: margin-left var(--duration-base) var(--ease-standard);
+    margin-right: 220px;
+    transition: margin-left var(--duration-base) var(--ease-standard),
+      margin-right var(--duration-base) var(--ease-standard);
   }
   .app-nav-label {
     position: static;
@@ -606,5 +609,11 @@
 @media (min-width: 1200px) {
   .app-shell-body.app-shell-body-sidebar-collapsed {
     margin-left: 64px;
+    margin-right: 64px;
+  }
+  .app-shell-body.app-shell-body-driver-mode {
+    margin-left: 0;
+    margin-right: 0;
+    width: 100%;
   }
 }
