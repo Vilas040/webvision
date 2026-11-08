@@ -24,6 +24,15 @@ const commonProps = {
   "aria-hidden": "true",
 };
 
+export function HomeIcon({ className }) {
+  return (
+    <svg {...commonProps} className={className}>
+      <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20v-9.5z" />
+      <path d="M9 21v-7a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v7" />
+    </svg>
+  );
+}
+
 export function CameraIcon({ className }) {
   return (
     <svg {...commonProps} className={className}>

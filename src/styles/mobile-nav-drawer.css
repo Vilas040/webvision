@@ -128,6 +128,21 @@
   flex-shrink: 0;
 }
 
+.mobile-nav-drawer-badge {
+  margin-left: auto;
+  padding: 1px 6px;
+  font-size: 9px;
+  font-family: var(--font-mono, monospace);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-mild-fill) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-mild) 35%, transparent);
+  color: var(--color-mild);
+  text-transform: uppercase;
+}
+
 .mobile-nav-drawer-footer {
   margin-top: auto;
   padding-top: var(--space-3);

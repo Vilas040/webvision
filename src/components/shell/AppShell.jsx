@@ -5,6 +5,7 @@ import ThemeToggle from "../ThemeToggle.jsx";
 import AccountMenu from "../auth/AccountMenu.jsx";
 import MobileNavDrawer from "./MobileNavDrawer.jsx";
 import {
+  HomeIcon,
   CameraIcon,
   ChartIcon,
   ClockIcon,
@@ -33,9 +34,10 @@ function readStoredCollapsed() {
 // exactly one per breakpoint, same "render twice, hide one" technique
 // already used elsewhere in this app (e.g. the compact video-overlay
 // gauge vs. the full sidebar gauge, live-gauge.css). `type: "page"` items
-// navigate via `onNavigate`; `type: "action"` items (Driver mode,
+// navigate via `onNavigate`; `type: "action"` items (Home, Driver mode,
 // Settings) call their own handler instead and never change `activePage`.
 const NAV_ITEMS = [
+  { id: "home", label: "Home", shortLabel: "Home", icon: HomeIcon, type: "action" },
   { id: "live", label: "Live", shortLabel: "Live", icon: CameraIcon, type: "page" },
   { id: "analytics", label: "Session analytics", shortLabel: "Analytics", icon: ChartIcon, type: "page" },
   { id: "history", label: "History", shortLabel: "History", icon: ClockIcon, type: "page" },
@@ -44,10 +46,9 @@ const NAV_ITEMS = [
 ];
 
 // The bottom tab bar (<768px) only ever holds the 4 items named in the
-// redesign spec - Driver mode stays reachable from the in-flow control
-// bar under the camera instead (same as desktop), so it doesn't also
-// compete for space in the one-row mobile bar.
-const BOTTOM_TAB_ITEMS = NAV_ITEMS.filter((item) => item.id !== "driver-mode");
+// redesign spec - Driver mode and Home stay reachable from the in-flow
+// controls and the mobile nav drawer, so they don't crowd the mobile tab bar.
+const BOTTOM_TAB_ITEMS = NAV_ITEMS.filter((item) => item.id !== "driver-mode" && item.id !== "home");
 
 // One nav item, shared by the sidebar and the bottom tab bar. The
 // hover/focus tooltip (`.app-nav-tooltip`) is only ever actually visible
@@ -127,7 +128,8 @@ export default function AppShell({
   }, [activePage]);
 
   function handleNavClick(item) {
-    if (item.type === "page") onNavigate(item.id);
+    if (item.id === "home") onLogoClick?.();
+    else if (item.type === "page") onNavigate(item.id);
     else if (item.id === "driver-mode") onOpenDriverMode();
     else if (item.id === "settings") onOpenSettings();
   }

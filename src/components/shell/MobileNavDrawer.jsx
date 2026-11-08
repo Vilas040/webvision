@@ -145,7 +145,8 @@ export default function MobileNavDrawer({
                 onClick={() => onNavClick(item)}
               >
                 <Icon className="mobile-nav-drawer-icon" />
-                {item.label}
+                <span>{item.label}</span>
+                {item.badge && <span className="mobile-nav-drawer-badge">{item.badge}</span>}
               </button>
             );
           })}
