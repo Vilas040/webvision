@@ -924,8 +924,7 @@
 }
 
 .history-mobile-detail-nav,
-.history-mobile-back-btn,
-.history-mobile-session-picker {
+.history-mobile-back-btn {
   display: none;
 }
 
@@ -941,10 +940,8 @@
   .history-mobile-detail-nav {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
-    flex-wrap: wrap;
     width: 100%;
   }
 
@@ -966,36 +963,6 @@
   .history-mobile-back-btn:hover {
     background: var(--surface);
     border-color: var(--color-primary);
-  }
-
-  .history-mobile-session-picker {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1;
-    min-width: 180px;
-  }
-
-  .history-mobile-picker-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  .history-mobile-picker-select {
-    flex: 1;
-    min-width: 0;
-    height: 34px;
-    padding: 0 8px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-h);
-    font-size: 12px;
-    font-weight: 500;
-    outline: none;
-    cursor: pointer;
   }
 
   /* History grid responsive toggle by data-mobile-view */

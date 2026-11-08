@@ -153,7 +153,7 @@ async function main() {
     const sidebar = document.querySelector('.history-sidebar');
     const mainContent = document.querySelector('.history-main-content');
     const backBtn = document.querySelector('.history-mobile-back-btn');
-    const picker = document.querySelector('.history-mobile-session-picker');
+    const hasPicker = !!document.querySelector('.history-mobile-session-picker');
     const actions = document.querySelector('.session-detail-actions');
     const actionBtns = Array.from(document.querySelectorAll('.session-detail-actions .btn'));
 
@@ -162,7 +162,7 @@ async function main() {
       sidebarVisible: sidebar ? window.getComputedStyle(sidebar).display !== 'none' : false,
       mainContentVisible: mainContent ? window.getComputedStyle(mainContent).display !== 'none' : false,
       backBtnBox: getR(backBtn),
-      pickerBox: getR(picker),
+      hasPicker,
       actionsBox: getR(actions),
       actionBtnsBoxes: actionBtns.map(b => ({
         text: b.textContent.trim(),
@@ -171,6 +171,13 @@ async function main() {
     };
   });
   console.log('Details View Metrics:', detailsViewMetrics);
+
+  if (detailsViewMetrics.hasPicker) {
+    console.error('FAIL: Switch dropdown picker should be removed!');
+    process.exit(1);
+  } else {
+    console.log('PASS: Switch dropdown picker is removed!');
+  }
 
   if (detailsViewMetrics.sidebarVisible) {
     console.error('FAIL: Sidebar should be hidden in details view!');

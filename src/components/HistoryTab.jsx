@@ -505,8 +505,8 @@ function SessionDetail({
 
   return (
     <div className="session-detail-wrapper">
-      <div className="history-mobile-detail-nav">
-        {onBackToList && (
+      {onBackToList && (
+        <div className="history-mobile-detail-nav">
           <button
             type="button"
             className="history-mobile-back-btn"
@@ -516,34 +516,8 @@ function SessionDetail({
             <ArrowLeftIcon className="session-icon-xs" />
             <span>All sessions ({sessions?.length || 0})</span>
           </button>
-        )}
-
-        {sessions && sessions.length > 1 && (
-          <div className="history-mobile-session-picker">
-            <label htmlFor="history-session-picker" className="history-mobile-picker-label">
-              Switch:
-            </label>
-            <select
-              id="history-session-picker"
-              className="history-mobile-picker-select"
-              value={session.id}
-              onChange={(e) => onSelect && onSelect(e.target.value)}
-            >
-              {sessions.map((s, idx) => {
-                const { peak } = computeScoreStats(s.samples);
-                const label = severityLabelFor(peak);
-                const dateStr = formatSessionDate(s.startTime);
-                const timeStr = formatSessionTime(s.startTime);
-                return (
-                  <option key={s.id} value={s.id}>
-                    {idx === 0 ? "Latest: " : ""}{dateStr} {timeStr} • {label}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="session-detail-header-card">
         <div className="session-detail-info">
