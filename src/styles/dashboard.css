@@ -923,7 +923,6 @@
   flex: 1 1 auto;
 }
 
-.history-mobile-tabs,
 .history-mobile-detail-nav,
 .history-mobile-back-btn,
 .history-mobile-session-picker {
@@ -939,60 +938,6 @@
 }
 
 @media (max-width: 900px) {
-  .history-mobile-tabs {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 3px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-full);
-    margin-bottom: var(--space-3);
-    width: 100%;
-    box-sizing: border-box;
-    flex-shrink: 0;
-  }
-
-  .history-mobile-tab {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 7px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--muted);
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-full);
-    cursor: pointer;
-    transition: all var(--duration-fast) var(--ease-standard);
-    white-space: nowrap;
-  }
-
-  .history-mobile-tab:hover:not(:disabled) {
-    color: var(--text-h);
-  }
-
-  .history-mobile-tab.active {
-    background: var(--surface);
-    color: var(--color-primary);
-    box-shadow: var(--shadow-sm);
-  }
-
-  .history-mobile-tab:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .history-mobile-tab-icon {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-  }
-
   .history-mobile-detail-nav {
     display: flex;
     align-items: center;
@@ -1063,7 +1008,11 @@
 
   .history-grid[data-mobile-view="sessions"] .history-sidebar .session-list-scroll {
     overflow-y: visible !important;
+    overflow-x: visible !important;
+    overscroll-behavior: auto !important;
+    height: auto !important;
     max-height: none !important;
+    touch-action: pan-y !important;
   }
 
   .history-grid[data-mobile-view="sessions"] .history-main-content {
@@ -1115,6 +1064,7 @@
     padding: 8px 10px 8px 12px !important;
     gap: 5px !important;
     border-radius: var(--radius-md) !important;
+    touch-action: pan-y !important;
   }
 
   .session-card-date {

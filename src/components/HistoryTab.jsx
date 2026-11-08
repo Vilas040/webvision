@@ -239,32 +239,6 @@ export default function HistoryTab({ refreshKey, ownerId, onGoToLive }) {
 
   return (
     <div className="history-tab-container">
-      {sessions && sessions.length > 0 && (
-        <div className="history-mobile-tabs" role="tablist" aria-label="History view mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileView === "sessions"}
-            className={`history-mobile-tab ${mobileView === "sessions" ? "active" : ""}`}
-            onClick={() => setMobileView("sessions")}
-          >
-            <ClockIcon className="history-mobile-tab-icon" />
-            <span>Sessions ({sessions.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileView === "details"}
-            className={`history-mobile-tab ${mobileView === "details" ? "active" : ""}`}
-            onClick={() => setMobileView("details")}
-            disabled={!selectedSession}
-          >
-            <ChartIcon className="history-mobile-tab-icon" />
-            <span>Details & Analytics</span>
-          </button>
-        </div>
-      )}
-
       <div className="history-grid" data-mobile-view={mobileView}>
         {actionError && <p className="storage-error">{actionError}</p>}
 

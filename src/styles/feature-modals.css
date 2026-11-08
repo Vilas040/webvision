@@ -463,13 +463,22 @@ body.modal-open .aurora-noise {
     padding: 0;
   }
 
+  .feature-modal-history .history-tab-container {
+    height: auto !important;
+    min-height: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
   .feature-modal-history .history-grid {
     display: flex;
     flex-direction: column;
-    height: auto;
-    min-height: 100%;
-    max-height: none;
-    overflow-y: visible;
+    height: auto !important;
+    min-height: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
     padding: var(--space-3);
     gap: var(--space-4);
   }
@@ -478,6 +487,21 @@ body.modal-open .aurora-noise {
     height: auto;
     max-height: none;
     flex-shrink: 0;
+  }
+
+  .feature-modal-history .session-list-scroll {
+    overflow-y: visible !important;
+    overflow-x: visible !important;
+    overscroll-behavior: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    touch-action: pan-y !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+
+  .feature-modal-history .session-list-item {
+    touch-action: pan-y !important;
   }
 
   .feature-modal-history .history-main-content {

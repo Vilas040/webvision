@@ -28,7 +28,7 @@ async function main() {
           const tx = db.transaction('sessions', 'readwrite');
           const store = tx.objectStore('sessions');
           
-          for (let i = 1; i <= 6; i++) {
+          for (let i = 1; i <= 12; i++) {
             store.put({
               id: 'mock-session-' + i,
               startTime: Date.now() - i * 3600000,
@@ -71,26 +71,37 @@ async function main() {
   await historyBtn.click();
   await page.waitForTimeout(600);
 
-  // 2. Verify Mobile Tabs in Sessions View
-  console.log('\n--- Checking Mobile Sessions View ---');
+  // 2. Verify Mobile Sessions View & Absence of Redundant Tabs
+  console.log('\n--- Checking Mobile Sessions View & No Redundant Tabs ---');
   const sessionsViewMetrics = await page.evaluate(() => {
     const tabs = document.querySelector('.history-mobile-tabs');
     const sidebar = document.querySelector('.history-sidebar');
     const mainContent = document.querySelector('.history-main-content');
     const items = document.querySelectorAll('.session-list-item');
     const firstItem = items[0];
+    const body = document.querySelector('.feature-modal-body');
 
     const getR = el => el ? el.getBoundingClientRect() : null;
     return {
-      tabsBox: getR(tabs),
+      hasTabs: !!tabs,
       sidebarBox: getR(sidebar),
       sidebarVisible: sidebar ? window.getComputedStyle(sidebar).display !== 'none' : false,
       mainContentVisible: mainContent ? window.getComputedStyle(mainContent).display !== 'none' : false,
       itemCount: items.length,
       firstItemBox: getR(firstItem),
+      bodyScrollTopBefore: body ? body.scrollTop : 0,
+      bodyScrollHeight: body ? body.scrollHeight : 0,
+      bodyClientHeight: body ? body.clientHeight : 0,
     };
   });
   console.log('Sessions View Metrics:', sessionsViewMetrics);
+
+  if (sessionsViewMetrics.hasTabs) {
+    console.error('FAIL: Redundant .history-mobile-tabs should NOT exist in the DOM!');
+    process.exit(1);
+  } else {
+    console.log('PASS: Redundant tab bar is completely removed!');
+  }
 
   if (!sessionsViewMetrics.sidebarVisible) {
     console.error('FAIL: Sidebar should be visible in sessions view!');
@@ -102,6 +113,33 @@ async function main() {
   }
   console.log('PASS: Sessions view displays clean full-height list without nested scroll traps!');
   console.log(`PASS: Found ${sessionsViewMetrics.itemCount} items, first item height: ${sessionsViewMetrics.firstItemBox?.height}px`);
+
+  // Test scrolling directly over a session item
+  console.log('\n--- Testing Wheel/Touch Scrolling Directly Over Session Cards ---');
+  const itemCenterX = sessionsViewMetrics.firstItemBox.x + sessionsViewMetrics.firstItemBox.width / 2;
+  const itemCenterY = sessionsViewMetrics.firstItemBox.y + sessionsViewMetrics.firstItemBox.height / 2;
+  
+  await page.mouse.move(itemCenterX, itemCenterY);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(400);
+
+  const scrollTopAfter = await page.evaluate(() => {
+    const body = document.querySelector('.feature-modal-body');
+    return body ? body.scrollTop : 0;
+  });
+  console.log(`Body scrollTop after scrolling over session item: ${scrollTopAfter}px`);
+  if (scrollTopAfter <= 0) {
+    console.error('FAIL: Body did not scroll when scrolling directly over the session card!');
+    process.exit(1);
+  }
+  console.log('PASS: Modal body scrolled smoothly when cursor/touch was directly over session item!');
+
+  // Scroll back to top
+  await page.evaluate(() => {
+    const body = document.querySelector('.feature-modal-body');
+    if (body) body.scrollTop = 0;
+  });
+  await page.waitForTimeout(200);
 
   await page.screenshot({ path: 'scripts/preview-output/history-mobile-sessions-view.png' });
 
@@ -218,3 +256,4 @@ main().catch(err => {
   console.error(err);
   process.exit(1);
 });
+
