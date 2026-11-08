@@ -1227,6 +1227,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     if (!isDriverMode) return undefined;
 
     window.scrollTo(0, 0);
+    document.documentElement.classList.add("driver-mode-no-scroll");
     document.body.classList.add("driver-mode-no-scroll");
     lockLandscapeOrientation();
 
@@ -1242,6 +1243,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
 
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.documentElement.classList.remove("driver-mode-no-scroll");
       document.body.classList.remove("driver-mode-no-scroll");
       exitFullscreen();
       unlockOrientation();

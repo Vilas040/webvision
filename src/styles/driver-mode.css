@@ -31,8 +31,12 @@
   min-height: 100dvh;
 }
 
+html.driver-mode-no-scroll,
 body.driver-mode-no-scroll {
-  overflow: hidden;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  height: 100% !important;
+  touch-action: none;
 }
 
 /* --- Always-dark palette ---------------------------------------------- */
@@ -176,6 +180,8 @@ body.driver-mode-no-scroll {
   inset: 0;
   z-index: 4;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
   background: radial-gradient(circle at 50% 40%, #161838 0%, #0c0e20 55%, #05060e 100%);
 }
 
