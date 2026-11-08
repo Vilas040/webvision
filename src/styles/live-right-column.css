@@ -151,12 +151,13 @@
 
 .metric-tile-raw-badge {
   margin-left: 4px;
-  font-size: 9px;
+  font-size: 11px;
+  font-weight: 600;
   text-transform: uppercase;
   color: var(--muted);
   background: var(--color-primary-soft);
   border-radius: var(--radius-sm);
-  padding: 1px 4px;
+  padding: 2px 6px;
 }
 
 /* --- Responsive --------------------------------------------------------- */

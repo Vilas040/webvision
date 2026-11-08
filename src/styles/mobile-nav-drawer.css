@@ -98,14 +98,15 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 var(--space-3);
   border: none;
   border-radius: var(--radius-md);
   background: none;
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: var(--text-sm);
+  font-size: 16px;
+  font-weight: 500;
   cursor: pointer;
   text-align: left;
 }
@@ -130,8 +131,8 @@
 
 .mobile-nav-drawer-badge {
   margin-left: auto;
-  padding: 1px 6px;
-  font-size: 9px;
+  padding: 2px 7px;
+  font-size: 11px;
   font-family: var(--font-mono, monospace);
   font-weight: 700;
   letter-spacing: 0.06em;

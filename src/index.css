@@ -207,15 +207,15 @@
      overrides every one of these to its own smaller whole-px step instead.
      14px is the floor for any real, readable text anywhere on the site. */
   /* Fluid whole-pixel / clamp scale for smooth responsive sizing */
-  --text-xs: clamp(12px, 0.8vw + 10px, 14px);
-  --text-sm: clamp(13px, 0.9vw + 11px, 16px);
-  --text-base: clamp(15px, 1vw + 12px, 18px);
-  --text-md: clamp(17px, 1.2vw + 13px, 20px);
-  --text-lg: clamp(19px, 1.5vw + 14px, 24px);
-  --text-xl: clamp(22px, 2.2vw + 15px, 32px);
-  --text-2xl: clamp(26px, 3vw + 17px, 40px);
-  --text-3xl: clamp(32px, 4vw + 20px, 56px);
-  --text-4xl: clamp(38px, 6vw + 20px, 80px);
+  --text-xs: clamp(13px, 0.9vw + 11px, 15px);
+  --text-sm: clamp(15px, 1vw + 12px, 17px);
+  --text-base: clamp(17px, 1.1vw + 13px, 20px);
+  --text-md: clamp(19px, 1.3vw + 15px, 23px);
+  --text-lg: clamp(22px, 1.6vw + 16px, 27px);
+  --text-xl: clamp(26px, 2.2vw + 18px, 35px);
+  --text-2xl: clamp(30px, 3vw + 20px, 43px);
+  --text-3xl: clamp(36px, 4vw + 22px, 58px);
+  --text-4xl: clamp(44px, 6vw + 24px, 82px);
 
   /* --- Motion -----------------------------------------------------------------
      Three durations cover everything animated in this app - buttons/hovers
