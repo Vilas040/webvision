@@ -14,6 +14,7 @@
    animation - the three properties below only ever move once per
    scroll/un-scroll, never in a loop. */
 .site-header {
+  position: -webkit-sticky;
   position: sticky;
   top: 0;
   z-index: 40;
@@ -27,9 +28,11 @@
   border-bottom: 1px solid transparent;
   background: transparent;
   backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transition: background var(--duration-base) var(--ease-standard),
     border-color var(--duration-base) var(--ease-standard),
-    backdrop-filter var(--duration-base) var(--ease-standard);
+    backdrop-filter var(--duration-base) var(--ease-standard),
+    box-shadow var(--duration-base) var(--ease-standard);
 }
 /* One of the few places that uses backdrop-filter, intentionally kept
    rare per the "used sparingly" guidance from an earlier redesign pass. */
@@ -37,6 +40,19 @@
   border-bottom-color: var(--border);
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* On phones/tablets, keep the header fixed with an opaque solid surface background
+   when scrolled so hero graphics, text, and cards never bleed through. */
+@media (max-width: 900px) {
+  .site-header-scrolled {
+    background: var(--surface) !important;
+    border-bottom: 1px solid var(--border) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: var(--shadow-sm);
+  }
 }
 
 /* The app view's own header (see AppShell.jsx's `solid` prop) - fully

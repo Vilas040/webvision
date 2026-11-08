@@ -121,11 +121,21 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
 
   useEffect(() => {
     function handleScroll() {
-      setScrolled(window.scrollY > 8);
+      const scrollY =
+        window.scrollY ||
+        document.documentElement?.scrollTop ||
+        document.body?.scrollTop ||
+        document.getElementById("root")?.scrollTop ||
+        0;
+      setScrolled(scrollY > 4);
     }
     handleScroll(); // in case the page loads already scrolled (e.g. a hash link)
     window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    document.addEventListener("scroll", handleScroll, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      document.removeEventListener("scroll", handleScroll, { capture: true });
+    };
   }, []);
 
   return (
