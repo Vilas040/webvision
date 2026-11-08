@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { formatDuration } from "../../utils/format.js";
 import MiniSparkline from "./MiniSparkline.jsx";
 import RecentEventsFeed from "./RecentEventsFeed.jsx";
-import { ClockIcon, MoonIcon, TargetIcon } from "../icons/Icons.jsx";
+import { ClockIcon, MoonIcon, TargetIcon, ChevronDownIcon } from "../icons/Icons.jsx";
 
 // "Session at a glance" - the Live page's left column (desktop). Every
 // value here is either already computed in AppView (sessionStartTime,
@@ -38,6 +38,14 @@ export default function LiveLeftColumn({
   eyeBreakProgressPercent,
 }) {
   const elapsedSeconds = useElapsedSeconds(sessionStartTime, sessionActive);
+  const [eventsOpen, setEventsOpen] = useState(false);
+
+  const knownEventTypes = ["microsleep", "yawn", "alert", "forecastWarning", "eyeBreakDone", "eyeBreakSkipped"];
+  const eventRowsCount = (liveEvents ?? []).filter((e) => knownEventTypes.includes(e.type)).length;
+  const episodeRowsCount = (liveDistractionEpisodes ?? []).length;
+  const eventCount = eventRowsCount + episodeRowsCount;
+  const hasCritical = (liveEvents ?? []).some((e) => e.type === "microsleep");
+  const hasAlert = (liveEvents ?? []).some((e) => e.type === "alert");
 
   if (!sessionStartTime) {
     return (
@@ -122,16 +130,50 @@ export default function LiveLeftColumn({
         </div>
       </div>
 
-      <div className="card live-left-card live-left-card-grow">
-        <div className="panel-header">
-          <ClockIcon className="panel-header-icon" />
-          <h3 className="panel-header-title">Recent events</h3>
-        </div>
-        <RecentEventsFeed
-          events={liveEvents}
-          distractionEpisodes={liveDistractionEpisodes}
-          sessionStartTime={sessionStartTime}
-        />
+      <div className={`card live-left-card live-events-collapsible-card${eventsOpen ? " is-expanded" : ""}`}>
+        <button
+          type="button"
+          className="recent-events-trigger-btn"
+          onClick={() => setEventsOpen((prev) => !prev)}
+          aria-expanded={eventsOpen}
+          aria-controls="recent-events-drawer"
+          aria-label={eventsOpen ? "Hide recent events" : "View recent events"}
+        >
+          <div className="recent-events-trigger-left">
+            <ClockIcon className="panel-header-icon" />
+            <span className="panel-header-title">Recent events</span>
+            {eventCount > 0 ? (
+              <span className={`recent-events-pill-count${hasCritical ? " recent-events-pill-critical" : hasAlert ? " recent-events-pill-alert" : ""}`}>
+                {eventCount}
+              </span>
+            ) : (
+              <span className="recent-events-pill-idle">None yet</span>
+            )}
+          </div>
+          <div className="recent-events-trigger-right">
+            <span className="recent-events-trigger-action">
+              {eventsOpen ? "Hide" : "View"}
+            </span>
+            <ChevronDownIcon className={`recent-events-chevron${eventsOpen ? " is-expanded" : ""}`} />
+          </div>
+        </button>
+
+        {eventsOpen && (
+          <div id="recent-events-drawer" className="recent-events-collapsible-body">
+            <RecentEventsFeed
+              events={liveEvents}
+              distractionEpisodes={liveDistractionEpisodes}
+              sessionStartTime={sessionStartTime}
+            />
+            <button
+              type="button"
+              className="recent-events-collapse-footer-btn"
+              onClick={() => setEventsOpen(false)}
+            >
+              Hide events
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

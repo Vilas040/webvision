@@ -497,6 +497,186 @@
   stroke: var(--color-primary);
 }
 
+/* --- Recent events collapsible button card -------------------------------- */
+.live-events-collapsible-card {
+  padding: 0 !important;
+  overflow: hidden;
+  transition: all var(--duration-base) var(--ease-standard);
+}
+
+.recent-events-trigger-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-5);
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-height: 52px;
+  gap: var(--space-2);
+  border-radius: var(--radius-lg);
+  transition: background var(--duration-fast) var(--ease-standard);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.recent-events-trigger-btn:hover {
+  background: var(--color-primary-soft, rgba(139, 92, 246, 0.08));
+}
+
+.recent-events-trigger-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.recent-events-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.recent-events-trigger-left .panel-header-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.recent-events-trigger-left .panel-header-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.recent-events-trigger-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.recent-events-trigger-action {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-primary);
+  letter-spacing: 0.01em;
+}
+
+.recent-events-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  transition: transform var(--duration-base) var(--ease-standard);
+  flex-shrink: 0;
+}
+
+.recent-events-chevron.is-expanded {
+  transform: rotate(180deg);
+  color: var(--color-primary);
+}
+
+.recent-events-pill-count {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.recent-events-pill-count.recent-events-pill-critical {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  animation: recent-events-pill-pulse 2s infinite;
+}
+
+.recent-events-pill-count.recent-events-pill-alert {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+@keyframes recent-events-pill-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0);
+  }
+}
+
+.recent-events-pill-idle {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.recent-events-collapsible-body {
+  padding: 0 var(--space-4) var(--space-4);
+  border-top: 1px solid var(--border);
+  animation: recent-events-expand var(--duration-base) var(--ease-standard);
+}
+
+@keyframes recent-events-expand {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.recent-events-collapse-footer-btn {
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: 8px var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  transition: all var(--duration-fast) var(--ease-standard);
+  min-height: 38px;
+}
+
+.recent-events-collapse-footer-btn:hover {
+  color: var(--text-h);
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+
+@media (max-width: 767px) {
+  .recent-events-trigger-btn {
+    min-height: 52px;
+    padding: var(--space-3) var(--space-4);
+  }
+  .recent-events-scroll {
+    max-height: 240px;
+  }
+}
+
 /* --- Recent events feed --------------------------------------------------- */
 .recent-events-empty {
   color: var(--muted);

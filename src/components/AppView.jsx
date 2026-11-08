@@ -1318,6 +1318,8 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       // same display-only contract as every other forceX here.
       forceCalibrationStatus: (status, secondsLeft = 0) =>
         setDebugOverride((prev) => ({ ...prev, calibrationStatus: status, calibrationSecondsLeft: secondsLeft })),
+      forceSessionStartTime: (time) => setDebugOverride((prev) => ({ ...prev, sessionStartTime: time })),
+      forceLiveEvents: (events) => setDebugOverride((prev) => ({ ...prev, liveEvents: events })),
       // Substitutes only the eye-break toast/row's DISPLAYED values (see
       // the effectiveEyeBreak* variables below) - never the real
       // scheduler, same "display-only override" contract as every other
@@ -2954,6 +2956,11 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   const effectiveCalibrationSecondsLeft = debugOverride?.calibrationStatus
     ? debugOverride.calibrationSecondsLeft
     : calibrationSecondsLeft;
+  const effectiveSessionStartTime =
+    debugOverride?.sessionStartTime ??
+    sessionStartTime ??
+    (effectiveCalibrationStatus === "done" ? Date.now() - 60000 : null);
+  const effectiveLiveEvents = debugOverride?.liveEvents ?? liveEvents;
 
   return (
     <AppShell
@@ -2998,10 +3005,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
         <div className={activePage === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
           <div className={!(cameraState === "live" || cameraState === "no-face") ? "live-page-grid live-page-grid-idle" : "live-page-grid"}>
             <LiveLeftColumn
-              sessionStartTime={sessionStartTime}
-              sessionActive={sessionActive}
+              sessionStartTime={effectiveSessionStartTime}
+              sessionActive={sessionActive || effectiveCalibrationStatus === "done"}
               liveChartSamples={liveChartSamples}
-              liveEvents={liveEvents}
+              liveEvents={effectiveLiveEvents}
               liveDistractionEpisodes={liveDistractionEpisodes}
               fatigueState={effectiveFatigueState}
               fatigueStateClass={effectiveFatigueStateClass}
