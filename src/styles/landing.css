@@ -73,7 +73,7 @@
    The bar itself (sticky/scrolled background, height, padding) is now the
    shared Header component - see styles/header.css (.site-header*). What's
    left here is just the landing page's own content for that header's
-   `center` slot: the plain nav links and MobileNav's trigger/sheet. */
+   `center` slot: the plain nav links and header action items. */
 .landing-nav {
   display: flex;
   gap: var(--space-4);
@@ -96,19 +96,17 @@
   color: var(--text-h);
 }
 
-/* --- Mobile nav ------------------------------------------------------------
-   Exactly one of .landing-nav / .mobile-nav is ever visible - never both,
-   never neither. 900px matches the one mobile/desktop breakpoint used
-   throughout this redesign (see the hero and live-layout.css). */
-.mobile-nav {
-  display: none;
+.landing-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
+
 @media (max-width: 900px) {
   .landing-nav {
     display: none;
   }
-  .mobile-nav {
-    display: block;
+  .landing-header-actions {
     margin-left: auto;
   }
 }
@@ -127,151 +125,6 @@
     padding: 0 6px;
     font-size: 11px;
     min-height: 34px;
-  }
-  .mobile-nav-trigger {
-    min-height: 36px;
-    min-width: 36px;
-    width: 36px;
-    height: 36px;
-  }
-}
-
-.mobile-nav-trigger {
-  min-height: 44px;
-  min-width: 44px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-h);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-standard);
-  /* Keeps this above the sheet (z-index: 16) within their shared LOCAL
-     stacking context (the shared .site-header's own, see header.css) -
-     purely a same-context
-     ordering nicety. It does NOT protect this button from the backdrop,
-     which is portaled out to document.body and so is compared at a
-     different level entirely - see the layout-based fix on
-     .mobile-nav-backdrop's own `top` above for how that's actually
-     handled. */
-  position: relative;
-  z-index: 20;
-}
-.mobile-nav-trigger:hover,
-.mobile-nav-trigger:focus-visible {
-  border-color: var(--color-primary);
-}
-/* Light mode only: white glass instead of a flat --surface circle,
-   matching every other card-like surface on the landing page. */
-:root[data-theme="light"] .mobile-nav-trigger {
-  background: var(--landing-card-bg);
-  border-color: var(--landing-card-border);
-  backdrop-filter: blur(10px);
-}
-.mobile-nav-trigger svg {
-  width: 20px;
-  height: 20px;
-}
-
-/* A dim (not transparent) backdrop - unlike SettingsDrawer's invisible
-   click-catcher, this sheet covers the top of the whole page rather than
-   anchoring next to a small icon, so a slight dim helps it read as "in
-   front of" the hero instead of just floating over it. Only `opacity` is
-   ever animated (see the keyframes below) - the background color itself
-   is a static value. */
-.mobile-nav-backdrop {
-  position: fixed;
-  /* Starts below the topbar's own row (80px comfortably clears its
-     measured height - ~69px at <=430px, ~77px above that - at every
-     tested width) instead of a full inset: 0. This is a LAYOUT fix, not
-     a z-index one, for a real stacking problem: this backdrop is
-     portaled to document.body (see the comment on it in MobileNav.jsx),
-     which puts it in the ROOT stacking context, competing there against
-     .page-enter's OWN z-index (2, see transition.css) - the trigger
-     button's local z-index (set below) only orders it among siblings
-     INSIDE the shared .site-header's local stacking context, so it can never
-     "win" against a portaled element compared at the root level instead,
-     however high it's set. Keeping the backdrop out of the topbar's row
-     entirely sidesteps that fight rather than chasing z-index numbers
-     that would just as easily break again the next time something else
-     gets portaled. */
-  top: 80px;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  border: none;
-  background: rgba(5, 4, 10, 0.55);
-  cursor: default;
-  z-index: 15;
-}
-.mobile-nav-backdrop-enter {
-  animation: mobile-nav-backdrop-in var(--duration-base) var(--ease-standard) both;
-}
-.mobile-nav-backdrop-leaving {
-  animation: mobile-nav-backdrop-in var(--duration-base) var(--ease-standard) reverse both;
-}
-@keyframes mobile-nav-backdrop-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.mobile-nav-sheet {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 16;
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-3) calc(var(--space-5) + var(--safe-right)) calc(var(--space-4) + var(--safe-bottom))
-    calc(var(--space-5) + var(--safe-left));
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-}
-/* Light mode only: same white-glass treatment as the trigger above. */
-:root[data-theme="light"] .mobile-nav-sheet {
-  background: var(--landing-card-bg);
-  border-bottom-color: var(--landing-card-border);
-  backdrop-filter: blur(10px);
-}
-.mobile-nav-sheet a {
-  color: var(--text);
-  text-decoration: none;
-  font-size: var(--text-md);
-  font-weight: 600;
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--border);
-}
-.mobile-nav-sheet a:last-child {
-  border-bottom: none;
-}
-.mobile-nav-sheet a:hover,
-.mobile-nav-sheet a:focus-visible {
-  color: var(--text-h);
-}
-.mobile-nav-sheet-enter {
-  animation: mobile-nav-sheet-in var(--duration-base) var(--ease-standard) both;
-}
-.mobile-nav-sheet-leaving {
-  animation: mobile-nav-sheet-in var(--duration-base) var(--ease-standard) reverse both;
-}
-@keyframes mobile-nav-sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 

@@ -17,7 +17,6 @@ import FeatureGrid from "../components/landing/FeatureGrid.jsx";
 import SpotlightCard from "../components/landing/SpotlightCard.jsx";
 import PrivacyCounter from "../components/landing/PrivacyCounter.jsx";
 import Footer from "../components/landing/Footer.jsx";
-import MobileNav from "../components/landing/MobileNav.jsx";
 import DriverModeSection from "../components/landing/DriverModeSection.jsx";
 import DriverSetupModal from "../components/live/driver/DriverSetupModal.jsx";
 import { SCROLL_REVEAL_VIEWPORT } from "../utils/motionViewport.js";
@@ -144,33 +143,30 @@ export default function LandingPage({ onLaunch, onLaunchDriverMode, onOpenAuth, 
         scrolled={scrolled}
         center={
           <>
-            {/* Exactly one of these two is ever visible - CSS
-                (landing.css) shows the plain nav at >=900px and
-                MobileNav below that, rather than swapping which one is
-                in the JSX tree. */}
             <nav className="landing-nav" aria-label="Page sections">
               <a href="#how-it-works">How it works</a>
               <a href="#driver-mode">Driver mode</a>
               <a href="#privacy">Privacy</a>
             </nav>
-            <MobileNav />
-            {isSignedInOrGuest ? (
-              <AccountMenu
-                variant="compact"
-                currentUser={currentUser}
-                isGuest={isGuest}
-                onOpenSession={() => setSessionAnalyticsOpen(true)}
-                onOpenHistory={() => setHistoryOpen(true)}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onOpenProfile={currentUser ? () => setProfileOpen(true) : undefined}
-                onSignOut={signOut}
-                onCreateAccount={() => onOpenAuth("signup")}
-              />
-            ) : (
-              <button type="button" className="btn btn-secondary auth-header-signin-btn" onClick={() => onOpenAuth("signin")}>
-                Sign in
-              </button>
-            )}
+            <div className="landing-header-actions">
+              {isSignedInOrGuest ? (
+                <AccountMenu
+                  variant="compact"
+                  currentUser={currentUser}
+                  isGuest={isGuest}
+                  onOpenSession={() => setSessionAnalyticsOpen(true)}
+                  onOpenHistory={() => setHistoryOpen(true)}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenProfile={currentUser ? () => setProfileOpen(true) : undefined}
+                  onSignOut={signOut}
+                  onCreateAccount={() => onOpenAuth("signup")}
+                />
+              ) : (
+                <button type="button" className="btn btn-secondary auth-header-signin-btn" onClick={() => onOpenAuth("signin")}>
+                  Sign in
+                </button>
+              )}
+            </div>
           </>
         }
       />

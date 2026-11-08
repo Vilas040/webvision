@@ -612,8 +612,7 @@ textarea,
 button.btn,
 [role="button"],
 .app-nav-item,
-.auth-tab,
-.mobile-nav-trigger {
+.auth-tab {
   min-height: 44px;
 }
 
