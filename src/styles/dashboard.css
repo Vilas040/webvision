@@ -29,6 +29,7 @@
 }
 .tab-panel {
   animation: fade-in var(--duration-base) var(--ease-standard);
+  width: 100%;
 }
 
 /* --- Summary cards ------------------------------------------------------ */

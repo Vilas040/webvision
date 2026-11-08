@@ -130,81 +130,65 @@
    measurement. */
 @media (min-width: 1200px) {
   .live-page-grid {
-    /* The center track is minmax(0, 1fr), not a bare 1fr - a bare `fr`
-       track's automatic minimum is its content's own min-content width
-       (e.g. the camera box's intrinsic size, or a wide alert banner's),
-       which let the whole grid - and the page - overflow horizontally
-       whenever that content couldn't shrink to fit. minmax(0, 1fr) lets
-       the track actually shrink to the available space instead. */
-    grid-template-columns: minmax(260px, 300px) minmax(0, 1fr) minmax(300px, 340px);
+    grid-template-columns: minmax(260px, 300px) minmax(440px, 1.4fr) minmax(300px, 340px);
+    align-items: start;
+    max-width: 1560px;
+    padding-inline: var(--space-5);
   }
-  /* Back to DOM order (left, center, right) side by side - the narrower
-     breakpoints' own stacking order above only applies there. */
+  /* Back to DOM order (left, center, right) side by side */
   .live-left-column,
   .live-page-grid > .live-page-center,
   .live-score-column {
     order: 0;
   }
-  /* The left column's cards are naturally shorter than the camera+toolbar
-     block beside them - stretching to match would leave an oddly tall
-     "Recent events" card with lots of empty space, so this keeps each
-     card its own natural height instead of forcing one. */
   .live-left-column {
     position: sticky;
     top: calc(var(--space-5) + 64px);
   }
 }
 
-/* --- Desktop: keep the camera + calibration/control panel within the
-   viewport (not idle - the welcome card has no footer competing with it
-   for space) -----------------------------------------------------------
-   .live-page-center's natural height is just "however tall its content
-   wants to be" (align-items: start above) - fine until the video's own
-   width-driven height (from its aspect-ratio, App.css) plus the Stepper
-   above it and the calibration/control footer below it (CameraStage.jsx)
-   together exceed the real viewport height at common desktop resolutions
-   (1920x1080, 1440x900), forcing a page scrollbar. This turns the whole
-   center column into a flex column with a real height budget, and makes
-   ONLY the video itself the flexible, shrinkable item: the Stepper and the
-   footer below always keep their own natural size (never compressed or
-   clipped), and the video absorbs however much height is actually left
-   over - no guessed fixed pixel budget for "the footer's height" needed,
-   so this keeps working for every state sharing this same video+footer
-   structure (calibration prompt, calibration running, monitoring) without
-   retuning a magic number per state. */
+/* --- Desktop: prominent camera stage and balanced 3-column alignment --- */
 @media (min-width: 1200px) {
   .live-page-grid:not(.live-page-grid-idle) > .live-page-center {
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 76px - var(--space-6));
-    max-height: calc(100dvh - 76px - var(--space-6));
-    min-height: 0;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
   }
   .live-page-grid:not(.live-page-grid-idle) > .live-page-center > .live-layout {
-    flex: 1 1 auto;
-    min-height: 0;
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    gap: var(--space-3);
   }
   .live-page-grid:not(.live-page-grid-idle) > .live-page-center .live-video-column {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-  /* .video-frame is normally display:inline-block, shrink-wrapped to
-     .video-wrapper's own width-driven size (camera-stage.css) - flex here
-     instead is what lets its height actually come from the space this
-     chain hands down, rather than from .video-wrapper's own content. */
-  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-frame {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  /* Container aspect-ratio controls the width-to-height proportion while
-     flex chain constraints bound the height, ensuring video and canvas scale together. */
-  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-wrapper {
-    max-height: 100%;
     width: 100%;
-    aspect-ratio: var(--video-aspect, 4 / 3);
+    max-width: 680px;
     margin: 0 auto;
+  }
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-frame {
+    width: 100%;
+    display: block;
+    flex: none;
+  }
+  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-wrapper {
+    width: 100%;
+    max-width: 680px;
+    aspect-ratio: var(--video-aspect, 4 / 3);
+    max-height: calc(100vh - 180px);
+    max-height: calc(100dvh - 180px);
+    margin: 0 auto;
+  }
+  .live-footer-controlbar {
+    margin-top: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .live-left-card-grow {
+    flex: none;
+  }
+  .recent-events-scroll {
+    max-height: 260px;
   }
 }
 

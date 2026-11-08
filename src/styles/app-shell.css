@@ -338,9 +338,8 @@
     width: auto;
     margin-left: 220px;
     margin-right: 0;
-    padding-right: 220px;
-    transition: margin-left var(--duration-base) var(--ease-standard),
-      padding-right var(--duration-base) var(--ease-standard);
+    padding-right: 0;
+    transition: margin-left var(--duration-base) var(--ease-standard);
   }
   .app-nav-label {
     position: static;
@@ -613,7 +612,7 @@
   .app-shell-body.app-shell-body-sidebar-collapsed {
     margin-left: 64px;
     margin-right: 0;
-    padding-right: 64px;
+    padding-right: 0;
   }
   .app-shell-body.app-shell-body-driver-mode {
     margin-left: 0;

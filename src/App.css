@@ -16,6 +16,7 @@
    driver-mode.css's own comment on why that's needed). */
 .app {
   box-sizing: border-box;
+  width: 100%;
 }
 
 /* --- Video area ---------------------------------------------------------- */
