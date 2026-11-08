@@ -382,7 +382,15 @@ export default function CameraStage({
           )}
 
           {cameraState === "live" && !faceDetected && !isDriverMode && (
-            <div className="face-not-detected-badge">No face detected</div>
+            <div
+              className={`face-not-detected-badge${
+                alertBannerOpen || eyeBreakPromptActive || Boolean(attentionAlertType) || Boolean(forecastWarning)
+                  ? " face-not-detected-badge-shifted"
+                  : ""
+              }`}
+            >
+              No face detected
+            </div>
           )}
 
           {/* Eye-break prompt - next priority after a fatigue toast (which

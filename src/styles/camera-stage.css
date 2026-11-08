@@ -52,21 +52,43 @@
   background: var(--color-high);
   color: var(--color-primary-contrast);
   white-space: nowrap;
+  z-index: 9;
+  transition: top var(--duration-fast) var(--ease-standard);
+}
+
+/* When an alert toast is open, shift the badge down so both are readable without collision */
+.video-wrapper:has(.alert-toast) .face-not-detected-badge,
+.face-not-detected-badge.face-not-detected-badge-shifted {
+  top: 56px;
 }
 
 /* The theme bulb - a stable sibling in CameraStage.jsx's video-wrapper, so
    it shows in every cameraState rather than being repeated per branch.
-   z-index clears both the alert toast (3, live-alert.css) and the compact
-   gauge overlay (2, live-layout.css) - set explicitly rather than relying
-   on DOM order, so it stays on top regardless of future reordering. The
-   idle/requesting/loading/denied/error .camera-overlay screens behind it
-   have no z-index of their own, so default stacking already puts a later
-   sibling like this above them too. */
+   On PC/desktop (>=768px), it stays in the top-right corner.
+   On mobile (<768px), it shifts to the bottom-right corner inside the video,
+   completely clearing the top area for notifications and alerts. */
 .video-theme-toggle {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
   z-index: 6;
+  transition: top var(--duration-fast) var(--ease-standard), bottom var(--duration-fast) var(--ease-standard);
+}
+
+@media (max-width: 767px) {
+  .video-theme-toggle {
+    top: auto;
+    bottom: var(--space-3);
+    right: var(--space-3);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .video-theme-toggle {
+    top: auto;
+    bottom: 10px;
+    right: 10px;
+  }
 }
 
 /* Covers the video area for every state that isn't "live" (idle,

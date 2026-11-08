@@ -309,15 +309,50 @@
   }
 }
 
-/* Responsive: at narrow mobile widths */
-@media (max-width: 480px) {
+/* Responsive: on mobile screens (<768px), theme toggle moves to bottom-right,
+   freeing the full width for alerts without any corner collision. */
+@media (max-width: 767px) {
   .alert-toast {
+    top: 10px;
     min-width: 0;
-    max-width: calc(100% - 70px);
+    width: max-content;
+    max-width: calc(100% - 24px);
     padding: 5px 10px 5px 8px;
     gap: var(--space-2);
   }
+  .alert-toast-body {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .alert-toast-title {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .alert-toast-message {
-    display: none; /* keep it ultra-compact on small phones */
+    display: none; /* keep it ultra-compact single line on phones */
+  }
+  .alert-toast-actions {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .alert-toast-dismiss {
+    padding: 0 8px;
+    height: 26px;
+    min-height: 26px;
+    font-size: 11px;
+  }
+  .alert-toast-silence {
+    padding: 0 8px;
+    height: 26px;
+    min-height: 26px;
+    font-size: 11px;
+  }
+  .alert-toast-btn {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
   }
 }
