@@ -35,27 +35,27 @@ export default function ProfileModal({ open, onClose, onAccountDeleted }) {
         aria-modal="true"
       >
         <div className="feature-modal-header">
-          <div className="feature-modal-header-text">
-            <div className="feature-modal-title-row">
-              <UserIcon className="feature-modal-icon" />
-              <h2 id="profile-modal-title" className="feature-modal-title">
-                Account profile
-              </h2>
+          <div className="feature-modal-header-content">
+            <div className="feature-modal-header-text">
+              <div className="feature-modal-title-row">
+                <UserIcon className="feature-modal-icon" />
+                <h2 id="profile-modal-title" className="feature-modal-title">
+                  Account profile
+                </h2>
+              </div>
+              <p className="feature-modal-subtitle">
+                Manage personal details, password security, and account preferences.
+              </p>
             </div>
-            <p className="feature-modal-subtitle">
-              Manage personal details, password security, and account preferences.
-            </p>
           </div>
-          <div className="feature-modal-actions">
-            <button
-              type="button"
-              className="feature-modal-close-btn"
-              aria-label="Close profile"
-              onClick={onClose}
-            >
-              &times;
-            </button>
-          </div>
+          <button
+            type="button"
+            className="feature-modal-close-btn"
+            aria-label="Close profile"
+            onClick={onClose}
+          >
+            &times;
+          </button>
         </div>
 
         <div className="feature-modal-body">

@@ -35,27 +35,27 @@ export default function HistoryModal({ open, onClose, ownerId }) {
         aria-modal="true"
       >
         <div className="feature-modal-header">
-          <div className="feature-modal-header-text">
-            <div className="feature-modal-title-row">
-              <ClockIcon className="feature-modal-icon" />
-              <h2 id="history-modal-title" className="feature-modal-title">
-                History
-              </h2>
+          <div className="feature-modal-header-content">
+            <div className="feature-modal-header-text">
+              <div className="feature-modal-title-row">
+                <ClockIcon className="feature-modal-icon" />
+                <h2 id="history-modal-title" className="feature-modal-title">
+                  History
+                </h2>
+              </div>
+              <p className="feature-modal-subtitle">
+                Past detection sessions, score trajectories, and exported telemetry logs.
+              </p>
             </div>
-            <p className="feature-modal-subtitle">
-              Past detection sessions, score trajectories, and exported telemetry logs.
-            </p>
           </div>
-          <div className="feature-modal-actions">
-            <button
-              type="button"
-              className="feature-modal-close-btn"
-              aria-label="Close history"
-              onClick={onClose}
-            >
-              &times;
-            </button>
-          </div>
+          <button
+            type="button"
+            className="feature-modal-close-btn"
+            aria-label="Close history"
+            onClick={onClose}
+          >
+            &times;
+          </button>
         </div>
 
         <div className="feature-modal-body">

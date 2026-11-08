@@ -124,24 +124,24 @@ export default function SessionAnalyticsModal({ open, onClose, ownerId }) {
         aria-modal="true"
       >
         <div className="feature-modal-header">
-          <div className="feature-modal-header-text">
-            <div className="feature-modal-title-row">
-              <ChartIcon className="feature-modal-icon" />
-              <h2 id="session-analytics-title" className="feature-modal-title">
-                Session analytics
-              </h2>
-              <span className="feature-modal-badge">
-                <span className="feature-modal-badge-dot" aria-hidden="true" />
-                {selectedSession ? "Saved Session Telemetry" : "Ready / Idle"}
-              </span>
+          <div className="feature-modal-header-content">
+            <div className="feature-modal-header-text">
+              <div className="feature-modal-title-row">
+                <ChartIcon className="feature-modal-icon" />
+                <h2 id="session-analytics-title" className="feature-modal-title">
+                  Session analytics
+                </h2>
+                <span className="feature-modal-badge">
+                  <span className="feature-modal-badge-dot" aria-hidden="true" />
+                  {selectedSession ? "Saved Session Telemetry" : "Ready / Idle"}
+                </span>
+              </div>
+              <p className="feature-modal-subtitle">
+                Biometric telemetry, attentiveness tracking, and fatigue scoring.
+              </p>
             </div>
-            <p className="feature-modal-subtitle">
-              Biometric telemetry, attentiveness tracking, and fatigue scoring.
-            </p>
-          </div>
-          <div className="feature-modal-actions">
             {selectedSession && (
-              <>
+              <div className="feature-modal-actions">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -163,17 +163,17 @@ export default function SessionAnalyticsModal({ open, onClose, ownerId }) {
                   )}
                   {isGenerating ? "Generating…" : "Download report (PDF)"}
                 </button>
-              </>
+              </div>
             )}
-            <button
-              type="button"
-              className="feature-modal-close-btn"
-              aria-label="Close session analytics"
-              onClick={onClose}
-            >
-              &times;
-            </button>
           </div>
+          <button
+            type="button"
+            className="feature-modal-close-btn"
+            aria-label="Close session analytics"
+            onClick={onClose}
+          >
+            &times;
+          </button>
         </div>
 
         <div className="feature-modal-body">
