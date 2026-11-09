@@ -95,7 +95,9 @@ export default function Header({
           <Logo size="nav" showWordmark={true} />
         )}
         {center}
-        {showThemeToggle && <ThemeToggle />}
+        {showThemeToggle && (
+          <ThemeToggle className={!center ? "site-header-theme-toggle-end" : undefined} />
+        )}
       </div>
     </header>
   );

@@ -111,6 +111,12 @@
   margin-left: auto;
 }
 
+/* When <Header> has no `center` content (e.g. AuthScreen), push the
+   theme toggle button to the far-right corner of the header bar. */
+.site-header-inner .site-header-theme-toggle-end {
+  margin-left: auto;
+}
+
 /* Wraps the app view's <Logo> in a real <button> - clicking it returns
    to the landing page. Reset to look nothing like a default browser
    button; Logo.jsx handles its own sizing/color. The landing page's own
