@@ -28,8 +28,12 @@ import {
   CALIBRATION_EAR_THRESHOLD_RATIO,
 } from "../utils/fatigueScore.js";
 import {
+  MICROSLEEP_ACTIVE_HOLD_MS,
+  ALERT_RECOVERY_HOLD_MS,
   createAlertCooldownTracker,
   createBreakSuggestionRotator,
+  DRIVER_MILD_SUGGESTIONS,
+  DRIVER_HIGH_SUGGESTIONS,
   createMasterAudioChain,
   setMasterVolume,
   playMildAlert,
@@ -38,13 +42,14 @@ import {
   playWakeUpBeeps,
   playTestSound,
 } from "../utils/alerts.js";
+import { resolveAttentionTransition, resolveFatigueBannerPresentation } from "../utils/alertRecovery.js";
 import { createAlarmController, decideAlarmAction } from "../utils/alarmController.js";
 import { createVoiceAnnouncer } from "../utils/voice.js";
 import { createWakeUpLoop } from "../utils/wakeUpLoop.js";
 import { createDistractionDetector } from "../utils/attention.js";
 import { createFatigueForecaster } from "../utils/forecast.js";
 import { createEyeBreakScheduler, computeNextEyeBreakText } from "../utils/eyeBreak.js";
-import { isMonitoringActive, shouldShowAlertBanner } from "../utils/monitoring.js";
+import { isMonitoringActive } from "../utils/monitoring.js";
 import {
   createSessionRecorder,
   isSessionWorthSaving,
@@ -337,10 +342,11 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
 
   // --- Distraction / attention state ---
   const [attentionStatus, setAttentionStatus] = useState("focused"); // "focused" | "distracted" | "away"
-  // Drives DistractionToast - null means nothing to show. Set on a
-  // justEntered* transition, cleared back to null on justExited (see
-  // handleAttentionTransitions below).
+  // Drives DistractionToast / DriverAlertBanner - null means nothing to show.
+  // Transitions to `{ attentionRecovered: true }` for ALERT_RECOVERY_HOLD_MS on
+  // justExited before clearing to null.
   const [attentionAlertType, setAttentionAlertType] = useState(null);
+  const [attentionRecovered, setAttentionRecovered] = useState(false);
   // Completed distraction/away episodes for the LIVE chart's shaded bands -
   // mirrors how liveChartSamples is maintained (updated whenever an episode
   // closes), separate from currentSummary.totalDistractions/secondsDistracted.
@@ -373,6 +379,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   // avoid shadowing it.
   const [yawnsInWindowCount, setYawnsInWindowCount] = useState(0);
   const [microsleepActive, setMicrosleepActive] = useState(false);
+  // Holds the microsleep alert visually active for MICROSLEEP_ACTIVE_HOLD_MS
+  // ("active") right after eyes reopen, then switches to calm recovered UI
+  // ("recovered") for ALERT_RECOVERY_HOLD_MS before clearing to null.
+  const [microsleepHoldPhase, setMicrosleepHoldPhase] = useState(null); // null | "active" | "recovered"
   // Mirrors alarmControllerRef.current.isRinging() for render - a ref alone
   // wouldn't re-render the toast's Silence button when the alarm starts/
   // stops. Only ever set via the startAlarm()/stopAlarm() helpers below, so
@@ -400,7 +410,8 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   const [alertVolume, setAlertVolume] = useState(() =>
     readStoredNumber(ALERT_VOLUME_STORAGE_KEY, DEFAULT_ALERT_VOLUME)
   );
-  const [currentBreakTip, setCurrentBreakTip] = useState("");
+  const [currentBreakTip, setCurrentBreakTip] = useState(DRIVER_MILD_SUGGESTIONS[0]);
+  const [driverHighTip, setDriverHighTip] = useState(DRIVER_HIGH_SUGGESTIONS[0]);
   const [snoozeSecondsLeft, setSnoozeSecondsLeft] = useState(0);
 
   // --- Voice alerts state ---
@@ -635,6 +646,8 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   // `else` block) to know whether a fatigue toast is still showing from
   // before the face was lost, without reading stale closure state.
   const fatigueStateRef = useRef("Alert");
+  const microsleepHoldPhaseRef = useRef(null);
+  const fatigueRecoveryTimerRef = useRef(null);
 
   // --- Distraction / attention refs ---
   const distractionDetectorRef = useRef(createDistractionDetector());
@@ -649,11 +662,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   // Mirrors attentionStatus so setAttentionStatus is only called on an
   // actual change, not every frame (see detectFrame's distraction block).
   const attentionStatusRef = useRef("focused");
-  // Mirrors attentionAlertType (kept in sync by its own effect below) so
-  // handleForecastWarning - called from inside detectFrame's rAF loop
-  // closure - can check "is a distraction toast currently showing" without
-  // reading the stale value React state would otherwise give it there.
+  // Mirrors attentionAlertType synchronously so rAF handlers and
+  // handleForecastWarning see the latest transition within the same frame.
   const attentionAlertTypeRef = useRef(null);
+  const attentionRecoveryTimerRef = useRef(null);
   // Own cooldown tracker for distraction/away toasts+chimes, independent of
   // alertCooldownTrackerRef (fatigue alerts) below.
   const distractionCooldownTrackerRef = useRef(
@@ -779,8 +791,13 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   // Decides whether a Mild/High fatigue alert is allowed to fire right now,
   // enforcing ALERT_COOLDOWN_SECONDS and the snooze window.
   const alertCooldownTrackerRef = useRef(createAlertCooldownTracker());
-  // Hands back one break suggestion at a time, rotating every few seconds.
-  const breakRotatorRef = useRef(createBreakSuggestionRotator());
+  // Hands back one driving suggestion at a time, rotating every few seconds.
+  const breakRotatorRef = useRef(
+    createBreakSuggestionRotator({ suggestions: DRIVER_MILD_SUGGESTIONS })
+  );
+  const driverHighRotatorRef = useRef(
+    createBreakSuggestionRotator({ suggestions: DRIVER_HIGH_SUGGESTIONS })
+  );
   // Mirrors of the sound/notifications toggles, read inside detectFrame()
   // (which closes over the render it was created in, same reason
   // calibrationStatusRef exists above) so a toggle takes effect immediately.
@@ -922,18 +939,69 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     return event;
   }
 
+  function clearAttentionRecoveryTimer() {
+    if (attentionRecoveryTimerRef.current !== null) {
+      clearTimeout(attentionRecoveryTimerRef.current);
+      attentionRecoveryTimerRef.current = null;
+    }
+  }
+
+  function clearFatigueRecoveryTimer() {
+    if (fatigueRecoveryTimerRef.current !== null) {
+      clearTimeout(fatigueRecoveryTimerRef.current);
+      fatigueRecoveryTimerRef.current = null;
+    }
+  }
+
+  function setAttentionBanner(type, recovered = false) {
+    attentionAlertTypeRef.current = type;
+    setAttentionAlertType(type);
+    setAttentionRecovered(recovered);
+  }
+
+  function setMicrosleepPhase(phase) {
+    microsleepHoldPhaseRef.current = phase;
+    setMicrosleepHoldPhase(phase);
+  }
+
+  function handleMicrosleepTransition(wasActive, nextActive) {
+    if (!wasActive && nextActive) {
+      clearFatigueRecoveryTimer();
+      setMicrosleepPhase(null);
+      clearAttentionRecoveryTimer();
+      setAttentionBanner(null, false);
+      return true;
+    }
+
+    if (wasActive && !nextActive) {
+      // Eyes reopened - stop the Wake-up/beep loop right away, even though
+      // the siren itself may keep going briefly (EYES_RECOVERED_MS debounce)
+      // and the visual "Microsleep detected" alert stays active for
+      // MICROSLEEP_ACTIVE_HOLD_MS before switching to the post-recovery
+      // "You fell asleep" notice for ALERT_RECOVERY_HOLD_MS.
+      wakeUpLoopRef.current?.stop();
+      window.speechSynthesis?.cancel();
+
+      clearFatigueRecoveryTimer();
+      setMicrosleepPhase("active");
+      fatigueRecoveryTimerRef.current = setTimeout(() => {
+        setMicrosleepPhase("recovered");
+        fatigueRecoveryTimerRef.current = setTimeout(() => {
+          fatigueRecoveryTimerRef.current = null;
+          setMicrosleepPhase(null);
+        }, ALERT_RECOVERY_HOLD_MS);
+      }, MICROSLEEP_ACTIVE_HOLD_MS);
+    }
+
+    return false;
+  }
+
   // Reacts to a distraction-detector state transition (see
   // distractionDetectorRef.current.update's return value in detectFrame):
-  // starts/ends the session-recorder episode, and - only if no fatigue
-  // toast already occupies the overlay slot, and the distraction cooldown
-  // allows it - shows the toast and plays the chime. `nowMs` here is
-  // performance.now()-style (matches alertCooldownTrackerRef's own usage),
-  // while session recording still uses Date.now() (see recordSessionEvent's
-  // own reasoning for why sessions need real calendar time).
-  // `fatigueToastOpen` is this exact frame's "is a fatigue toast showing"
-  // value (computed from detectFrame's own local currentFatigueState, not
-  // the component's alertBannerOpen render variable, which detectFrame's
-  // rAF-loop closure would otherwise see as one frame stale).
+  // starts/ends the session-recorder episode, shows the active toast + plays
+  // the chime, and on exit transitions into a calm post-recovery notice
+  // ("You were distracted" / "You were away") for ALERT_RECOVERY_HOLD_MS
+  // instead of vanishing in 0ms.
   function handleAttentionTransitions(result, nowMs, fatigueToastOpen) {
     // Suppressed entirely while an eye break is actively due/being
     // verified/just completed - no episode start/end, no toast, no chime,
@@ -948,24 +1016,54 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
         sessionRecorderRef.current.startDistractionEpisode(Date.now(), type);
       }
 
-      const allowed = distractionCooldownTrackerRef.current.shouldFire("distraction", nowMs);
-      if (allowed && !fatigueToastOpen) {
-        setAttentionAlertType(type);
-        if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
-          playDistractionChime(audioContextRef.current, masterGainRef.current);
-        }
-        if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
-          if (type === "away") {
-            voiceAnnouncerRef.current?.announceAway(nowMs);
-          } else {
-            voiceAnnouncerRef.current?.announceDistracted(nowMs);
+      const isSnoozed = distractionCooldownTrackerRef.current.isSnoozed(nowMs);
+      const transition = resolveAttentionTransition({
+        currentType: attentionAlertTypeRef.current,
+        result,
+        isSnoozed,
+        fatigueBannerOpen: fatigueToastOpen || microsleepHoldPhaseRef.current !== null,
+        eyeBreakActive: false,
+      });
+
+      if (transition) {
+        clearAttentionRecoveryTimer();
+        setAttentionBanner(transition.nextType, transition.nextRecovered);
+
+        const audioAllowed = distractionCooldownTrackerRef.current.shouldFire("distraction", nowMs);
+        if (audioAllowed) {
+          if (soundEnabledRef.current && audioContextRef.current && masterGainRef.current) {
+            playDistractionChime(audioContextRef.current, masterGainRef.current);
+          }
+          if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
+            if (type === "away") {
+              voiceAnnouncerRef.current?.announceAway(nowMs);
+            } else {
+              voiceAnnouncerRef.current?.announceDistracted(nowMs);
+            }
           }
         }
       }
     }
 
     if (result.justExited) {
-      setAttentionAlertType(null);
+      const transition = resolveAttentionTransition({
+        currentType: attentionAlertTypeRef.current,
+        result,
+        fatigueBannerOpen: fatigueToastOpen || microsleepHoldPhaseRef.current !== null,
+        eyeBreakActive: false,
+      });
+
+      if (transition) {
+        clearAttentionRecoveryTimer();
+        setAttentionBanner(transition.nextType, transition.nextRecovered);
+        if (transition.startRecoveryTimer) {
+          attentionRecoveryTimerRef.current = setTimeout(() => {
+            attentionRecoveryTimerRef.current = null;
+            setAttentionBanner(null, false);
+          }, ALERT_RECOVERY_HOLD_MS);
+        }
+      }
+
       if (isMonitoringActive(calibrationStatusRef.current) && sessionActiveRef.current) {
         sessionRecorderRef.current.endDistractionEpisode(Date.now());
         const snapshot = sessionRecorderRef.current.getSnapshot(currentSessionIdRef.current);
@@ -1016,7 +1114,8 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       // A break becoming due claims the shared toast slot for itself -
       // clear any lingering distraction/forecast toast so they don't
       // visually overlap it (see the priority chain in CameraStage.jsx).
-      setAttentionAlertType(null);
+      clearAttentionRecoveryTimer();
+      setAttentionBanner(null, false);
       setForecastWarning(null);
       if (soundEnabledRef.current && voiceAlertsEnabledRef.current) {
         voiceAnnouncerRef.current?.announceEyeBreak(nowMs);
@@ -1213,6 +1312,8 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     };
   }, [cameraAttempt]);
 
+  const savedScrollYRef = useRef(0);
+
   // Driver mode: landscape lock while active (see driver-mode.css's own
   // comment for why min-height/scroll-locking the page is what actually
   // gives it a full-viewport look - NOT the real Fullscreen API, which is
@@ -1226,7 +1327,12 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   useEffect(() => {
     if (!isDriverMode) return undefined;
 
-    window.scrollTo(0, 0);
+    savedScrollYRef.current = window.scrollY;
+    // Reset scroll immediately despite html { scroll-behavior: smooth; } so
+    // .page-enter isn't caught mid-scroll when driver-mode-no-scroll locks overflow.
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
     document.documentElement.classList.add("driver-mode-no-scroll");
     document.body.classList.add("driver-mode-no-scroll");
     lockLandscapeOrientation();
@@ -1239,14 +1345,23 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     function handleFullscreenChange() {
       if (!document.fullscreenElement) setIsDriverMode(false);
     }
+    // Keep Driver mode in sync if the user uses browser Back to leave #drive -> #app.
+    function handleHashChange() {
+      if (window.location.hash === "#app") setIsDriverMode(false);
+    }
     document.addEventListener("fullscreenchange", handleFullscreenChange);
+    window.addEventListener("hashchange", handleHashChange);
 
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      window.removeEventListener("hashchange", handleHashChange);
       document.documentElement.classList.remove("driver-mode-no-scroll");
       document.body.classList.remove("driver-mode-no-scroll");
       exitFullscreen();
       unlockOrientation();
+      if (savedScrollYRef.current > 0) {
+        window.scrollTo({ top: savedScrollYRef.current, left: 0, behavior: "instant" });
+      }
     };
   }, [isDriverMode]);
 
@@ -1288,6 +1403,27 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const debugAttentionTransitionRef = useRef(null);
+  const debugMicrosleepTransitionRef = useRef(null);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("debug") !== "1") return;
+    debugAttentionTransitionRef.current = (result) =>
+      handleAttentionTransitions(
+        result,
+        performance.now(),
+        fatigueStateRef.current !== "Alert" || microsleepHoldPhaseRef.current !== null
+      );
+    debugMicrosleepTransitionRef.current = (nextActive) => {
+      const wasActive = microsleepActiveRef.current;
+      microsleepActiveRef.current = nextActive;
+      setMicrosleepActive(nextActive);
+      const nextFatigueState = nextActive ? "High fatigue" : "Alert";
+      fatigueStateRef.current = nextFatigueState;
+      setFatigueState(nextFatigueState);
+      handleMicrosleepTransition(wasActive, nextActive);
+    };
+  });
+
   // Screenshot/test-only debug hook, reusing the SAME ?debug=1 convention
   // the Performance panel above already uses rather than inventing a
   // second query param. Lets scripts/screenshot-driver-mode.mjs force a
@@ -1309,9 +1445,21 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       exitDriverMode: () => setIsDriverMode(false),
       showAck: () => setDriverModeAckOpen(true),
       hideAck: () => setDriverModeAckOpen(false),
-      forceFatigueState: (state, { microsleep = false } = {}) =>
-        setDebugOverride((prev) => ({ ...prev, fatigueState: state, microsleep })),
-      forceAttentionAlertType: (type) => setDebugOverride((prev) => ({ ...prev, attentionAlertType: type })),
+      forceFatigueState: (state, { microsleep = false, recovered = false } = {}) =>
+        setDebugOverride((prev) => ({
+          ...prev,
+          fatigueState: state,
+          microsleep,
+          fatigueRecovered: recovered,
+        })),
+      forceAttentionAlertType: (type, { recovered = false } = {}) =>
+        setDebugOverride((prev) => ({
+          ...prev,
+          attentionAlertType: type,
+          attentionRecovered: recovered,
+        })),
+      triggerAttentionTransition: (result) => debugAttentionTransitionRef.current?.(result),
+      triggerMicrosleepTransition: (active) => debugMicrosleepTransitionRef.current?.(active),
       forceForecastWarning: (warning) => setDebugOverride((prev) => ({ ...prev, forecastWarning: warning })),
       forceForecastText: (text) => setDebugOverride((prev) => ({ ...prev, forecastText: text })),
       // Substitutes only the Driver-styled calibration screen's DISPLAYED
@@ -1398,6 +1546,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   }, [alertVolume]);
   useEffect(() => {
     isDriverModeRef.current = isDriverMode;
+    voiceAnnouncerRef.current?.setDriverMode(isDriverMode);
   }, [isDriverMode]);
   useEffect(() => {
     sessionActiveRef.current = sessionActive;
@@ -1405,6 +1554,16 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   useEffect(() => {
     attentionAlertTypeRef.current = attentionAlertType;
   }, [attentionAlertType]);
+
+  // Ensure any active post-recovery hold timers are cancelled on unmount.
+  useEffect(() => {
+    const attentionTimer = attentionRecoveryTimerRef;
+    const fatigueTimer = fatigueRecoveryTimerRef;
+    return () => {
+      clearTimeout(attentionTimer.current);
+      clearTimeout(fatigueTimer.current);
+    };
+  }, []);
   useEffect(() => {
     eyeBreakRemindersEnabledRef.current = eyeBreakRemindersEnabled;
   }, [eyeBreakRemindersEnabled]);
@@ -1526,14 +1685,27 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   useEffect(() => {
     const intervalId = setInterval(() => {
       const now = performance.now();
-      breakRotatorRef.current.tick(now);
-      setCurrentBreakTip(breakRotatorRef.current.getCurrent());
+      if (isDriverModeRef.current) {
+        breakRotatorRef.current.tick(now);
+        setCurrentBreakTip(breakRotatorRef.current.getCurrent());
+        driverHighRotatorRef.current.tick(now);
+        setDriverHighTip(driverHighRotatorRef.current.getCurrent());
+      }
       setSnoozeSecondsLeft(
         Math.ceil(alertCooldownTrackerRef.current.getSnoozeRemainingMs(now) / 1000)
       );
     }, 500);
     return () => clearInterval(intervalId);
   }, []);
+
+  // Auto-clear forecast early warnings after a short display window so
+  // Driver Mode's read-only alert banner (which has no Dismiss button)
+  // doesn't stay stuck on "Fatigue rising." indefinitely.
+  useEffect(() => {
+    if (!forecastWarning) return undefined;
+    const timeoutId = setTimeout(() => setForecastWarning(null), 7000);
+    return () => clearTimeout(timeoutId);
+  }, [forecastWarning]);
 
   // --- Camera + model + detection lifecycle ---
   // Runs the whole "open camera -> load model -> start detecting" sequence
@@ -1898,16 +2070,9 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
             const wasMicrosleepActive = microsleepActiveRef.current;
             microsleepActiveRef.current = microsleepTrackerRef.current.update(isClosed, now);
             setMicrosleepActive(microsleepActiveRef.current);
-            if (!wasMicrosleepActive && microsleepActiveRef.current) {
+            if (handleMicrosleepTransition(wasMicrosleepActive, microsleepActiveRef.current)) {
               microsleepJustStarted = true;
               recordSessionEvent("microsleep", Date.now());
-            } else if (wasMicrosleepActive && !microsleepActiveRef.current) {
-              // Eyes reopened - stop the Wake-up/beep loop right away, even
-              // though the ring itself may keep going a little longer as a
-              // plain siren (decideAlarmAction's own EYES_RECOVERED_MS
-              // debounce) until it fully stops or the score drops below High.
-              wakeUpLoopRef.current?.stop();
-              window.speechSynthesis?.cancel();
             }
           }
           setBlinksPerMinute(blinkDetectorRef.current.getBlinksPerMinute(now));
@@ -2026,7 +2191,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
               minutesToHighForDisplay,
               now,
               Date.now(),
-              currentFatigueState !== "Alert"
+              currentFatigueState !== "Alert" || microsleepHoldPhaseRef.current !== null
             );
           }
 
@@ -2074,7 +2239,11 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
                 canNotify
               ) {
                 new Notification("WebVision", {
-                  body: microsleepActiveRef.current
+                  body: isDriverModeRef.current
+                    ? microsleepActiveRef.current
+                      ? "Microsleep detected — pull over immediately and park safely."
+                      : "High fatigue detected — pull over at the next safe stop and rest."
+                    : microsleepActiveRef.current
                     ? "Microsleep detected"
                     : "High fatigue detected",
                 });
@@ -2296,6 +2465,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       // volume. voice.js itself knows nothing about Web Audio, it just
       // calls these.
       voiceAnnouncerRef.current = createVoiceAnnouncer({
+        driverMode: isDriverModeRef.current,
         onSpeakStart: () => {
           if (alarmControllerRef.current?.isRinging()) alarmControllerRef.current.mute();
         },
@@ -2524,7 +2694,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     };
     attentionStatusRef.current = "focused";
     setAttentionStatus("focused");
-    setAttentionAlertType(null);
+    clearAttentionRecoveryTimer();
+    setAttentionBanner(null, false);
+    clearFatigueRecoveryTimer();
+    setMicrosleepPhase(null);
     setLiveDistractionEpisodes([]);
 
     // Reset the live readouts too, so going idle then live again (or
@@ -2591,11 +2764,19 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     alarmSilencedRef.current = true;
   }
 
-  // DistractionToast's own Dismiss button - just clears the display state;
-  // the episode itself (session recording) keeps tracking independently of
-  // whether the toast is currently visible.
+  // DistractionToast's own Dismiss button - clears the display state
+  // (including any active ALERT_RECOVERY_HOLD_MS linger); the episode itself
+  // (session recording) keeps tracking independently.
   function handleDismissAttentionAlert() {
-    setAttentionAlertType(null);
+    clearAttentionRecoveryTimer();
+    setAttentionBanner(null, false);
+  }
+
+  // Dismisses the active fatigue/microsleep toast (including any active or
+  // recovered post-microsleep hold timer) without affecting detection.
+  function handleDismissFatigueAlert() {
+    clearFatigueRecoveryTimer();
+    setMicrosleepPhase(null);
   }
 
   // ForecastToast's own Dismiss button - just clears the display state; the
@@ -2777,7 +2958,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     };
     attentionStatusRef.current = "focused";
     setAttentionStatus("focused");
-    setAttentionAlertType(null);
+    clearAttentionRecoveryTimer();
+    setAttentionBanner(null, false);
+    clearFatigueRecoveryTimer();
+    setMicrosleepPhase(null);
 
     // Same restart-not-recalibration treatment as distractionDetectorRef
     // above - keeps the calibrated interval setting, just restarts the
@@ -2856,26 +3040,25 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   }
 
   // --- Alert toast bookkeeping ---
-  // Whether the toast SHOULD be showing right now, purely based on the
-  // current fatigue state. AlertToast.jsx owns its own enter/leave
-  // delayed-unmount timing locally (it also needs to auto-dismiss Mild
-  // alerts early, which this component has no reason to know about).
-  const alertBannerOpen = shouldShowAlertBanner({ calibrationStatus, fatigueState });
-  // Remembers which state (and whether it was a microsleep) the toast was
-  // last actually showing. Needed because by the time the banner is
-  // animating OUT, fatigueState has usually already flipped back to
-  // "Alert" - without this, the text/color would jump to the wrong thing
-  // for the last 350ms of the animation instead of finishing what it was
-  // already showing. This uses state (not a ref) because refs can't be
-  // read during render - it's the same "adjusting state during rendering"
-  // pattern as useDelayedUnmount: only calls setState when the banner is
-  // open AND the content actually changed, so it doesn't loop.
+  // Tracks the last active fatigue/microsleep state so active/recovery holds
+  // (or exit animation) never lose which alert fired when live fatigueState
+  // returns to "Alert".
   const [lastAlertContent, setLastAlertContent] = useState(() => ({
     state: fatigueState,
     microsleep: microsleepActive,
   }));
+  const fatiguePresentation = resolveFatigueBannerPresentation({
+    calibrationStatus,
+    fatigueState,
+    lastAlertContent,
+    microsleepHoldPhase,
+  });
+  const alertBannerOpen = fatiguePresentation.open;
   if (
-    alertBannerOpen &&
+    isMonitoringActive(calibrationStatus) &&
+    Boolean(fatigueState) &&
+    fatigueState !== "Alert" &&
+    microsleepHoldPhase === null &&
     (fatigueState !== lastAlertContent.state || microsleepActive !== lastAlertContent.microsleep)
   ) {
     setLastAlertContent({ state: fatigueState, microsleep: microsleepActive });
@@ -2936,10 +3119,45 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     debugOverride && "forecastWarning" in debugOverride ? debugOverride.forecastWarning : forecastWarning;
   const effectiveAttentionAlertType =
     debugOverride && "attentionAlertType" in debugOverride ? debugOverride.attentionAlertType : attentionAlertType;
-  const effectiveAlertBannerOpen = debugOverride?.fatigueState ? debugOverride.fatigueState !== "Alert" : alertBannerOpen;
-  const effectiveLastAlertContent = debugOverride?.fatigueState
-    ? { state: debugOverride.fatigueState, microsleep: !!debugOverride.microsleep }
-    : lastAlertContent;
+  const effectiveAttentionRecovered =
+    debugOverride && "attentionAlertType" in debugOverride
+      ? Boolean(debugOverride.attentionRecovered)
+      : attentionRecovered;
+  // When ?debug=1 overrides calibrationStatus without overriding fatigueState,
+  // still evaluate resolveFatigueBannerPresentation so triggerMicrosleepTransition
+  // exercises the real two-stage microsleep hold timers. Production leaves
+  // debugOverride === null, so real fatiguePresentation passes straight through.
+  const debugFatiguePresentation =
+    debugOverride && !("fatigueState" in debugOverride) && "calibrationStatus" in debugOverride
+      ? resolveFatigueBannerPresentation({
+          calibrationStatus: debugOverride.calibrationStatus,
+          fatigueState,
+          lastAlertContent:
+            fatigueState !== "Alert" ? { state: fatigueState, microsleep: microsleepActive } : lastAlertContent,
+          microsleepHoldPhase,
+        })
+      : null;
+  const effectiveAlertBannerOpen =
+    debugOverride && "fatigueState" in debugOverride
+      ? debugOverride.fatigueState !== "Alert" || Boolean(debugOverride.fatigueRecovered)
+      : debugFatiguePresentation
+      ? debugFatiguePresentation.open
+      : alertBannerOpen;
+  const effectiveLastAlertContent =
+    debugOverride && "fatigueState" in debugOverride
+      ? {
+          state: debugOverride.fatigueRecovered ? "High fatigue" : debugOverride.fatigueState,
+          microsleep: Boolean(debugOverride.microsleep || debugOverride.fatigueRecovered),
+        }
+      : debugFatiguePresentation
+      ? debugFatiguePresentation.content
+      : fatiguePresentation.content;
+  const effectiveAlertRecovered =
+    debugOverride && "fatigueState" in debugOverride
+      ? Boolean(debugOverride.fatigueRecovered)
+      : debugFatiguePresentation
+      ? debugFatiguePresentation.recovered
+      : fatiguePresentation.recovered;
   const effectiveEyeBreakPromptState =
     debugOverride && "eyeBreakState" in debugOverride ? debugOverride.eyeBreakState : eyeBreakPromptState;
   const effectiveEyeBreakVerifiedSeconds =
@@ -2948,12 +3166,13 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     debugOverride?.eyeBreakNextText ?? nextEyeBreakText;
   // Driver mode's status strip shows exactly one continuous attention
   // word (Focused/Distracted/Away) - when a debug override is forcing
-  // attentionAlertType (screenshot runs), mirror it here too so the tile
-  // agrees with whatever DistractionToast-equivalent state is forced,
-  // instead of still reading the real (likely "focused") attentionStatus.
+  // attentionAlertType (screenshot runs), mirror it here too (or "focused"
+  // during recovered confirmation) so the tile agrees with the HUD state.
   const effectiveAttentionStatus =
     debugOverride && "attentionAlertType" in debugOverride
-      ? debugOverride.attentionAlertType ?? "focused"
+      ? debugOverride.attentionRecovered
+        ? "focused"
+        : debugOverride.attentionAlertType ?? "focused"
       : attentionStatus;
   const effectiveCalibrationStatus = debugOverride?.calibrationStatus ?? calibrationStatus;
   const effectiveCalibrationSecondsLeft = debugOverride?.calibrationStatus
@@ -3004,8 +3223,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
 
         {/* The Live panel holds the camera/detection UI - it stays mounted
             even while Analytics/History are showing, so the camera and
-            detection loop are never interrupted by switching pages. */}
-        <div className={activePage === "live" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+            detection loop are never interrupted by switching pages. Also
+            kept visible while Driver mode is active regardless of which
+            tab the user launched Driver mode from. */}
+        <div className={activePage === "live" || isDriverMode ? "tab-panel" : "tab-panel tab-panel-hidden"}>
           <div className={!(cameraState === "live" || cameraState === "no-face") ? "live-page-grid live-page-grid-idle" : "live-page-grid"}>
             <LiveLeftColumn
               sessionStartTime={effectiveSessionStartTime}
@@ -3039,9 +3260,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
                 fatigueState={effectiveFatigueState}
                 fatigueStateClass={effectiveFatigueStateClass}
                 scorePercent={effectiveScorePercent}
-                sessionStartTime={sessionStartTime}
+                sessionStartTime={effectiveSessionStartTime}
                 attentionStatus={effectiveAttentionStatus}
                 attentionAlertType={effectiveAttentionAlertType}
+                attentionRecovered={effectiveAttentionRecovered}
                 onDismissAttentionAlert={handleDismissAttentionAlert}
                 forecastText={effectiveForecastText}
                 forecastWarning={effectiveForecastWarning}
@@ -3056,7 +3278,10 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
                 sessionDiscardedNotice={sessionDiscardedNotice}
                 alertBannerOpen={effectiveAlertBannerOpen}
                 lastAlertContent={effectiveLastAlertContent}
+                alertRecovered={effectiveAlertRecovered}
+                onDismissAlert={handleDismissFatigueAlert}
                 currentBreakTip={currentBreakTip}
+                driverHighTip={driverHighTip}
                 onSnooze={handleSnooze}
                 snoozeSecondsLeft={snoozeSecondsLeft}
                 onSilence={handleSilence}
@@ -3129,7 +3354,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
             regardless of whether this page is the one showing (see
             AnalyticsPanel.jsx's own comment) - switching pages never
             pauses or restarts anything. */}
-        <div className={activePage === "analytics" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+        <div className={activePage === "analytics" && !isDriverMode ? "tab-panel" : "tab-panel tab-panel-hidden"}>
           <div className="app-page">
             <div className="panel-header app-page-header">
               <div className="app-page-header-text">
@@ -3191,7 +3416,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
           </div>
         </div>
 
-        <div className={activePage === "history" ? "tab-panel" : "tab-panel tab-panel-hidden"}>
+        <div className={activePage === "history" && !isDriverMode ? "tab-panel" : "tab-panel tab-panel-hidden"}>
           <div className="app-page history-page">
             <HistoryTab
               refreshKey={historyRefreshKey}
@@ -3201,7 +3426,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
           </div>
         </div>
 
-        {activePage === "profile" && currentUser && (
+        {activePage === "profile" && !isDriverMode && currentUser && (
           <div className="tab-panel">
             <div className="app-page">
               <ProfilePage onAccountDeleted={handleSignOut} />

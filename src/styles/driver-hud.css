@@ -9,16 +9,26 @@
    already uses; `.driver-hud` (driver-mode.css) is what makes them
    resolve to the always-dark values here specifically. */
 
+/* --- Chrome layer above .video-frame ------------------------------------- */
+/* Separate sibling stacking context above .video-frame (z-index 8) so HUD
+   buttons and the calibration card are never intercepted by .video-frame. */
+.driver-hud-chrome {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
 /* --- Exit button + camera-preview toggle -------------------------------- */
 /* Large and clear, top-left, per the spec - opens the confirmation
    (DriverMode.jsx), never exits immediately. */
-/* --- Exit button + camera-preview toggle -------------------------------- */
 /* Sleek automotive glass exit pill */
 .driver-exit-btn {
   position: fixed;
   top: calc(var(--space-4) + var(--safe-top));
   left: calc(var(--space-4) + var(--safe-left));
   z-index: 12;
+  pointer-events: auto;
   min-width: 96px;
   padding: 8px 18px;
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -53,6 +63,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: calc(100% - 2 * var(--driver-preview-size, 200px) - 56px);
   padding: 7px 16px;
   border: 1px solid rgba(139, 92, 246, 0.35);
   border-radius: var(--radius-full);
@@ -63,17 +74,23 @@
   font-family: var(--font-sans);
   font-size: var(--text-xs, 0.8rem);
   letter-spacing: 0.02em;
+  white-space: nowrap;
   box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 0 16px -2px rgba(139, 92, 246, 0.25);
   pointer-events: none;
 }
 .driver-profile-pill-icon {
   width: 15px;
   height: 15px;
+  flex-shrink: 0;
   color: #a78bfa;
 }
 .driver-profile-pill-name {
   font-weight: 600;
   color: #ffffff;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .driver-profile-pill-trip {
   padding: 2px 8px;
@@ -101,6 +118,7 @@
   bottom: calc(var(--space-4) + var(--safe-bottom));
   right: calc(var(--space-4) + var(--safe-right));
   z-index: 12;
+  pointer-events: auto;
   width: 44px;
   height: 44px;
   display: inline-flex;
@@ -133,6 +151,7 @@
   bottom: calc(var(--space-4) + var(--safe-bottom));
   left: calc(var(--space-4) + var(--safe-left));
   z-index: 12;
+  pointer-events: auto;
   width: 44px;
   height: 44px;
   display: inline-flex;
@@ -203,6 +222,7 @@
   flex: 1 1 140px;
   min-width: 140px;
   max-width: 190px;
+  box-sizing: border-box;
   padding: 14px 16px;
   border-radius: var(--radius-lg, 16px);
   background: linear-gradient(180deg, rgba(26, 30, 60, 0.65) 0%, rgba(13, 15, 34, 0.88) 100%);
@@ -210,7 +230,7 @@
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  transition: all 0.25s ease;
+  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 .driver-status-tile:hover {
   border-color: rgba(139, 92, 246, 0.45);
@@ -276,10 +296,11 @@
   box-sizing: border-box;
   text-align: center;
   z-index: 6;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .driver-calibration-card {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -408,6 +429,10 @@
 .driver-alert-banner-high {
   background: color-mix(in srgb, var(--color-high) 22%, var(--surface));
   border: 1px solid var(--color-high);
+}
+.driver-alert-banner-recovered {
+  background: color-mix(in srgb, #14b8a6 20%, var(--surface));
+  border: 1px solid #2dd4bf;
 }
 .driver-alert-banner-icon {
   flex-shrink: 0;
@@ -690,7 +715,10 @@
     padding: 5px 12px;
     gap: 6px;
     font-size: 11px;
-    max-width: calc(100% - var(--safe-left) - var(--safe-right) - 64px - var(--driver-preview-size, 112px) - 20px);
+    max-width: calc(
+      100% - var(--space-4) - var(--space-4) - var(--safe-left) - var(--safe-right) - 64px -
+        var(--driver-preview-size, 112px) - 12px
+    );
   }
 
   .driver-profile-pill-icon {
@@ -753,16 +781,25 @@
 
 @media (orientation: landscape) and (max-height: 500px) {
   .driver-exit-btn {
+    top: calc(var(--space-3) + var(--safe-top));
+    left: calc(var(--space-3) + var(--safe-left));
     min-width: 0;
     padding: 5px 12px;
     font-size: 11px;
   }
 
   .driver-profile-pill {
-    left: calc(var(--space-3) + var(--safe-left) + 64px);
+    top: calc(var(--space-3) + var(--safe-top));
+    left: calc(var(--space-3) + var(--safe-left) + 56px);
     transform: none;
+    max-width: 118px;
     padding: 4px 10px;
     font-size: 10.5px;
+    overflow: hidden;
+  }
+
+  .driver-profile-pill-name {
+    max-width: 84px;
   }
 
   .driver-profile-pill-trip,
@@ -770,13 +807,49 @@
     display: none;
   }
 
-  /* Fixed slot in landscape phone between exit button and camera preview to prevent ring jumps */
+  /* Side-by-side calibration in short landscape viewports */
+  .driver-calibration {
+    justify-content: center;
+    align-items: flex-start;
+    padding: calc(46px + var(--safe-top)) var(--space-3) var(--space-3) calc(50% + 14px);
+  }
+  .driver-calibration-card {
+    width: min(350px, 100%);
+    padding: 12px 16px;
+    gap: 6px;
+  }
+  .driver-calibration-title {
+    font-size: 16px;
+    margin: 2px 0 0;
+  }
+  .driver-calibration-body {
+    font-size: 12px;
+    margin: 0 0 4px;
+  }
+  .driver-calibration .fatigue-gauge-md {
+    width: 72px;
+    height: 72px;
+  }
+  .driver-calibration-start-btn {
+    padding: 8px 18px;
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  /* Fixed slot in landscape phone between profile pill and camera preview */
+  .driver-hud-body {
+    padding-top: calc(var(--safe-top) + 54px);
+    padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+    gap: var(--space-2);
+  }
+
   .driver-alert-banner,
   .driver-welcome-back {
     position: absolute;
     top: calc(var(--safe-top) + 8px);
-    left: calc(var(--safe-left) + 128px);
-    width: calc(100% - var(--safe-left) - var(--safe-right) - var(--driver-preview-size, 100px) - 144px);
+    left: calc(var(--safe-left) + 196px);
+    transform: none;
+    width: calc(100% - var(--safe-left) - var(--safe-right) - var(--driver-preview-size, 100px) - 216px);
     max-width: 520px;
     height: 42px;
     min-height: 42px;
@@ -815,9 +888,16 @@
     font-size: 11.5px;
   }
 
-  /* Keep status strip centered between corner controls */
+  /* Keep status strip on a single crisp row centered between corner controls */
   .driver-status-strip {
-    max-width: min(600px, calc(100% - 140px));
+    max-width: min(640px, calc(100% - 140px));
+    gap: 10px;
+  }
+
+  .driver-status-tile {
+    flex: 1 1 0;
+    min-width: 112px;
+    padding: var(--space-1) var(--space-2);
   }
 }
 

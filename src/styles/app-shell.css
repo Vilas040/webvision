@@ -38,6 +38,9 @@
   .app-shell-body {
     margin-left: 72px;
   }
+  .app-shell-body.app-shell-body-driver-mode {
+    margin-left: 0;
+  }
 }
 
 /* The account slot's text (AccountMenu.jsx's `variant="sidebar"` -
@@ -617,7 +620,26 @@
   .app-shell-body.app-shell-body-driver-mode {
     margin-left: 0;
     margin-right: 0;
-    padding-right: 0;
+    padding: 0;
     width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--overlay-bg);
   }
+}
+
+.app-shell-body.app-shell-body-driver-mode {
+  margin-left: 0;
+  margin-right: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--overlay-bg);
 }

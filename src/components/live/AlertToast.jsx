@@ -27,13 +27,43 @@ const MILD_AUTO_DISMISS_MS = 6000;
 // rotation (createBreakSuggestionRotator, alerts.js) still exists and
 // still drives other things (the Mild one-shot chime's timing) - this
 // component just no longer reads its text.
-export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze, snoozeSecondsLeft, onSilence, alarmRinging }) {
+export default function AlertToast({
+  alertBannerOpen,
+  lastAlertContent,
+  recovered = false,
+  onDismiss,
+  onSnooze,
+  snoozeSecondsLeft,
+  onSilence,
+  alarmRinging,
+}) {
   const [dismissed, setDismissed] = useState(false);
   // Remembers the state+microsleep "signature" of the episode we've
   // already reset `dismissed`/started a timer for, so re-renders during
   // the SAME ongoing episode don't keep restarting the auto-dismiss
-  // clock - only a genuinely NEW episode does.
+  // clock - only a genuinely NEW episode (or relapse from recovery) does.
   const seenEpisodeRef = useRef(null);
+  const prevRecoveredRef = useRef(recovered);
+
+  // Cache last displayed alert content while open so the 250ms fly-out
+  // animation never reverts to active crimson copy during exit frames.
+  const [displayState, setDisplayState] = useState(() => ({
+    state: lastAlertContent.state,
+    microsleep: lastAlertContent.microsleep,
+    recovered,
+  }));
+  if (
+    alertBannerOpen &&
+    (lastAlertContent.state !== displayState.state ||
+      lastAlertContent.microsleep !== displayState.microsleep ||
+      recovered !== displayState.recovered)
+  ) {
+    setDisplayState({
+      state: lastAlertContent.state,
+      microsleep: lastAlertContent.microsleep,
+      recovered,
+    });
+  }
 
   useEffect(() => {
     if (!alertBannerOpen) {
@@ -42,11 +72,16 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
       // is treated as fresh rather than being skipped as "already
       // handled".
       seenEpisodeRef.current = null;
+      prevRecoveredRef.current = false;
       return undefined;
     }
 
+    const wasRecovered = prevRecoveredRef.current;
+    prevRecoveredRef.current = recovered;
+
     const episodeKey = `${lastAlertContent.state}|${lastAlertContent.microsleep}`;
-    if (seenEpisodeRef.current === episodeKey) return undefined;
+    const isRelapse = wasRecovered && !recovered;
+    if (seenEpisodeRef.current === episodeKey && !isRelapse) return undefined;
     seenEpisodeRef.current = episodeKey;
     setDismissed(false);
 
@@ -55,7 +90,7 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
       return () => clearTimeout(timeoutId);
     }
     return undefined;
-  }, [alertBannerOpen, lastAlertContent.state, lastAlertContent.microsleep]);
+  }, [alertBannerOpen, lastAlertContent.state, lastAlertContent.microsleep, recovered]);
 
   // The toast should actually be showing only while the alert is open
   // AND it hasn't been dismissed (by the timer or the button below).
@@ -63,26 +98,35 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
   const shouldRender = useDelayedUnmount(reallyOpen, 350);
   if (!shouldRender) return null;
 
-  const isHigh = lastAlertContent.state === "High fatigue";
-  const isMicrosleep = isHigh && lastAlertContent.microsleep;
+  const isRecovered = Boolean(displayState.recovered);
+  const isHigh = displayState.state === "High fatigue";
+  const isMicrosleep = isHigh && displayState.microsleep;
 
-  const title = isMicrosleep ? "Microsleep detected" : isHigh ? "High fatigue" : "Early signs of fatigue";
-  const message = isMicrosleep
-    ? "Your eyes were closed for over 2 seconds. Stop and rest."
+  const title = isRecovered
+    ? "You fell asleep"
+    : isMicrosleep
+    ? "Microsleep detected"
+    : isHigh
+    ? "High fatigue"
+    : "Early signs of fatigue";
+  const message = isRecovered
+    ? "Microsleep >2s — pause & rest."
+    : isMicrosleep
+    ? "Eyes closed >2s — rest now."
     : isHigh
     ? "Take a proper break before continuing."
     : "Consider a short break soon.";
 
+  const variantClass = isRecovered
+    ? "alert-toast-recovered"
+    : (isHigh ? "alert-toast-high" : "alert-toast-mild") + (isMicrosleep ? " alert-toast-microsleep" : "");
+
+  const showSilenceButton = isHigh && (!isRecovered || alarmRinging);
+
   return (
     <div
-      className={
-        "alert-toast " +
-        (isHigh ? "alert-toast-high" : "alert-toast-mild") +
-        (isMicrosleep ? " alert-toast-microsleep" : "") +
-        " " +
-        (reallyOpen ? "alert-toast-enter" : "alert-toast-leaving")
-      }
-      role="alert"
+      className={"alert-toast " + variantClass + " " + (reallyOpen ? "alert-toast-enter" : "alert-toast-leaving")}
+      role={isRecovered ? "status" : "alert"}
     >
       <div className="alert-toast-icon-wrap">
         <AlertTriangleIcon className="alert-toast-icon" />
@@ -93,12 +137,9 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
       </div>
       <div className="alert-toast-actions">
         {/* High fatigue/microsleep's sound is now a continuous alarm (see
-            utils/alarmController.js) - this is the one way to stop it
-            without waiting for recovery. Mild has nothing to silence (it
-            never loops), so this only renders for High. Visible icon+text,
-            not icon-only like Snooze below - a literal "visible Silence
-            button". */}
-        {isHigh && (
+            utils/alarmController.js) - hidden once awake & alarm stopped
+            so recovered mobile toasts have full room for the text. */}
+        {showSilenceButton && (
           <button type="button" className="alert-toast-silence" onClick={onSilence} disabled={!alarmRinging}>
             <StopIcon />
             <span>Silence</span>
@@ -115,7 +156,14 @@ export default function AlertToast({ alertBannerOpen, lastAlertContent, onSnooze
           <MoonIcon />
           <span className="sr-only">{snoozeSecondsLeft > 0 ? `Snoozed (${snoozeSecondsLeft}s)` : "Snooze 5 minutes"}</span>
         </button>
-        <button type="button" className="alert-toast-dismiss" onClick={() => setDismissed(true)}>
+        <button
+          type="button"
+          className="alert-toast-dismiss"
+          onClick={() => {
+            setDismissed(true);
+            onDismiss?.();
+          }}
+        >
           Dismiss
         </button>
       </div>

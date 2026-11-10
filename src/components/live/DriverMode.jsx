@@ -40,10 +40,15 @@ export default function DriverMode({
   scorePercent,
   forecastText,
   attentionStatus,
+  attentionAlertType,
+  attentionRecovered = false,
+  forecastWarning,
   alertBannerOpen,
   lastAlertContent,
+  alertRecovered = false,
   highAlertActive,
   currentBreakTip,
+  driverHighTip,
   calibrationStatus,
   calibrationSecondsLeft,
   onStartCalibration,
@@ -184,59 +189,80 @@ export default function DriverMode({
 
   const pulseActive = highAlertActive && !shouldReduceMotion;
   const calibrationDone = calibrationStatus === "done";
+  const hasActiveBannerAlert = alertBannerOpen || Boolean(attentionAlertType) || Boolean(forecastWarning);
 
   return (
-    <div
-      className={`driver-mode-overlay driver-hud ${fatigueStateClass}${pulseActive ? " driver-hud-pulse" : ""}`}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-    >
-      <button type="button" className="driver-exit-btn" onClick={openExitConfirm}>
-        Exit
-      </button>
+    <>
+      <div
+        className={`driver-mode-overlay driver-hud ${fatigueStateClass}${pulseActive ? " driver-hud-pulse" : ""}`}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
+        {calibrationDone && (
+          <div className="driver-hud-body">
+            <DriverAlertBanner
+              alertBannerOpen={alertBannerOpen}
+              lastAlertContent={lastAlertContent}
+              alertRecovered={alertRecovered}
+              currentBreakTip={currentBreakTip}
+              driverHighTip={driverHighTip}
+              attentionAlertType={attentionAlertType}
+              attentionRecovered={attentionRecovered}
+              forecastWarning={forecastWarning}
+            />
+            <DriverWelcomeBackBanner
+              fatigueState={fatigueState}
+              firstName={driverFirstName}
+              suppressed={hasActiveBannerAlert}
+              suppressOnRecovery={alertRecovered || (alertBannerOpen && fatigueState === "Alert")}
+            />
 
-      {/* Centered top driver identity & prototype badge */}
-      <div className="driver-profile-pill" role="status" aria-label={`Driver: ${driverName || "Driver"}`}>
-        <UserIcon className="driver-profile-pill-icon" />
-        <span className="driver-profile-pill-name">{driverName || "Driver"}</span>
-        {tripType && <span className="driver-profile-pill-trip">{tripType}</span>}
-        <span className="driver-profile-pill-tag">PROTOTYPE</span>
+            <div className={pulseActive ? "driver-ring-wrap driver-ring-emphasize" : "driver-ring-wrap"}>
+              <DriverRing fatigueState={fatigueState} fatigueStateClass={fatigueStateClass} scorePercent={scorePercent} />
+            </div>
+
+            <DriverStatusStrip
+              sessionStartTime={sessionStartTime}
+              sessionActive={sessionActive}
+              attentionStatus={attentionStatus}
+              forecastText={forecastText}
+              totalAlerts={currentSummary.totalAlerts}
+            />
+          </div>
+        )}
       </div>
 
-      <DriverFullscreenToggle isFullscreen={isFullscreen} onToggle={handleToggleFullscreen} />
+      {/* Sibling layer above .video-frame so chrome controls and calibration
+          are never trapped inside .driver-mode-overlay's stacking context
+          and can never be intercepted by .video-frame. */}
+      <div className="driver-hud-chrome driver-hud">
+        <button type="button" className="driver-exit-btn" onClick={openExitConfirm}>
+          Exit
+        </button>
 
-      {calibrationDone && (
-        <DriverCameraPreviewToggle hidden={cameraPreviewHidden} onToggle={onToggleCameraPreview} />
-      )}
-
-      {!calibrationDone ? (
-        <DriverCalibration
-          calibrationStatus={calibrationStatus}
-          calibrationSecondsLeft={calibrationSecondsLeft}
-          onStartCalibration={onStartCalibration}
-        />
-      ) : (
-        <div className="driver-hud-body">
-          {alertBannerOpen ? (
-            <DriverAlertBanner lastAlertContent={lastAlertContent} currentBreakTip={currentBreakTip} />
-          ) : (
-            <DriverWelcomeBackBanner fatigueState={fatigueState} firstName={driverFirstName} />
-          )}
-
-          <div className={pulseActive ? "driver-ring-wrap driver-ring-emphasize" : "driver-ring-wrap"}>
-            <DriverRing fatigueState={fatigueState} fatigueStateClass={fatigueStateClass} scorePercent={scorePercent} />
-          </div>
-
-          <DriverStatusStrip
-            sessionStartTime={sessionStartTime}
-            sessionActive={sessionActive}
-            attentionStatus={attentionStatus}
-            forecastText={forecastText}
-            totalAlerts={currentSummary.totalAlerts}
-          />
+        {/* Centered top driver identity & prototype badge */}
+        <div className="driver-profile-pill" role="status" aria-label={`Driver: ${driverName || "Driver"}`}>
+          <UserIcon className="driver-profile-pill-icon" />
+          <span className="driver-profile-pill-name">{driverName || "Driver"}</span>
+          {tripType && <span className="driver-profile-pill-trip">{tripType}</span>}
+          <span className="driver-profile-pill-tag">PROTOTYPE</span>
         </div>
-      )}
+
+        <DriverFullscreenToggle isFullscreen={isFullscreen} onToggle={handleToggleFullscreen} />
+
+        {calibrationDone && (
+          <DriverCameraPreviewToggle hidden={cameraPreviewHidden} onToggle={onToggleCameraPreview} />
+        )}
+
+        {!calibrationDone && (
+          <DriverCalibration
+            calibrationStatus={calibrationStatus}
+            calibrationSecondsLeft={calibrationSecondsLeft}
+            onStartCalibration={onStartCalibration}
+          />
+        )}
+      </div>
 
       {exitConfirmOpen && (
         <DriverExitConfirm
@@ -261,6 +287,6 @@ export default function DriverMode({
           driverName={driverName}
         />
       )}
-    </div>
+    </>
   );
 }

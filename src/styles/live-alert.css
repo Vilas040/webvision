@@ -133,6 +133,22 @@
   color: #ffffff !important;
 }
 
+/* Post-recovery notice ("You were distracted", "You fell asleep"): Calm Teal Badge */
+.alert-toast-recovered {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.22) 0%, rgba(14, 13, 22, 0.94) 75%);
+  border-color: rgba(45, 212, 191, 0.5);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 18px -2px rgba(20, 184, 166, 0.35);
+}
+.alert-toast-recovered .alert-toast-icon-wrap {
+  background: #0d9488;
+  border: 1.5px solid #5eead4;
+  box-shadow: 0 0 14px rgba(20, 184, 166, 0.55);
+}
+.alert-toast-recovered .alert-toast-icon {
+  stroke: #ffffff !important;
+  color: #ffffff !important;
+}
+
 .alert-toast-body {
   display: flex;
   flex-direction: column;
@@ -297,6 +313,7 @@
 
 .alert-toast-leaving {
   animation: dynamic-island-out 0.25s cubic-bezier(0.4, 0, 0.2, 1) both;
+  pointer-events: none;
 }
 
 /* High-alert pulsing ring on the video */
@@ -321,16 +338,27 @@
     top: 10px;
     min-width: 0;
     width: max-content;
-    max-width: calc(100% - 24px);
-    padding: 5px 10px 5px 8px;
-    gap: var(--space-2);
+    max-width: calc(100% - 16px);
+    padding: 4px 8px 4px 6px;
+    gap: 6px;
+  }
+  .alert-toast-icon-wrap {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+  }
+  .alert-toast-icon {
+    width: 16px;
+    height: 16px;
   }
   .alert-toast-body {
     min-width: 0;
     flex: 1 1 auto;
   }
   .alert-toast-title {
-    font-size: 12px;
+    font-size: 11.5px;
+    letter-spacing: 0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -339,25 +367,74 @@
     display: none; /* keep it ultra-compact single line on phones */
   }
   .alert-toast-actions {
-    gap: 5px;
+    gap: 4px;
     flex-shrink: 0;
   }
   .alert-toast-dismiss {
-    padding: 0 8px;
-    height: 26px;
-    min-height: 26px;
-    font-size: 11px;
+    padding: 0 7px;
+    height: 24px;
+    min-height: 24px;
+    font-size: 10.5px;
   }
   .alert-toast-silence {
-    padding: 0 8px;
-    height: 26px;
-    min-height: 26px;
-    font-size: 11px;
+    padding: 0 7px;
+    height: 24px;
+    min-height: 24px;
+    font-size: 10.5px;
   }
   .alert-toast-btn {
-    width: 26px;
-    height: 26px;
-    min-width: 26px;
-    min-height: 26px;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+  }
+}
+
+/* Extra-narrow phones (320px): keep both active/recovery titles ("Microsleep detected",
+   "You were distracted", "You fell asleep") completely readable alongside action pills. */
+@media (max-width: 374px) {
+  .alert-toast {
+    top: 8px;
+    max-width: calc(100% - 4px);
+    padding: 4px;
+    gap: 3px;
+  }
+  .alert-toast-icon-wrap {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+  }
+  .alert-toast-icon {
+    width: 12px;
+    height: 12px;
+  }
+  .alert-toast-title {
+    font-size: 9.5px;
+    letter-spacing: 0;
+  }
+  .alert-toast-actions {
+    gap: 2px;
+  }
+  .alert-toast-dismiss,
+  .alert-toast-silence {
+    height: 20px;
+    min-height: 20px;
+    padding: 0 4px;
+    font-size: 9px;
+    gap: 0;
+  }
+  .alert-toast-silence svg {
+    display: none;
+  }
+  .alert-toast-btn {
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+  }
+  .alert-toast-btn svg {
+    width: 10px;
+    height: 10px;
   }
 }

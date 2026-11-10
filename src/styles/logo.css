@@ -113,20 +113,34 @@
 }
 
 /* The header logo shrinks on phones along with the rest of the top bar,
-   down to a compact 32px mark on mobile to prevent overflow on 320px screens. */
+   keeping both the eye mark and "WebVision" wordmark visible down to 320px. */
 @media (max-width: 480px) {
+  .logo-nav {
+    gap: 6px;
+  }
   .logo-nav .logo-mark {
     width: 32px;
     height: 32px;
+    flex-shrink: 0;
   }
   .logo-nav .logo-wordmark {
     font-size: 16px;
+    white-space: nowrap;
   }
 }
 
-@media (max-width: 330px) {
+@media (max-width: 360px) {
+  .logo-nav {
+    gap: 5px;
+  }
+  .logo-nav .logo-mark {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
   .logo-nav .logo-wordmark {
-    display: none;
+    font-size: 14px;
+    white-space: nowrap;
   }
 }
 

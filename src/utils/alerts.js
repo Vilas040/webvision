@@ -21,11 +21,22 @@ export const ALERT_COOLDOWN_SECONDS = 60;
 export const SNOOZE_MINUTES = 5;
 export const SNOOZE_SECONDS = SNOOZE_MINUTES * 60;
 
+// How long the primary microsleep alert ("Microsleep detected") remains visibly
+// active after the eyes reopen before transitioning into the post-recovery
+// notice, so waking users can actually focus on and read the alert.
+export const MICROSLEEP_ACTIVE_HOLD_MS = 2000;
+
+// How long Distracted / Away / Microsleep alerts remain visible in a
+// post-recovery confirmation state ("You were distracted", "You fell asleep")
+// once the user looks back or the active hold ends, so users never miss
+// what triggered the alert or notification.
+export const ALERT_RECOVERY_HOLD_MS = 4000;
+
 // ---------------------------------------------------------------------------
 // Break suggestions
 // ---------------------------------------------------------------------------
 
-// Shown one at a time in the alert banner, rotating while the banner is up.
+// Shown one at a time in the desk alert context, rotating while the banner is up.
 export const BREAK_SUGGESTIONS = [
   "Look at something 20 feet away for 20 seconds.",
   "Stand up and stretch.",
@@ -33,6 +44,45 @@ export const BREAK_SUGGESTIONS = [
   "Rest your eyes for a minute.",
   "Take a short walk.",
 ];
+
+// Driver-mode alert messages (separate from desk BREAK_SUGGESTIONS so Driver HUD
+// never tells an active driver to stand up, walk, or rest their eyes).
+export const DRIVER_MILD_SUGGESTIONS = [
+  "Plan a rest stop at the next safe exit.",
+  "Open a window or cool the cabin air.",
+  "Schedule a break at a rest area soon.",
+  "Stay alert and keep steady lane focus.",
+];
+
+export const DRIVER_HIGH_SUGGESTIONS = [
+  "Pull over at the next safe stop and rest.",
+  "Park in a safe area before driving on.",
+  "Stop driving drowsy — rest or switch.",
+];
+
+export const DRIVER_MICROSLEEP_MESSAGE = "Pull over immediately and park safely.";
+
+// Compact Drive Mode active + post-recovery copy (budgeted to fit cleanly in
+// the HUD's 2-line mobile portrait/landscape banner slot without ellipsis).
+export const DRIVER_ATTENTION_MESSAGES = {
+  distracted: {
+    activeTitle: "Distracted — eyes off road.",
+    activeMessage: "Keep focus ahead on traffic.",
+    recoveredTitle: "You were distracted.",
+    recoveredMessage: "Eyes back ahead on the road.",
+  },
+  away: {
+    activeTitle: "Driver not visible.",
+    activeMessage: "Keep your face aimed at the road.",
+    recoveredTitle: "You were out of frame.",
+    recoveredMessage: "Stay centered toward the road.",
+  },
+};
+
+export const DRIVER_MICROSLEEP_RECOVERY = {
+  title: "You fell asleep.",
+  message: "Microsleep occurred — pull over safely.",
+};
 
 // How often (in seconds) the shown tip changes while a banner is visible.
 export const BREAK_SUGGESTION_ROTATE_SECONDS = 8;

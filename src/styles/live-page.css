@@ -149,30 +149,30 @@
 
 /* --- Desktop: prominent camera stage and balanced 3-column alignment --- */
 @media (min-width: 1200px) {
-  .live-page-grid:not(.live-page-grid-idle) > .live-page-center {
+  .app:not(.app-driver-mode) .live-page-grid:not(.live-page-grid-idle) > .live-page-center {
     display: flex;
     flex-direction: column;
     align-items: center;
     width: 100%;
     min-width: 0;
   }
-  .live-page-grid:not(.live-page-grid-idle) > .live-page-center > .live-layout {
+  .app:not(.app-driver-mode) .live-page-grid:not(.live-page-grid-idle) > .live-page-center > .live-layout:not(.driver-mode-active) {
     width: 100%;
     max-width: 680px;
     margin: 0 auto;
     gap: var(--space-3);
   }
-  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .live-video-column {
+  .app:not(.app-driver-mode) .live-page-grid:not(.live-page-grid-idle) > .live-page-center .live-layout:not(.driver-mode-active) .live-video-column {
     width: 100%;
     max-width: 680px;
     margin: 0 auto;
   }
-  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-frame {
+  .app:not(.app-driver-mode) .live-page-grid:not(.live-page-grid-idle) > .live-page-center .live-layout:not(.driver-mode-active) .video-frame {
     width: 100%;
     display: block;
     flex: none;
   }
-  .live-page-grid:not(.live-page-grid-idle) > .live-page-center .video-wrapper {
+  .app:not(.app-driver-mode) .live-page-grid:not(.live-page-grid-idle) > .live-page-center .live-layout:not(.driver-mode-active) .video-wrapper {
     width: 100%;
     max-width: 680px;
     aspect-ratio: var(--video-aspect, 4 / 3);
@@ -893,25 +893,25 @@
 
 /* --- Phone landscape layout: side-by-side with smaller metrics ----------- */
 @media (orientation: landscape) and (max-height: 500px) {
-  .live-page-grid {
+  .app:not(.app-driver-mode) .live-page-grid {
     display: grid !important;
     grid-template-columns: minmax(0, 1.25fr) minmax(240px, 1fr) !important;
     gap: var(--space-3) !important;
     padding-top: var(--space-2) !important;
     align-items: start !important;
   }
-  .live-page-grid > .live-page-center {
+  .app:not(.app-driver-mode) .live-page-grid > .live-page-center {
     grid-column: 1 !important;
     order: 1 !important;
   }
-  .live-score-column {
+  .app:not(.app-driver-mode) .live-score-column {
     grid-column: 2 !important;
     order: 2 !important;
     display: flex !important;
     flex-direction: column !important;
     gap: var(--space-2) !important;
   }
-  .live-left-column {
+  .app:not(.app-driver-mode) .live-left-column {
     grid-column: 1 / -1 !important;
     order: 3 !important;
   }

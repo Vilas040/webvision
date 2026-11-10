@@ -72,10 +72,12 @@ export default function CameraStage({
   // --- Alert toast ---
   alertBannerOpen,
   lastAlertContent,
-  // No longer shown by AlertToast itself (it now shows one of 3 fixed
-  // messages per state - see AlertToast.jsx) - still needed here only to
-  // pass through to Driver mode's own HUD, which keeps showing it.
+  alertRecovered = false,
+  onDismissAlert,
+  // No longer shown by AlertToast itself (it now shows desk-specific fixed
+  // messages - see AlertToast.jsx) - passed through to Driver mode's HUD.
   currentBreakTip,
+  driverHighTip,
   onSnooze,
   snoozeSecondsLeft,
   onSilence,
@@ -87,6 +89,7 @@ export default function CameraStage({
   // lives in LiveScoreColumn.jsx instead.
   attentionStatus,
   attentionAlertType,
+  attentionRecovered = false,
   onDismissAttentionAlert,
 
   // --- Fatigue forecast ---
@@ -148,7 +151,13 @@ export default function CameraStage({
   const [prevIsDriverMode, setPrevIsDriverMode] = useState(isDriverMode);
   if (isDriverMode !== prevIsDriverMode) {
     setPrevIsDriverMode(isDriverMode);
-    if (isDriverMode) setLandmarksVisible(false);
+    if (isDriverMode) {
+      setLandmarksVisible(false);
+      setCameraPreviewHidden(false);
+    } else {
+      setLandmarksVisible(true);
+      setCameraPreviewHidden(false);
+    }
   }
 
   // Screenshot/test-only: lets scripts/screenshot-driver-hud.mjs force
@@ -194,11 +203,9 @@ export default function CameraStage({
   const isLive = cameraState === "live" || cameraState === "no-face";
   const isStarting = cameraState === "requesting" || cameraState === "loading-model";
   const hasError = (cameraState === "denied" || cameraState === "error") && Boolean(cameraErrorMessage);
-  // The pulsing glow ring only runs while a High/Microsleep alert is
-  // actually being shown - not merely whenever fatigueState is High - so
-  // it's tied to the alert itself, matching "a pulsing glow ring around
-  // the video" in the High-alert spec.
-  const highAlertActive = alertBannerOpen && lastAlertContent.state === "High fatigue";
+  // The pulsing glow ring only runs while an active High/Microsleep alert is
+  // firing (stops once transitioned to the calm post-recovery notice).
+  const highAlertActive = alertBannerOpen && lastAlertContent.state === "High fatigue" && !alertRecovered;
   // Whether the eye-break toast currently occupies the shared overlay
   // slot - used both to render EyeBreakToast itself and to gate
   // Distraction/Forecast out of the same slot while it's up (see the
@@ -262,6 +269,7 @@ export default function CameraStage({
             autoPlay
             playsInline
             muted
+            disablePictureInPicture
             className="video-el"
             onLoadedMetadata={onLoadedMetadata}
           />
@@ -277,6 +285,8 @@ export default function CameraStage({
             <AlertToast
               alertBannerOpen={alertBannerOpen}
               lastAlertContent={lastAlertContent}
+              recovered={alertRecovered}
+              onDismiss={onDismissAlert}
               onSnooze={onSnooze}
               snoozeSecondsLeft={snoozeSecondsLeft}
               onSilence={onSilence}
@@ -413,7 +423,11 @@ export default function CameraStage({
               eye-break toast already occupies this overlay slot, so none
               of these ever visually overlap. */}
           {isLive && !isDriverMode && !alertBannerOpen && !eyeBreakPromptActive && (
-            <DistractionToast alertType={attentionAlertType} onDismiss={onDismissAttentionAlert} />
+            <DistractionToast
+              alertType={attentionAlertType}
+              recovered={attentionRecovered}
+              onDismiss={onDismissAttentionAlert}
+            />
           )}
 
           {/* Forecast early-warning toast - lowest priority of all: only
@@ -677,7 +691,9 @@ export default function CameraStage({
       {/* The full 3-step stepper only shows during setup; once monitoring
           has actually started, it collapses to a small single-line chip
           so the camera can move up into the freed space. */}
-      {isLive && !calibrationDone && <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />}
+      {isLive && !calibrationDone && !isDriverMode && (
+        <Stepper cameraState={cameraState} calibrationStatus={calibrationStatus} />
+      )}
       {isLive && calibrationDone && !isDriverMode && (
         <p className="monitoring-chip">
           <EyeIcon />
@@ -701,8 +717,13 @@ export default function CameraStage({
             attentionStatus={attentionStatus}
             alertBannerOpen={alertBannerOpen}
             lastAlertContent={lastAlertContent}
+            alertRecovered={alertRecovered}
             highAlertActive={highAlertActive}
             currentBreakTip={currentBreakTip}
+            driverHighTip={driverHighTip}
+            attentionAlertType={attentionAlertType}
+            attentionRecovered={attentionRecovered}
+            forecastWarning={forecastWarning}
             calibrationStatus={calibrationStatus}
             calibrationSecondsLeft={calibrationSecondsLeft}
             onStartCalibration={onStartCalibration}

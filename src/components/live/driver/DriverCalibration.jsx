@@ -22,7 +22,7 @@ export default function DriverCalibration({ calibrationStatus, calibrationSecond
         <p className="driver-calibration-body">
           {isRunning
             ? "Keep looking straight ahead at the road in your natural driving posture."
-            : "Check your face in the live camera feed above, then tap Start Calibration."}
+            : "Check your face in the live camera feed, then tap Start Calibration."}
         </p>
 
         {isRunning ? (

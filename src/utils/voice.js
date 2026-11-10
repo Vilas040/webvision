@@ -55,6 +55,19 @@ export const VOICE_MESSAGES = {
   wakeUp: "Wake up!",
 };
 
+// Driver-mode spoken alerts — tailored for someone actively operating a vehicle
+// (never says "Eyes on the screen" or desktop break phrasing while driving).
+export const DRIVER_VOICE_MESSAGES = {
+  mild: "Mild fatigue detected. Plan a rest stop soon.",
+  high: "High fatigue detected. Pull over safely and rest.",
+  microsleep: "Wake up! Pull over immediately and park safely.",
+  distracted: "Keep your eyes on the road.",
+  away: "Driver not visible. Keep watching the road.",
+  earlyWarning: "Fatigue is rising. Plan a safe rest stop ahead.",
+  recovery: "You seem alert again. Drive safely.",
+  wakeUp: "Wake up!",
+};
+
 // Speaking rate for every announcement - `wakeUp` is noticeably faster/more
 // urgent than everything else, which all share one calmer rate. Pitch is
 // left at the browser default (natural) for both.
@@ -83,15 +96,23 @@ function pickVoice(voices) {
 // actually finishes (or errors) - AppView.jsx uses these to duck/restore
 // the looping alarm's own volume while a message speaks over it, without
 // this module needing to know anything about Web Audio.
-export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd } = {}) {
+export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd, driverMode = false } = {}) {
   const supported = typeof window !== "undefined" && "speechSynthesis" in window;
 
+  let inDriverMode = Boolean(driverMode);
   let voice = null;
   let primed = false;
   // The priority of whatever is currently being spoken, or null while
   // silent - the single piece of state every gate below checks.
   let currentlySpeakingPriority = null;
   const lastSpokenAtMs = {};
+
+  function messageFor(type) {
+    if (inDriverMode && DRIVER_VOICE_MESSAGES[type]) {
+      return DRIVER_VOICE_MESSAGES[type];
+    }
+    return VOICE_MESSAGES[type];
+  }
 
   if (supported) {
     const synth = window.speechSynthesis;
@@ -178,39 +199,42 @@ export function createVoiceAnnouncer({ onSpeakStart, onSpeakEnd } = {}) {
       }
       lastSpokenAtMs.microsleep = nowMs;
       window.speechSynthesis.cancel();
-      const utterance = new window.SpeechSynthesisUtterance(VOICE_MESSAGES.wakeUp);
+      const utterance = new window.SpeechSynthesisUtterance(messageFor("wakeUp"));
       utterance.rate = WAKE_UP_RATE;
       if (voice) utterance.voice = voice;
       utterance.onend = () => onEnd?.();
       utterance.onerror = () => onEnd?.();
       window.speechSynthesis.speak(utterance);
     },
+    setDriverMode(enabled) {
+      inDriverMode = Boolean(enabled);
+    },
     announceMild(nowMs) {
-      speak("mild", VOICE_MESSAGES.mild, nowMs);
+      speak("mild", messageFor("mild"), nowMs);
     },
     announceHigh(nowMs) {
-      speak("high", VOICE_MESSAGES.high, nowMs);
+      speak("high", messageFor("high"), nowMs);
     },
     announceMicrosleep(nowMs) {
-      speak("microsleep", VOICE_MESSAGES.microsleep, nowMs);
+      speak("microsleep", messageFor("microsleep"), nowMs);
     },
     announceDistracted(nowMs) {
-      speak("distracted", VOICE_MESSAGES.distracted, nowMs);
+      speak("distracted", messageFor("distracted"), nowMs);
     },
     announceAway(nowMs) {
-      speak("away", VOICE_MESSAGES.away, nowMs);
+      speak("away", messageFor("away"), nowMs);
     },
     announceEarlyWarning(nowMs) {
-      speak("earlyWarning", VOICE_MESSAGES.earlyWarning, nowMs);
+      speak("earlyWarning", messageFor("earlyWarning"), nowMs);
     },
     announceRecovery(nowMs) {
-      speak("recovery", VOICE_MESSAGES.recovery, nowMs);
+      speak("recovery", messageFor("recovery"), nowMs);
     },
     announceEyeBreak(nowMs) {
-      speak("eyeBreak", VOICE_MESSAGES.eyeBreak, nowMs);
+      speak("eyeBreak", messageFor("eyeBreak"), nowMs);
     },
     announceEyeBreakDone(nowMs) {
-      speak("eyeBreakDone", VOICE_MESSAGES.eyeBreakDone, nowMs);
+      speak("eyeBreakDone", messageFor("eyeBreakDone"), nowMs);
     },
   };
 }

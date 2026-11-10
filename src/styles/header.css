@@ -186,65 +186,109 @@
 @media (max-width: 767px) {
   .site-header-inner-app {
     display: grid;
-    grid-template-columns: 44px 1fr 44px;
+    grid-template-columns: 40px 1fr 40px;
     align-items: center;
     gap: var(--space-2);
+    padding-inline: var(--space-3);
   }
   .site-header-inner-app .site-header-nav-toggle {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
     margin-left: 0;
     justify-self: start;
   }
   .site-header-inner-app .site-header-logo-btn {
     justify-self: center;
     margin: 0 auto;
+    max-width: 100%;
+    overflow: hidden;
   }
   .site-header-inner-app .app-header-account-slot {
+    margin-left: 0;
     justify-self: end;
   }
-}
-
-@media (max-width: 340px) {
-  .site-header-inner-app {
-    grid-template-columns: 36px 1fr 36px;
+  .site-header-inner-app .account-menu-trigger {
+    padding: 0;
+    border-radius: var(--radius-full);
+    justify-content: center;
+  }
+  .site-header-inner-app .auth-avatar {
+    width: 36px;
+    height: 36px;
   }
 }
 
 @media (max-width: 480px) {
-  .site-header-inner {
+  .site-header .site-header-inner {
     /* The 72-80px bar height was a desktop-specific ask - on phones, let
        it shrink back down to fit the smaller logo instead of forcing
        the same tall bar. */
-    min-height: 0;
-    padding-block: var(--space-3);
+    min-height: 56px;
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
     gap: var(--space-2);
+  }
+  .site-header .site-header-inner .theme-toggle-btn {
+    width: 38px;
+    height: 38px;
+  }
+  .site-header .site-header-inner .theme-toggle-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .site-header .site-header-inner .account-menu-trigger {
+    padding: 0;
+    border-radius: var(--radius-full);
+    justify-content: center;
+  }
+  .site-header .site-header-inner .auth-avatar {
+    width: 38px;
+    height: 38px;
   }
 }
 
-/* On ultra-narrow screens (<=360px down to 320px), ensure the header never wraps or overflows */
+/* On ultra-narrow screens (<=360px down to 320px), keep "WebVision" visible
+   and match circular control sizes without wrapping or horizontal overflow. */
 @media (max-width: 360px) {
   .site-header {
     padding-left: max(4px, var(--safe-left));
     padding-right: max(4px, var(--safe-right));
   }
-  .site-header-inner,
-  .site-header-inner-app {
-    gap: var(--space-1);
-    padding-inline: 4px;
+  .site-header .site-header-inner {
+    min-height: 52px;
+    gap: 6px;
+    padding-inline: var(--space-2);
   }
-  .site-header-nav-toggle {
+  .site-header .site-header-inner .theme-toggle-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .site-header .site-header-inner .auth-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .site-header .site-header-inner .landing-header-actions {
+    gap: 6px;
+  }
+  .site-header .site-header-inner-app {
+    grid-template-columns: 36px 1fr 36px;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .site-header .site-header-inner-app .site-header-nav-toggle {
     width: 36px;
     height: 36px;
     min-width: 36px;
-    margin-left: 0;
+    min-height: 36px;
+  }
+  .site-header .site-header-inner-app .auth-avatar {
+    width: 34px;
+    height: 34px;
   }
   .site-header-logo-btn {
     padding: 2px 4px;
-  }
-}
-
-@media (max-width: 330px) {
-  .site-header .logo-wordmark {
-    display: none;
   }
 }
 

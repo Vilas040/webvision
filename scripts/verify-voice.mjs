@@ -267,5 +267,45 @@ async function withFreshVoiceModule() {
   uninstallFakeWindow();
 }
 
+// --- 13. Driver mode messages and setDriverMode() toggling ------------
+{
+  const synth = installFakeWindow([]);
+  const { createVoiceAnnouncer, VOICE_MESSAGES, DRIVER_VOICE_MESSAGES } = await withFreshVoiceModule();
+  const announcer = createVoiceAnnouncer({ driverMode: true });
+  announcer.announceDistracted(0);
+  assert(
+    "driverMode=true speaks road-focused distraction line",
+    synth.speakCalls[0].text === DRIVER_VOICE_MESSAGES.distracted && !synth.speakCalls[0].text.includes("screen"),
+    synth.speakCalls[0]?.text
+  );
+  synth.speakCalls[0].onend();
+
+  announcer.announceHigh(100);
+  assert(
+    "driverMode=true speaks pull-over High fatigue line",
+    synth.speakCalls[1].text === DRIVER_VOICE_MESSAGES.high,
+    synth.speakCalls[1]?.text
+  );
+  synth.speakCalls[1].onend();
+
+  announcer.setDriverMode(false);
+  announcer.announceDistracted(40_000);
+  assert(
+    "setDriverMode(false) restores desktop distraction message",
+    synth.speakCalls[2].text === VOICE_MESSAGES.distracted,
+    synth.speakCalls[2]?.text
+  );
+  synth.speakCalls[2].onend();
+
+  announcer.setDriverMode(true);
+  announcer.announceRecovery(50_000);
+  assert(
+    "setDriverMode(true) uses driving recovery message",
+    synth.speakCalls[3].text === DRIVER_VOICE_MESSAGES.recovery,
+    synth.speakCalls[3]?.text
+  );
+  uninstallFakeWindow();
+}
+
 console.log(failures === 0 ? "\nAll voice checks passed." : `\n${failures} voice check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

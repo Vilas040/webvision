@@ -27,8 +27,43 @@
    visually indistinguishable from the real viewport. */
 
 .app-driver-mode {
+  padding: 0 !important;
+  margin: 0;
+  width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* Keep .page-enter (the containing block for position:fixed descendants)
+   locked to exactly 100dvh when entering Driver mode mid-session: hide all
+   non-HUD in-flow siblings via CSS so none of them inflate page height or
+   need to unmount their React state. */
+.app.app-driver-mode .storage-error,
+.app.app-driver-mode .live-left-column,
+.app.app-driver-mode .live-score-column,
+.app.app-driver-mode .performance-panel,
+.app.app-driver-mode .monitoring-chip,
+.app.app-driver-mode .stepper,
+.app.app-driver-mode .paused-banner,
+.app.app-driver-mode .session-discarded-notice {
+  display: none !important;
+}
+.app.app-driver-mode .tab-panel {
+  animation: none;
+  height: 100%;
+}
+.app.app-driver-mode .live-page-grid {
+  display: block !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  height: 100% !important;
+}
+.driver-mode-active .live-video-column {
+  transform: none !important;
 }
 
 html.driver-mode-no-scroll,
@@ -55,7 +90,8 @@ body.driver-mode-no-scroll {
    else in Driver mode needs theme-independent accent/brand colors) - these
    are just pinned to the dark theme's own existing values (index.css),
    not a new token. */
-.driver-hud {
+.driver-hud,
+.driver-mode-active {
   --bg: var(--overlay-bg);
   --surface: var(--overlay-surface);
   --border: var(--overlay-border);
@@ -122,19 +158,24 @@ body.driver-mode-no-scroll {
   position: fixed;
   top: max(10vh, 70px);
   left: 50%;
+  right: auto;
   transform: translateX(-50%);
   width: min(340px, 85vw, 36vh);
   aspect-ratio: var(--video-aspect, 4 / 3);
-  overflow: hidden;
-  z-index: 10;
+  margin: 0;
+  overflow: visible;
+  z-index: 8;
   border-radius: var(--radius-xl, 20px);
-  border: 2px solid rgba(139, 92, 246, 0.75);
   box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.85), 0 0 32px -4px rgba(139, 92, 246, 0.55);
-  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.25s ease, width 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+}
+
+.driver-mode-active:not(.driver-mode-calibrated) .video-wrapper {
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.75);
 }
 
 /* 2. When calibration is done:
-   The camera smoothly slides to the top-right corner preview so the driver HUD
+   The camera moves to the top-right corner preview so the driver HUD
    centerpiece (ring + metrics) has the full center stage! */
 .driver-mode-active.driver-mode-calibrated .video-frame {
   position: fixed;
@@ -144,12 +185,155 @@ body.driver-mode-no-scroll {
   transform: none;
   width: var(--driver-preview-size);
   aspect-ratio: var(--video-aspect, 4 / 3);
-  overflow: hidden;
-  z-index: 10;
+  margin: 0;
+  overflow: visible;
+  z-index: 8;
   border-radius: var(--radius-lg, 14px);
-  border: 1px solid rgba(139, 92, 246, 0.4);
   box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.65), 0 0 16px -2px rgba(139, 92, 246, 0.3);
-  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.25s ease, width 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+}
+
+/* Keep .video-wrapper strictly flush inside .video-frame across every
+   breakpoint (overriding App.css's portrait 3:4 fallback and landscape
+   max-height caps) and own the rounded clipping while .video-frame lets
+   status/pulse glows shine without being cut off. */
+.driver-mode-active .video-wrapper {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: var(--video-aspect, 4 / 3);
+  margin: 0;
+  border-radius: inherit;
+}
+
+/* Landscape calibration: position camera preview beside the calibration card
+   so both fit cleanly inside a short <=500px landscape viewport. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .driver-mode-active:not(.driver-mode-calibrated) .video-frame {
+    top: calc(50% + 16px);
+    left: auto;
+    right: calc(50% + 14px);
+    transform: translateY(-50%);
+    width: min(260px, 38vw, 56vh);
+  }
+}
+
+/* Dark compact standby/overlay states inside Driver mode's camera box
+   (prevents light-mode white cards or desktop two-column standby panels
+   from overflowing the compact Driver frame before camera starts or on no-face). */
+.driver-mode-active .camera-overlay {
+  padding: var(--space-3);
+  gap: var(--space-2);
+  background: rgba(11, 13, 30, 0.96);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: var(--overlay-text);
+}
+
+.driver-mode-active.driver-mode-calibrated .camera-overlay {
+  padding: 6px;
+  gap: 4px;
+}
+
+.driver-mode-active.driver-mode-calibrated .camera-overlay .camera-error-message {
+  font-size: 11px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.driver-mode-active.driver-mode-calibrated .camera-overlay .camera-error-steps,
+.driver-mode-active.driver-mode-calibrated .camera-overlay .camera-loading-sub {
+  display: none;
+}
+
+.driver-mode-active.driver-mode-calibrated .camera-overlay .btn {
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 11px;
+}
+
+@media (max-width: 767px), (orientation: landscape) and (max-height: 500px) {
+  .driver-mode-active.driver-mode-calibrated .camera-overlay .camera-error-message {
+    font-size: 9.5px;
+    line-height: 1.2;
+    -webkit-line-clamp: 2;
+  }
+  .driver-mode-active.driver-mode-calibrated .camera-overlay .btn {
+    min-height: 22px;
+    padding: 1px 8px;
+    font-size: 10px;
+    gap: 4px;
+  }
+  .driver-mode-active.driver-mode-calibrated .camera-overlay .btn svg {
+    width: 11px;
+    height: 11px;
+  }
+}
+
+.driver-mode-active .idle-empty-state {
+  width: 100%;
+  height: 100%;
+}
+
+.driver-mode-active .idle-two-col-layout {
+  grid-template-columns: 1fr !important;
+  width: 100%;
+  height: 100%;
+  gap: 0 !important;
+  padding: 0 !important;
+}
+
+.driver-mode-active .idle-metrics-panel,
+.driver-mode-active .idle-placeholder-top,
+.driver-mode-active .idle-welcome-desc,
+.driver-mode-active .camera-privacy-note {
+  display: none !important;
+}
+
+/* Match specificity of :root[data-theme="light"] .idle-placeholder-frame in camera-stage.css */
+:root .driver-mode-active .idle-placeholder-frame {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3) !important;
+  gap: var(--space-2) !important;
+  justify-content: center;
+  border-radius: var(--radius-xl, 20px);
+  background: var(--overlay-surface);
+  border: none;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.75);
+}
+
+.driver-mode-active .camera-idle-face {
+  max-width: 76px;
+}
+
+.driver-mode-active .eye-hero-camera {
+  width: 68px;
+  min-width: 68px;
+}
+
+.driver-mode-active .idle-welcome-title {
+  font-size: 16px !important;
+}
+
+.driver-mode-active .camera-turn-on-btn {
+  font-size: 14px;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+}
+
+.driver-mode-active .idle-error-card {
+  padding: var(--space-2);
+  gap: 4px;
+}
+
+.driver-mode-active .idle-error-steps {
+  display: none;
 }
 
 /* The score column (gauge + metric tiles) is a separate top-level
@@ -174,7 +358,8 @@ body.driver-mode-no-scroll {
 }
 
 /* The full-screen HUD overlay itself - modern luxury cockpit gradient
-   providing depth and high contrast for instrument clusters */
+   providing depth and high contrast for instrument clusters. Keep solid
+   background-color: var(--bg) so computed backgroundColor stays dark. */
 .driver-mode-overlay {
   position: fixed;
   inset: 0;
@@ -182,7 +367,8 @@ body.driver-mode-no-scroll {
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: manipulation;
-  background: radial-gradient(circle at 50% 40%, #161838 0%, #0c0e20 55%, #05060e 100%);
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 50% 40%, #161838 0%, #0c0e20 55%, #05060e 100%);
 }
 
 /* --- One-time acknowledgement notice (DriverModeAck.jsx) ------------------
@@ -199,7 +385,9 @@ body.driver-mode-no-scroll {
   position: fixed;
   inset: 0;
   border: none;
-  background: transparent;
+  background: rgba(8, 10, 22, 0.65);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   cursor: default;
   z-index: 21;
 }
