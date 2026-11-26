@@ -843,14 +843,22 @@
     gap: var(--space-2);
   }
 
+  /* Ring sizing in short landscape: bounded by viewport height so status strip
+     and center HUD are always fully visible without overflow */
+  .driver-hud-body .fatigue-gauge-xl {
+    width: min(38vh, 26vw, 160px);
+    height: min(38vh, 26vw, 160px);
+  }
+
   .driver-alert-banner,
   .driver-welcome-back {
     position: absolute;
     top: calc(var(--safe-top) + 8px);
-    left: calc(var(--safe-left) + 196px);
+    left: calc(var(--safe-left) + 180px);
     transform: none;
-    width: calc(100% - var(--safe-left) - var(--safe-right) - var(--driver-preview-size, 100px) - 216px);
+    width: calc(100% - var(--safe-left) - var(--safe-right) - var(--driver-preview-size, 100px) - 198px);
     max-width: 520px;
+    min-width: 0;
     height: 42px;
     min-height: 42px;
     max-height: 42px;
@@ -873,6 +881,7 @@
   .driver-alert-banner-text {
     font-size: 11px;
     line-height: 1.2;
+    min-width: 0;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -890,14 +899,27 @@
 
   /* Keep status strip on a single crisp row centered between corner controls */
   .driver-status-strip {
-    max-width: min(640px, calc(100% - 140px));
-    gap: 10px;
+    max-width: min(640px, calc(100% - 130px));
+    gap: clamp(6px, 1.2vw, 10px);
   }
 
   .driver-status-tile {
     flex: 1 1 0;
-    min-width: 112px;
-    padding: var(--space-1) var(--space-2);
+    min-width: clamp(68px, 15vw, 110px);
+    padding: var(--space-1) clamp(4px, 1vw, 8px);
+  }
+
+  .driver-status-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .driver-status-label {
+    font-size: clamp(9px, 2vh, 10.5px);
+  }
+
+  .driver-status-value {
+    font-size: clamp(13px, 2.8vh, 18px);
   }
 }
 

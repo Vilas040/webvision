@@ -1260,6 +1260,9 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
   // debounces expensive DOM queries with requestAnimationFrame.
   useEffect(() => {
     let animId = null;
+    let syncTimer1 = null;
+    let syncTimer2 = null;
+
     function debouncedSync() {
       if (animId) cancelAnimationFrame(animId);
       animId = requestAnimationFrame(() => {
@@ -1269,8 +1272,22 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       });
     }
 
+    function handleOrientationChange() {
+      debouncedSync();
+      clearTimeout(syncTimer1);
+      clearTimeout(syncTimer2);
+      // Staggered follow-ups to account for mobile orientation animation
+      // settling and CSS transitions on .video-frame (350ms)
+      syncTimer1 = setTimeout(debouncedSync, 100);
+      syncTimer2 = setTimeout(debouncedSync, 380);
+    }
+
     window.addEventListener("resize", debouncedSync);
-    window.addEventListener("orientationchange", debouncedSync);
+    window.addEventListener("orientationchange", handleOrientationChange);
+    const screenOrientation = typeof screen !== "undefined" ? screen.orientation : null;
+    if (screenOrientation && typeof screenOrientation.addEventListener === "function") {
+      screenOrientation.addEventListener("change", handleOrientationChange);
+    }
 
     const wrapper = videoWrapperRef.current || videoFrameRef.current;
     let resizeObserver = null;
@@ -1283,9 +1300,14 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
 
     return () => {
       if (animId) cancelAnimationFrame(animId);
+      clearTimeout(syncTimer1);
+      clearTimeout(syncTimer2);
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener("resize", debouncedSync);
-      window.removeEventListener("orientationchange", debouncedSync);
+      window.removeEventListener("orientationchange", handleOrientationChange);
+      if (screenOrientation && typeof screenOrientation.removeEventListener === "function") {
+        screenOrientation.removeEventListener("change", handleOrientationChange);
+      }
     };
   }, []);
 
@@ -1337,26 +1359,36 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     document.body.classList.add("driver-mode-no-scroll");
     lockLandscapeOrientation();
 
-    // Only matters if the user pressed the Fullscreen button below - keeps
-    // isDriverMode in sync with the browser's OWN Esc handling (or a
-    // phone's swipe-out-of-fullscreen gesture), which can exit real
-    // fullscreen without ever going through DriverMode.jsx's own Exit
-    // button/Esc listener.
-    function handleFullscreenChange() {
-      if (!document.fullscreenElement) setIsDriverMode(false);
+    // Reset and enforce viewport scale: if the mobile browser was previously
+    // zoomed in (e.g. from input focus auto-zoom or pinch gestures), setting
+    // maximum-scale=1.0 and user-scalable=no forces mobile Safari and Chrome to
+    // immediately reset visualViewport.scale back to 1.0 (un-zooming), and prevents
+    // accidental double-tap zoom while driving.
+    const metaViewport = document.querySelector('meta[name="viewport"]');
+    const originalViewportContent = metaViewport ? metaViewport.getAttribute("content") : null;
+    if (metaViewport) {
+      metaViewport.setAttribute(
+        "content",
+        "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      );
     }
+    if (window.visualViewport && window.visualViewport.scale !== 1) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
+
     // Keep Driver mode in sync if the user uses browser Back to leave #drive -> #app.
     function handleHashChange() {
       if (window.location.hash === "#app") setIsDriverMode(false);
     }
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
     window.addEventListener("hashchange", handleHashChange);
 
     return () => {
-      document.removeEventListener("fullscreenchange", handleFullscreenChange);
       window.removeEventListener("hashchange", handleHashChange);
       document.documentElement.classList.remove("driver-mode-no-scroll");
       document.body.classList.remove("driver-mode-no-scroll");
+      if (metaViewport && originalViewportContent) {
+        metaViewport.setAttribute("content", originalViewportContent);
+      }
       exitFullscreen();
       unlockOrientation();
       if (savedScrollYRef.current > 0) {
@@ -1443,6 +1475,9 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       ...window.__driverModeDebug,
       enterDriverMode: () => setIsDriverMode(true),
       exitDriverMode: () => setIsDriverMode(false),
+      openDriverSetup: () => setDriverSetupModalOpen(true),
+      closeDriverSetup: () => setDriverSetupModalOpen(false),
+      forceSessionActive: (active) => setSessionActive(active),
       showAck: () => setDriverModeAckOpen(true),
       hideAck: () => setDriverModeAckOpen(false),
       forceFatigueState: (state, { microsleep = false, recovered = false } = {}) =>
@@ -3438,6 +3473,7 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
         open={driverSetupModalOpen}
         initialDriverName={driverName || currentUser?.fullName || ""}
         initialTripType={tripType}
+        isMidSession={sessionActive || cameraAttempt > 0}
         onStart={handleStartDriverFromModal}
         onCancel={() => setDriverSetupModalOpen(false)}
       />

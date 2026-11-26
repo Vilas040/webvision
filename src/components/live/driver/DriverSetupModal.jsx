@@ -3,6 +3,11 @@ import { createPortal } from "react-dom";
 import { SteeringWheelIcon, UserIcon } from "../../icons/Icons.jsx";
 import { useBodyScrollLock } from "../../../hooks/useBodyScrollLock.js";
 
+// Modal dialog presented before entering Driver mode.
+// Supports both fresh setup from landing/navigation and seamless mid-session
+// switching when monitoring is already active (via isMidSession).
+// Automatically avoids auto-focusing on mobile/touch devices to prevent
+// virtual keyboard popups and mobile Safari/Chrome auto-zoom traps.
 const TRIP_TYPES = [
   { id: "Commute", label: "Commute" },
   { id: "Highway", label: "Highway" },
@@ -18,6 +23,7 @@ export default function DriverSetupModal({
   open,
   initialDriverName = "",
   initialTripType = "Commute",
+  isMidSession = false,
   onStart,
   onCancel,
 }) {
@@ -47,11 +53,16 @@ export default function DriverSetupModal({
       if (initialDriverName && !driverName) {
         setDriverName(initialDriverName);
       }
-      // Focus the input when opened
-      setTimeout(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }, 50);
+      // Focus the input when opened - only on desktop pointer devices!
+      // On mobile/touch devices, auto-focusing on mount forces the virtual
+      // keyboard to pop up immediately and causes iOS/Android to auto-zoom.
+      const isTouch = typeof window !== "undefined" && (window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window);
+      if (!isTouch) {
+        setTimeout(() => {
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        }, 50);
+      }
     }
   }, [open, initialDriverName]);
 
@@ -108,10 +119,12 @@ export default function DriverSetupModal({
             </div>
             <div>
               <h2 id="driver-setup-title" className="driver-setup-title">
-                Driver Mode Setup
+                {isMidSession ? "Switch to Driver Mode" : "Driver Mode Setup"}
               </h2>
               <p id="driver-setup-desc" className="driver-setup-subtitle">
-                Personalize your in-car drowsiness monitoring session
+                {isMidSession
+                  ? "Active session & calibration continue without interruption"
+                  : "Personalize your in-car drowsiness monitoring session"}
               </p>
             </div>
           </div>
@@ -134,6 +147,7 @@ export default function DriverSetupModal({
                 onChange={(e) => setDriverName(e.target.value)}
                 maxLength={40}
                 autoComplete="name"
+                inputMode="text"
               />
             </div>
           </div>
@@ -161,7 +175,15 @@ export default function DriverSetupModal({
 
           <div className="driver-setup-notice">
             <p className="driver-setup-notice-text">
-              <strong>Notice:</strong> WebVision Driver Mode is an assistive research prototype and demonstration, not a certified automotive safety product. Always keep your eyes on the road and mount your device before moving.
+              {isMidSession ? (
+                <>
+                  <strong>Session Active:</strong> Camera detection and baseline calibration carry over seamlessly into Driver Mode.
+                </>
+              ) : (
+                <>
+                  <strong>Notice:</strong> WebVision Driver Mode is an assistive research prototype and demonstration, not a certified automotive safety product. Always keep your eyes on the road and mount your device before moving.
+                </>
+              )}
             </p>
           </div>
 
@@ -177,7 +199,7 @@ export default function DriverSetupModal({
               type="submit"
               className="btn btn-primary driver-setup-btn-start"
             >
-              Start Drive →
+              {isMidSession ? "Switch to Driver HUD →" : "Start Drive →"}
             </button>
           </div>
         </form>

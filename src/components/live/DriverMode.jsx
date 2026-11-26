@@ -80,9 +80,10 @@ export default function DriverMode({
   // Mirrors document.fullscreenElement - only ever true after the user's
   // OWN click on the Fullscreen button below, never auto-requested (see
   // AppView.jsx's isDriverMode effect's own comment on why). Kept in sync
-  // with the browser's own Esc/swipe-out-of-fullscreen exit too, via the
-  // same fullscreenchange listener AppView.jsx already uses to reset
-  // isDriverMode.
+  // with the browser's own Esc/swipe-out-of-fullscreen exit too. Exiting OS
+  // fullscreen (e.g. via swipe, notification pull, or device rotation) only
+  // toggles the icon state here; Driver mode itself remains active in-app
+  // windowed and requires explicit confirmation via openExitConfirm().
   const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
 
   function openExitConfirm() {
