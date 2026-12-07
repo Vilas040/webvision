@@ -123,9 +123,11 @@ export default function AppShell({
   }, [collapsed]);
 
   // Close mobile nav drawer when active page / route changes
-  useEffect(() => {
+  const [prevActivePage, setPrevActivePage] = useState(activePage);
+  if (activePage !== prevActivePage) {
+    setPrevActivePage(activePage);
     setMobileNavOpen(false);
-  }, [activePage]);
+  }
 
   function handleNavClick(item) {
     if (item.id === "home") onLogoClick?.();

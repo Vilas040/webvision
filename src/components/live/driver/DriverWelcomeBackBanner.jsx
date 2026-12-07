@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useDelayedUnmount } from "../../../utils/useDelayedUnmount.js";
 
 // How long the banner stays up once shown - same "auto-dismiss after a
@@ -19,18 +19,20 @@ export default function DriverWelcomeBackBanner({
   suppressOnRecovery = false,
 }) {
   const [visible, setVisible] = useState(false);
-  const prevStateRef = useRef(fatigueState);
+  const [prevState, setPrevState] = useState(fatigueState);
+
+  if (fatigueState !== prevState) {
+    setPrevState(fatigueState);
+    if (prevState && prevState !== "Alert" && fatigueState === "Alert" && !suppressOnRecovery) {
+      setVisible(true);
+    }
+  }
 
   useEffect(() => {
-    const prevState = prevStateRef.current;
-    prevStateRef.current = fatigueState;
-    if (!prevState || prevState === "Alert" || fatigueState !== "Alert") return undefined;
-    if (suppressOnRecovery) return undefined;
-
-    setVisible(true);
+    if (!visible) return undefined;
     const timeoutId = setTimeout(() => setVisible(false), WELCOME_BACK_VISIBLE_MS);
     return () => clearTimeout(timeoutId);
-  }, [fatigueState, suppressOnRecovery]);
+  }, [visible]);
 
   const shouldRender = useDelayedUnmount(visible, WELCOME_BACK_EXIT_MS);
   if (!shouldRender || suppressed) return null;

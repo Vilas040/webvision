@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import Header from "../Header.jsx";
 import SignInForm from "./SignInForm.jsx";
@@ -13,7 +13,7 @@ import "../../styles/auth.css";
 // so the card gracefully resizes rather than snapping or popping abruptly.
 function AnimatedAuthTabContent({ tab, children }) {
   const [height, setHeight] = useState("auto");
-  const isFirstRender = useRef(true);
+  const [hasMounted, setHasMounted] = useState(false);
 
   // Directly measure active tab pane on mount and whenever its contents resize
   const handleContentRef = (node) => {
@@ -32,7 +32,7 @@ function AnimatedAuthTabContent({ tab, children }) {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      isFirstRender.current = false;
+      setHasMounted(true);
     }, 50);
     return () => clearTimeout(t);
   }, []);
@@ -42,7 +42,7 @@ function AnimatedAuthTabContent({ tab, children }) {
       className="auth-tab-content-area"
       animate={height === "auto" ? {} : { height }}
       transition={
-        isFirstRender.current
+        !hasMounted
           ? { duration: 0 }
           : { duration: 0.28, ease: [0.16, 1, 0.3, 1] }
       }

@@ -473,7 +473,6 @@ function SessionSidebar({
 function SessionDetail({
   session,
   sessions,
-  onSelect,
   onBackToList,
   onDelete,
   onExport,

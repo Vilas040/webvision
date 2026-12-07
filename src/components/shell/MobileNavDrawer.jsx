@@ -57,11 +57,13 @@ export default function MobileNavDrawer({
   }, [open, onClose]);
 
   // Close when activePage changes while drawer is open
+  const prevActivePageRef = useRef(activePage);
   useEffect(() => {
-    if (open) {
-      onClose();
+    if (prevActivePageRef.current !== activePage) {
+      prevActivePageRef.current = activePage;
+      if (open) onClose();
     }
-  }, [activePage]);
+  }, [activePage, open, onClose]);
 
   // Body-scroll lock - the page behind this drawer can be much taller than
   // the viewport (e.g. History/Analytics), so without this the backdrop

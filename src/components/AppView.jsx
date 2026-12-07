@@ -487,10 +487,12 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
     tripTypeRef.current = tripType;
   }, [tripType]);
 
-  useEffect(() => {
+  const [prevDriverDetails, setPrevDriverDetails] = useState(driverDetails);
+  if (driverDetails !== prevDriverDetails) {
+    setPrevDriverDetails(driverDetails);
     if (driverDetails?.driverName) setDriverName(driverDetails.driverName);
     if (driverDetails?.tripType) setTripType(driverDetails.tripType);
-  }, [driverDetails]);
+  }
 
   // Captured ONLY at mount, never re-read after - whether this particular
   // AppView instance was just born straight into Driver mode via the
@@ -2478,6 +2480,9 @@ export default function AppView({ onExit, driverEntry = false, driverDetails = n
       // Releases the <video> element's reference to the now-stopped stream
       if (videoElement) videoElement.srcObject = null;
     };
+    // Deliberately keyed only on cameraAttempt so callback identity changes
+    // never tear down and restart the live camera stream or detection loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraAttempt]);
 
   // Creates the shared AudioContext (+ its master gain/filter chain) on

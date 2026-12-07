@@ -48,11 +48,16 @@ export default function DriverSetupModal({
 
   const inputRef = useRef(null);
 
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open && initialDriverName && !driverName) {
+      setDriverName(initialDriverName);
+    }
+  }
+
   useEffect(() => {
     if (open) {
-      if (initialDriverName && !driverName) {
-        setDriverName(initialDriverName);
-      }
       // Focus the input when opened - only on desktop pointer devices!
       // On mobile/touch devices, auto-focusing on mount forces the virtual
       // keyboard to pop up immediately and causes iOS/Android to auto-zoom.
@@ -64,7 +69,7 @@ export default function DriverSetupModal({
         }, 50);
       }
     }
-  }, [open, initialDriverName]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
